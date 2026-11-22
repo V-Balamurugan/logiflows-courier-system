@@ -1,9 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Download, ShieldCheck, CheckCircle2, AlertTriangle, X, Hash } from 'lucide-react';
+import { 
+  ArrowLeft, 
+  Download, 
+  ShieldCheck, 
+  CheckCircle2, 
+  AlertTriangle, 
+  X, 
+  Hash, 
+  Package, 
+  Send, 
+  GitBranch, 
+  Truck, 
+  Box, 
+  Navigation,
+  Clock,
+  Compass
+} from 'lucide-react';
 import { parcelApi, custodyApi } from '../api';
 import { Parcel, CustodyChainVerification } from '../types';
-import { Badge } from '../components/Badge';
+import { StatusBadge } from '../design-system/components/StatusBadge';
+import { PageHeader } from '../design-system/layouts/PageHeader';
+import { Modal } from '../components/Modal';
 
 export const ParcelDetailPage: React.FC = () => {
   const { trackingNumber } = useParams<{ trackingNumber: string }>();
@@ -67,317 +85,315 @@ export const ParcelDetailPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+      <div className="flex flex-col items-center justify-center h-80 space-y-3">
+        <div className="w-8 h-8 border-3 border-[#B76E43] border-t-transparent rounded-full animate-spin"></div>
+        <p className="text-xs font-mono text-[#777168] dark:text-[#A3998B] uppercase">Loading Consignment Audit Record...</p>
       </div>
     );
   }
 
   if (!parcel) {
     return (
-      <div className="text-center py-12 space-y-4">
-        <h2 className="text-xl font-bold text-slate-800">Shipment Not Found</h2>
-        <Link to="/parcels" className="text-indigo-600 font-semibold text-xs">
-          ← Back to shipments
+      <div className="text-center py-16 space-y-4 font-mono">
+        <h2 className="text-lg font-bold text-[#25231F] dark:text-[#EFE6D6]">Shipment Consignment Not Found</h2>
+        <Link to="/parcels" className="text-xs text-[#B76E43] dark:text-[#D07A4F] font-semibold underline">
+          ← Back to Consignments Registry
         </Link>
       </div>
     );
   }
 
+  // 8-stage parcel lifecycle definition
+  const LIFECYCLE_STAGES = [
+    { key: 'BOOKED', label: 'Booked', icon: Package },
+    { key: 'PICKUP_SCHEDULED', label: 'Pickup Assigned', icon: Clock },
+    { key: 'PICKED_UP', label: 'Picked Up', icon: Send },
+    { key: 'AT_ORIGIN_BRANCH', label: 'Origin Hub', icon: GitBranch },
+    { key: 'IN_TRANSIT', label: 'In Transit', icon: Truck },
+    { key: 'AT_DESTINATION_BRANCH', label: 'Dest Hub', icon: Box },
+    { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', icon: Navigation },
+    { key: 'DELIVERED', label: 'Delivered', icon: CheckCircle2 },
+  ];
+
+  const currentStatusIndex = LIFECYCLE_STAGES.findIndex((s) => s.key === parcel.delivery_status);
+
   return (
-    <div className="max-w-5xl mx-auto space-y-8 animate-in fade-in duration-200">
-      {/* Top Navigation */}
-      <div className="flex items-center justify-between pb-4 border-b border-slate-200">
-        <Link
-          to="/parcels"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back to Parcels</span>
-        </Link>
+    <div className="max-w-5xl mx-auto space-y-6 animate-in fade-in duration-200">
+      <PageHeader
+        title={parcel.tracking_number}
+        subtitle={`Manifested on ${new Date(parcel.booking_date).toLocaleDateString()} · ${parcel.service_type} Service Tier`}
+        breadcrumbs={[
+          { label: 'LogiFlows', path: '/dashboard' },
+          { label: 'Parcels', path: '/parcels' },
+          { label: parcel.tracking_number },
+        ]}
+        badge={<StatusBadge status={parcel.delivery_status} size="sm" />}
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={handleVerifyChain}
+              disabled={verifyingChain}
+              className="px-3.5 py-2 rounded-xl border border-[#DDD3C5] dark:border-[#342F28] bg-[#FBF8F2] dark:bg-[#232521] hover:bg-[#F4EFE7] dark:hover:bg-[#2D302A] text-xs font-mono font-semibold text-[#25231F] dark:text-[#EFE6D6] flex items-center gap-1.5 transition-colors cursor-pointer"
+              style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
+            >
+              <ShieldCheck className="w-4 h-4 text-[#558A59] dark:text-[#6CA570]" />
+              <span>{verifyingChain ? 'Verifying Chain...' : 'Verify Hash Chain'}</span>
+            </button>
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleVerifyChain}
-            disabled={verifyingChain}
-            className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs shadow-xs flex items-center gap-2 transition-all border border-slate-200"
-          >
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>{verifyingChain ? 'Verifying...' : 'Verify Custody Chain'}</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              className="px-3.5 py-2 rounded-xl bg-[#B76E43] hover:bg-[#9E5B33] text-white font-mono font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+              style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
+            >
+              <Download className="w-4 h-4" />
+              <span>Download Label (PDF)</span>
+            </button>
+          </>
+        }
+      />
 
-          <button
-            onClick={handleDownloadPdf}
-            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm flex items-center gap-2 transition-all"
-          >
-            <Download className="w-4 h-4" />
-            <span>Download Shipping Label (PDF)</span>
-          </button>
+      {/* Interactive Parcel Lifecycle Diagram */}
+      <div
+        className="rounded-2xl border bg-[#FBF8F2] dark:bg-[#232521] border-[#DDD3C5] dark:border-[#342F28] p-5 sm:p-6"
+        style={{ boxShadow: 'var(--shadow-editorial)' }}
+      >
+        <div className="flex items-center justify-between pb-4 border-b border-[#DDD3C5] dark:border-[#342F28] text-xs font-mono">
+          <span className="font-bold text-[#25231F] dark:text-[#EFE6D6] uppercase tracking-wider">
+            Operational Lifecycle Progression
+          </span>
+          <span className="text-[#777168] dark:text-[#A3998B]">
+            Current State: <strong className="text-[#B76E43] dark:text-[#D07A4F]">{parcel.delivery_status.replace(/_/g, ' ')}</strong>
+          </span>
+        </div>
+
+        {/* Horizontal scrubbable timeline */}
+        <div className="pt-6 overflow-x-auto pb-2">
+          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 min-w-[650px] sm:min-w-0">
+            {LIFECYCLE_STAGES.map((stage, idx) => {
+              const Icon = stage.icon;
+              const isPast = currentStatusIndex !== -1 && idx < currentStatusIndex;
+              const isCurrent = stage.key === parcel.delivery_status;
+              const isFuture = currentStatusIndex !== -1 && idx > currentStatusIndex;
+
+              return (
+                <div
+                  key={stage.key}
+                  className={`rounded-xl border p-3 text-center flex flex-col items-center justify-between transition-all select-none ${
+                    isCurrent
+                      ? 'bg-[#F6EDE6] dark:bg-[#31251E] border-[#B76E43] dark:border-[#D07A4F] ring-1 ring-[#B76E43]'
+                      : isPast
+                      ? 'bg-[#EDF5EE] dark:bg-[#1A261B] border-[#C4DFC6] dark:border-[#2C402E] text-[#558A59] dark:text-[#6CA570]'
+                      : 'bg-[#F4EFE7]/40 dark:bg-[#1E201C] border-[#DDD3C5]/60 dark:border-[#342F28]/60 text-[#A29B90]'
+                  }`}
+                  style={{ boxShadow: isCurrent ? 'var(--shadow-editorial-sm)' : undefined }}
+                >
+                  <span className="font-mono text-[9px] font-bold text-[#777168] dark:text-[#A3998B]">
+                    0{idx + 1}
+                  </span>
+
+                  <div className={`p-2 rounded-lg my-1.5 ${
+                    isCurrent
+                      ? 'bg-[#B76E43] text-white'
+                      : isPast
+                      ? 'bg-[#558A59] text-white'
+                      : 'bg-[#EAE2D6] dark:bg-[#2D302A] text-[#777168]'
+                  }`}>
+                    <Icon className="w-4 h-4" />
+                  </div>
+
+                  <p className="font-mono text-[10px] font-bold tracking-tight line-clamp-1 text-[#25231F] dark:text-[#EFE6D6]">
+                    {stage.label}
+                  </p>
+
+                  <span className="font-mono text-[9px] mt-1 text-[#777168] dark:text-[#A3998B]">
+                    {isCurrent ? 'ACTIVE' : isPast ? 'PASSED' : 'PENDING'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      {/* Hero Tracking Banner */}
-      <div className="bg-white p-8 rounded-3xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-        <div>
-          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Consignment Tracking ID
-          </span>
-          <h1 className="text-3xl font-black text-slate-900 mt-1">{parcel.tracking_number}</h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Booked on {new Date(parcel.booking_date).toLocaleDateString()} • {parcel.service_type} Service
-          </p>
-        </div>
-
-        <div className="flex items-center gap-4">
-          {parcel.qr_code_data && (
-            <div className="p-2 bg-slate-50 border border-slate-200 rounded-2xl shrink-0">
-              <img
-                src={parcel.qr_code_data}
-                alt={`QR Code ${parcel.tracking_number}`}
-                className="w-20 h-20 rounded-lg"
-              />
+      {/* Shipper, Consignee & QR Code Card */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+        {/* QR Code and Key specs */}
+        <div
+          className="md:col-span-4 rounded-2xl border bg-[#FBF8F2] dark:bg-[#232521] border-[#DDD3C5] dark:border-[#342F28] p-5 flex flex-col justify-between"
+          style={{ boxShadow: 'var(--shadow-editorial)' }}
+        >
+          <div>
+            <span className="font-mono text-[10px] uppercase font-bold text-[#777168] dark:text-[#A3998B] tracking-wider">
+              Cryptographic Barcode
+            </span>
+            <div className="mt-3 flex items-center justify-center p-3 rounded-xl bg-white border border-[#DDD3C5]">
+              {parcel.qr_code_data ? (
+                <img
+                  src={parcel.qr_code_data}
+                  alt={`QR Code ${parcel.tracking_number}`}
+                  className="w-32 h-32 rounded-lg"
+                />
+              ) : (
+                <div className="w-32 h-32 rounded-lg bg-gray-100 flex items-center justify-center text-xs text-gray-400 font-mono">
+                  No Barcode
+                </div>
+              )}
             </div>
-          )}
-          <div className="space-y-2">
-            <Badge status={parcel.delivery_status} />
-            <p className="text-xs text-slate-500">
-              Status: <span className="font-semibold text-slate-800">{parcel.delivery_status}</span>
+            <p className="font-mono text-[11px] text-center text-[#777168] dark:text-[#A3998B] mt-2">
+              Scan with mobile terminal at each custody handover
             </p>
           </div>
-        </div>
-      </div>
 
-      {/* Sender, Receiver & Specifications Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Sender */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Origin (Sender)</span>
-          <h4 className="font-bold text-slate-900 text-sm">{parcel.sender_name}</h4>
-          <p className="text-xs text-slate-600 leading-relaxed">{parcel.sender_address}</p>
-          <p className="text-xs font-semibold text-slate-800">
-            {parcel.sender_city}, {parcel.sender_state} - {parcel.sender_pincode}
-          </p>
-          <p className="text-xs text-slate-500 pt-1 border-t border-slate-100">Phone: {parcel.sender_phone}</p>
+          <div className="mt-4 pt-3 border-t border-[#DDD3C5] dark:border-[#342F28] space-y-1.5 text-xs font-mono">
+            <div className="flex justify-between">
+              <span className="text-[#777168]">Total Fee:</span>
+              <span className="font-bold text-[#558A59] dark:text-[#6CA570]">₹{parcel.total_charge}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#777168]">Payment:</span>
+              <span className="font-semibold text-[#25231F] dark:text-[#EFE6D6]">{parcel.payment_status}</span>
+            </div>
+          </div>
         </div>
 
-        {/* Receiver */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Destination (Receiver)</span>
-          <h4 className="font-bold text-slate-900 text-sm">{parcel.receiver_name}</h4>
-          <p className="text-xs text-slate-600 leading-relaxed">{parcel.receiver_address}</p>
-          <p className="text-xs font-semibold text-slate-800">
-            {parcel.receiver_city}, {parcel.receiver_state} - {parcel.receiver_pincode}
-          </p>
-          <p className="text-xs text-slate-500 pt-1 border-t border-slate-100">Phone: {parcel.receiver_phone}</p>
-        </div>
+        {/* Sender and Receiver */}
+        <div
+          className="md:col-span-8 rounded-2xl border bg-[#FBF8F2] dark:bg-[#232521] border-[#DDD3C5] dark:border-[#342F28] p-5 space-y-4"
+          style={{ boxShadow: 'var(--shadow-editorial)' }}
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Origin Sender */}
+            <div className="p-4 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] space-y-1 text-xs font-mono">
+              <span className="text-[10px] uppercase font-bold text-[#B76E43] dark:text-[#D07A4F]">Shipper (Origin)</span>
+              <p className="font-bold text-[#25231F] dark:text-[#EFE6D6] text-sm">{parcel.sender_name}</p>
+              <p className="text-[#777168] dark:text-[#A3998B] leading-snug">{parcel.sender_address}</p>
+              <p className="text-[#25231F] dark:text-[#EFE6D6]">{parcel.sender_city}, {parcel.sender_state} - {parcel.sender_pincode}</p>
+              <p className="text-[#A29B90] pt-1">Tel: {parcel.sender_phone}</p>
+            </div>
 
-        {/* Specifications */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Consignment Specs</span>
-          <div className="space-y-1.5 text-xs text-slate-600">
-            <div className="flex justify-between">
-              <span>Actual Weight:</span>
-              <span className="font-bold text-slate-900">{parcel.weight_kg} kg</span>
+            {/* Consignee Destination */}
+            <div className="p-4 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] space-y-1 text-xs font-mono">
+              <span className="text-[10px] uppercase font-bold text-[#6686A3] dark:text-[#7899B8]">Consignee (Destination)</span>
+              <p className="font-bold text-[#25231F] dark:text-[#EFE6D6] text-sm">{parcel.receiver_name}</p>
+              <p className="text-[#777168] dark:text-[#A3998B] leading-snug">{parcel.receiver_address}</p>
+              <p className="text-[#25231F] dark:text-[#EFE6D6]">{parcel.receiver_city}, {parcel.receiver_state} - {parcel.receiver_pincode}</p>
+              <p className="text-[#A29B90] pt-1">Tel: {parcel.receiver_phone}</p>
             </div>
-            <div className="flex justify-between">
-              <span>Volumetric Weight:</span>
-              <span className="font-bold text-slate-900">{parcel.volumetric_weight_kg} kg</span>
+          </div>
+
+          {/* Consignment Dimension Specs */}
+          <div className="grid grid-cols-3 gap-3 text-xs font-mono">
+            <div className="p-3 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28]">
+              <span className="text-[10px] uppercase text-[#777168]">Dead Weight</span>
+              <p className="text-sm font-bold text-[#25231F] dark:text-[#EFE6D6] mt-0.5">{parcel.weight_kg} kg</p>
             </div>
-            <div className="flex justify-between">
-              <span>Dimensions:</span>
-              <span className="font-mono text-slate-900">{parcel.length_cm}x{parcel.width_cm}x{parcel.height_cm} cm</span>
+            <div className="p-3 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28]">
+              <span className="text-[10px] uppercase text-[#777168]">Volumetric</span>
+              <p className="text-sm font-bold text-[#25231F] dark:text-[#EFE6D6] mt-0.5">{parcel.volumetric_weight_kg} kg</p>
             </div>
-            <div className="flex justify-between">
-              <span>Total Charge:</span>
-              <span className="font-bold text-indigo-600 text-sm">₹{parcel.total_charge}</span>
-            </div>
-            <div className="flex justify-between pt-1 border-t border-slate-100">
-              <span>Payment Status:</span>
-              <span className="font-semibold text-emerald-600">{parcel.payment_status}</span>
+            <div className="p-3 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28]">
+              <span className="text-[10px] uppercase text-[#777168]">Dimensions</span>
+              <p className="text-sm font-bold text-[#25231F] dark:text-[#EFE6D6] mt-0.5">
+                {parcel.length_cm}x{parcel.width_cm}x{parcel.height_cm} cm
+              </p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Tracking History Timeline */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-            Chain of Custody & Milestone Timeline
-          </h3>
-          <button
-            onClick={handleVerifyChain}
-            disabled={verifyingChain}
-            className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1.5 transition-colors"
-          >
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>Audit Hash Chain</span>
-          </button>
+      {/* Custody Chain & Milestone Timeline */}
+      <div
+        className="rounded-2xl border bg-[#FBF8F2] dark:bg-[#232521] border-[#DDD3C5] dark:border-[#342F28] p-6 space-y-4"
+        style={{ boxShadow: 'var(--shadow-editorial)' }}
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-[#DDD3C5] dark:border-[#342F28]">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-[#558A59] dark:text-[#6CA570]" />
+            <h3 className="text-sm font-bold font-mono uppercase tracking-wider text-[#25231F] dark:text-[#EFE6D6]">
+              Chain of Custody Audit Log
+            </h3>
+          </div>
+          <span className="text-xs font-mono text-[#777168] dark:text-[#A3998B]">
+            {parcel.tracking_history?.length || 0} custody milestones recorded
+          </span>
         </div>
 
-        <div className="space-y-6 relative before:absolute before:inset-0 before:left-3 before:w-0.5 before:bg-slate-200">
-          {parcel.tracking_history?.map((h) => (
-            <div key={h.id} className="relative flex items-start gap-4 pl-8">
-              <div className="absolute left-1.5 -translate-x-1/2 w-4 h-4 rounded-full bg-white border-4 border-indigo-600 shrink-0"></div>
-              <div className="bg-slate-50/70 p-4 rounded-2xl border border-slate-200/70 flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Badge status={h.status} />
-                    {h.location_name && (
-                      <span className="text-xs font-semibold text-slate-700">@ {h.location_name}</span>
-                    )}
-                  </div>
-                  {h.remarks && <p className="text-xs text-slate-600 mt-1">{h.remarks}</p>}
-                </div>
-                <span className="text-[11px] text-slate-400 font-medium shrink-0">
-                  {new Date(h.created_at).toLocaleString()}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Custody Chain Cryptographic Verification Modal */}
-      {showChainModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-2xl w-full shadow-2xl flex flex-col max-h-[85vh] overflow-hidden">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between p-6 pb-4 border-b border-slate-100 shrink-0 gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-6 h-6" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="font-bold text-slate-900 text-sm sm:text-base truncate">Cryptographic Chain of Custody</h3>
-                  <p className="text-xs text-slate-500 truncate">Immutable SHA-256 Ledger Audit for {parcel.tracking_number}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowChainModal(false)}
-                aria-label="Close modal"
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Scrollable Body */}
-            <div className="p-6 space-y-4 overflow-y-auto flex-1">
-              {chainError && (
-                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 flex items-center gap-3 text-xs">
-                  <AlertTriangle className="w-5 h-5 shrink-0" />
-                  <span>{chainError}</span>
-                </div>
-              )}
-
-              {chainData && (
-                <div className="space-y-4">
-                  {/* Status banner */}
-                  <div
-                    className={`p-4 rounded-2xl border flex items-center justify-between ${
-                      chainData.is_valid && !chainData.tamper_detected
-                        ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
-                        : 'bg-rose-50 border-rose-200 text-rose-900'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      {chainData.is_valid && !chainData.tamper_detected ? (
-                        <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
-                      ) : (
-                        <AlertTriangle className="w-6 h-6 text-rose-600 shrink-0" />
+        <div className="space-y-3 relative before:absolute before:inset-0 before:left-3 before:w-0.5 before:bg-[#DDD3C5] dark:before:bg-[#342F28]">
+          {parcel.tracking_history && parcel.tracking_history.length > 0 ? (
+            parcel.tracking_history.map((h) => (
+              <div key={h.id} className="relative flex items-start gap-4 pl-7 text-xs font-mono">
+                <div className="absolute left-1.5 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-[#FBF8F2] dark:bg-[#232521] border-3 border-[#B76E43] dark:border-[#D07A4F] shrink-0"></div>
+                <div className="p-3.5 rounded-xl border border-[#DDD3C5]/80 dark:border-[#342F28]/80 bg-[#F4EFE7]/60 dark:bg-[#1E201C]/60 flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <StatusBadge status={h.status} size="sm" />
+                      {h.location_name && (
+                        <span className="font-bold text-[#25231F] dark:text-[#EFE6D6]">@ {h.location_name}</span>
                       )}
-                      <div>
-                        <p className="font-bold text-sm">
-                          {chainData.is_valid && !chainData.tamper_detected
-                            ? '100% Cryptographically Verified & Tamper-Evident'
-                            : 'Tampering or Broken Hash Sequence Detected!'}
-                        </p>
-                        <p className="text-xs opacity-80">
-                          {chainData.total_scans} physical custody scan record(s) audited against SHA-256 hash chains.
-                        </p>
-                      </div>
                     </div>
-                    <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-white/80 border">
-                      {chainData.total_scans} Scans
-                    </span>
+                    {h.remarks && <p className="text-[#777168] dark:text-[#A3998B] mt-1">{h.remarks}</p>}
                   </div>
-
-                  {/* Scans Hash List */}
-                  <div className="space-y-3">
-                    {chainData.chain.length === 0 ? (
-                      <div className="text-center py-8 text-slate-500 text-xs">
-                        No physical custody scans recorded yet for this consignment.
-                      </div>
-                    ) : (
-                      chainData.chain.map((record, index) => (
-                        <div
-                          key={record.id}
-                          className={`p-4 rounded-2xl border text-xs space-y-2 ${
-                            record.verified ? 'bg-slate-50 border-slate-200' : 'bg-rose-50/50 border-rose-300'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <span className="w-5 h-5 rounded-full bg-indigo-600 text-white font-bold text-[10px] flex items-center justify-center">
-                                {index + 1}
-                              </span>
-                              <span className="font-bold text-slate-900">{record.scan_type}</span>
-                              {record.is_successful ? (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800">
-                                  Successful
-                                </span>
-                              ) : (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-800">
-                                  Rejected
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-[10px] text-slate-400">
-                              {new Date(record.created_at).toLocaleString()}
-                            </span>
-                          </div>
-
-                          {record.scanned_by_name && (
-                            <p className="text-slate-600 text-[11px]">
-                              Handler: <span className="font-medium text-slate-800">{record.scanned_by_name}</span>
-                              {record.branch_id && ` • Branch #${record.branch_id}`}
-                            </p>
-                          )}
-
-                          {record.record_hash && (
-                            <div className="space-y-1 font-mono text-[10px] bg-white p-2.5 rounded-xl border border-slate-200">
-                              <div className="flex items-center justify-between text-slate-500">
-                                <span>Prev: {record.previous_hash ? `${record.previous_hash.slice(0, 16)}...` : 'None'}</span>
-                                <span>Curr: {record.record_hash.slice(0, 16)}...</span>
-                              </div>
-                              <div className="text-[9px] text-emerald-700 flex items-center gap-1 font-sans">
-                                <Hash className="w-3 h-3" />
-                                <span>SHA-256 Hash Match Confirmed</span>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      ))
-                    )}
-                  </div>
+                  <span className="text-[11px] text-[#A29B90] shrink-0 font-mono">
+                    {new Date(h.created_at).toLocaleString()}
+                  </span>
                 </div>
-              )}
+              </div>
+            ))
+          ) : (
+            <p className="text-xs font-mono text-[#777168] py-4 pl-6">No historical custody scans recorded yet.</p>
+          )}
+        </div>
+      </div>
+
+      {/* Modal: Cryptographic Hash Verification Result */}
+      <Modal
+        isOpen={showChainModal}
+        onClose={() => setShowChainModal(false)}
+        title="Cryptographic Custody Chain Audit"
+      >
+        {chainError ? (
+          <div className="p-4 rounded-xl border border-[#E6BCB8] bg-[#F9ECEB] text-[#B65349] text-xs font-mono">
+            {chainError}
+          </div>
+        ) : chainData ? (
+          <div className="space-y-4 text-xs font-mono">
+            <div className={`p-4 rounded-xl border flex items-center gap-3 ${
+              chainData.is_valid
+                ? 'bg-[#EDF5EE] border-[#C4DFC6] text-[#558A59]'
+                : 'bg-[#F9ECEB] border-[#E6BCB8] text-[#B65349]'
+            }`}>
+              {chainData.is_valid ? <CheckCircle2 className="w-5 h-5 shrink-0" /> : <AlertTriangle className="w-5 h-5 shrink-0" />}
+              <div>
+                <p className="font-bold text-sm">
+                  {chainData.is_valid ? 'Chain Integrity Verified (Valid)' : 'Tampering or Broken Chain Detected'}
+                </p>
+                <p className="text-[11px] mt-0.5">
+                  Verified {chainData.total_scans} consecutive hash-linked custody records.
+                </p>
+              </div>
             </div>
 
-            {/* Modal Sticky Footer */}
-            <div className="p-4 px-6 border-t border-slate-100 bg-slate-50/70 flex justify-end shrink-0">
-              <button
-                onClick={() => setShowChainModal(false)}
-                className="px-5 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition-colors shadow-xs"
-              >
-                Close Audit
-              </button>
+            <div className="space-y-2">
+              <span className="text-[10px] uppercase font-bold text-[#777168]">Verified Merkle/SHA-256 Hashes:</span>
+              <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                {chainData.chain.map((ev, i) => (
+                  <div key={i} className="p-2.5 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28]">
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="font-bold text-[#B76E43]">{ev.scan_type}</span>
+                      <span className="text-[#A29B90]">{new Date(ev.created_at).toLocaleTimeString()}</span>
+                    </div>
+                    <p className="text-[9px] text-[#777168] dark:text-[#A3998B] truncate mt-1">
+                      Hash: {ev.record_hash}
+                    </p>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        ) : null}
+      </Modal>
     </div>
   );
 };
-

@@ -1,9 +1,147 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 
+:root {
+  /* Canvas & Paper Surfaces */
+  --bg-canvas: #F4EFE7;
+  --bg-surface: #FBF8F2;
+  --bg-surface-elevated: #FFFFFF;
+  --bg-surface-subtle: #EAE2D6;
+
+  /* Inks & Typography */
+  --text-primary: #25231F;
+  --text-secondary: #777168;
+  --text-tertiary: #A29B90;
+  --text-inverse: #FBF8F2;
+
+  /* Precision Hairline Borders */
+  --border-subtle: #E6DDD0;
+  --border-default: #DDD3C5;
+  --border-strong: #C6BBAC;
+
+  /* Warm Editorial Accents */
+  --accent-primary: #B76E43;       /* Terracotta Rust */
+  --accent-primary-hover: #9E5B33;
+  --accent-primary-subtle: #F6EDE6;
+  --accent-secondary: #687C6B;     /* Sage Forest */
+  --accent-secondary-subtle: #EDF2ED;
+
+  /* Operational Status Colors */
+  --status-info: #6686A3;          /* Slate Blue / In-Transit */
+  --status-info-subtle: #EEF3F8;
+  --status-success: #558A59;       /* Olive Emerald / Delivered */
+  --status-success-subtle: #EDF5EE;
+  --status-warning: #C18A36;       /* Warm Ochre / Pending */
+  --status-warning-subtle: #FAF3E6;
+  --status-danger: #B65349;        /* Terracotta Crimson / Failed */
+  --status-danger-subtle: #F9ECEB;
+
+  /* Hard Tactile Editorial Shadows */
+  --shadow-editorial: 1.5px 2px 0 #C6BBAC;
+  --shadow-editorial-sm: 1px 1.5px 0 #DDD3C5;
+  --shadow-card: 0 1px 3px rgba(37, 35, 31, 0.04), 0 1px 2px rgba(37, 35, 31, 0.02);
+
+  /* Fonts */
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Menlo, Monaco, Consolas, monospace;
+
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  /* Canvas & Dark Surfaces */
+  --bg-canvas: #191A18;
+  --bg-surface: #232521;
+  --bg-surface-elevated: #2D302A;
+  --bg-surface-subtle: #20221E;
+
+  /* Inks & Typography */
+  --text-primary: #EFE6D6;
+  --text-secondary: #A3998B;
+  --text-tertiary: #71685C;
+  --text-inverse: #191A18;
+
+  /* Precision Hairline Borders */
+  --border-subtle: #29251F;
+  --border-default: #342F28;
+  --border-strong: #4F473D;
+
+  /* Warm Editorial Accents */
+  --accent-primary: #D07A4F;
+  --accent-primary-hover: #E08B60;
+  --accent-primary-subtle: #31251E;
+  --accent-secondary: #7F9E83;
+  --accent-secondary-subtle: #222923;
+
+  /* Operational Status Colors */
+  --status-info: #7899B8;
+  --status-info-subtle: #1C242C;
+  --status-success: #6CA570;
+  --status-success-subtle: #1A261B;
+  --status-warning: #D49D4A;
+  --status-warning-subtle: #2B2317;
+  --status-danger: #C9665B;
+  --status-danger-subtle: #2B1D1C;
+
+  /* Hard Tactile Editorial Shadows */
+  --shadow-editorial: 1.5px 2px 0 #0E0F0D;
+  --shadow-editorial-sm: 1px 1.5px 0 #181917;
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.25);
+
+  color-scheme: dark;
+}
+
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-900 antialiased font-sans;
-    min-height: 100vh;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+
+  code, pre, kbd, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+/* Custom Paper Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-canvas);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-tertiary);
+}
+
+/* Subtle architectural grid pattern */
+.bg-schematic-grid {
+  background-size: 24px 24px;
+  background-image: 
+    linear-gradient(to right, var(--border-subtle) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border-subtle) 1px, transparent 1px);
+}
+
+/* Animated SVG Connection lines */
+@keyframes flow-dash {
+  0% { stroke-dashoffset: 40; }
+  100% { stroke-dashoffset: 0; }
+}
+
+.animate-flow-dash {
+  stroke-dasharray: 6 6;
+  animation: flow-dash 1.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-flow-dash {
+    animation: none;
   }
 }

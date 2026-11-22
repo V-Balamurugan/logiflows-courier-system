@@ -22,6 +22,8 @@ import { Badge } from '../components/Badge';
 import { LeafletMap, MapStopMarker } from '../components/LeafletMap';
 import { Modal } from '../components/Modal';
 import { useAuth } from '../contexts/AuthContext';
+import { PageHeader } from '../design-system/layouts/PageHeader';
+import { MetricCard } from '../design-system/components/MetricCard';
 import {
   Branch,
   DeliveryRoute,
@@ -532,63 +534,58 @@ export const RoutesPage: React.FC = () => {
 
   return (
     <div className="space-y-6 min-w-0 max-w-full overflow-x-hidden animate-in fade-in duration-300">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
-            <Navigation className="w-6 h-6 text-indigo-600 shrink-0" />
-            <span>Dynamic Route Optimization & Map</span>
-          </h1>
-          <p className="text-slate-500 text-xs mt-1">
-            Multi-stop 2-opt TSP sequence planning, ETA calculation, atomic vehicle dispatch, and live itinerary tracking.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => loadData()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50"
-          >
-            <RefreshCw className="w-4 h-4" />
-            Refresh
-          </button>
-          {isManager && (
+      {/* Editorial Page Header */}
+      <PageHeader
+        title="Dynamic Route Optimization & Map"
+        badge="2-OPT TSP"
+        subtitle="Multi-stop 2-opt TSP sequence planning, ETA calculation, atomic vehicle dispatch, and live itinerary tracking."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                setPlannerOpen((prev) => !prev);
-                setErrorMsg(null);
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 shadow-sm"
+              onClick={() => loadData()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#DDD3C5] dark:border-[#342F28] bg-[#FBF8F2] dark:bg-[#232521] text-[#25231F] dark:text-[#EFE6D6] text-xs font-semibold hover:border-[#B76E43] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)]"
             >
-              <Plus className="w-4 h-4" />
-              {plannerOpen ? 'View Active Routes' : 'Plan New Route'}
+              <RefreshCw className="w-4 h-4" />
+              Refresh
             </button>
-          )}
-        </div>
-      </div>
+            {isManager && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPlannerOpen((prev) => !prev);
+                  setErrorMsg(null);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#B76E43] text-white text-xs font-bold hover:bg-[#A35D35] shadow-[1.5px_2px_0_#7C3E1D] transition-transform active:translate-y-0.5"
+              >
+                <Plus className="w-4 h-4" />
+                {plannerOpen ? 'View Active Routes' : 'Plan New Route'}
+              </button>
+            )}
+          </div>
+        }
+      />
 
       {/* Feedback Banners */}
       {bannerMsg && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center justify-between gap-2">
+        <div className="p-3.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-semibold flex items-center justify-between gap-2 shadow-[1.5px_2px_0_#A7F3D0]">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <span>{bannerMsg}</span>
           </div>
-          <button type="button" onClick={() => setBannerMsg(null)} className="text-emerald-700 hover:underline">
+          <button type="button" onClick={() => setBannerMsg(null)} className="text-emerald-700 dark:text-emerald-300 hover:underline">
             Dismiss
           </button>
         </div>
       )}
 
       {errorMsg && (
-        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2">
+        <div className="p-3.5 rounded-xl bg-rose-50/80 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-xs font-semibold flex items-center justify-between gap-2 shadow-[1.5px_2px_0_#FECDD3]">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
             <span>{errorMsg}</span>
           </div>
-          <button type="button" onClick={() => setErrorMsg(null)} className="text-rose-700 hover:underline">
+          <button type="button" onClick={() => setErrorMsg(null)} className="text-rose-700 dark:text-rose-300 hover:underline">
             Dismiss
           </button>
         </div>
@@ -596,36 +593,42 @@ export const RoutesPage: React.FC = () => {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Active Dispatched</div>
-          <div className="text-2xl font-black text-slate-900 mt-1">{kpis.active}</div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Planned Waves</div>
-          <div className="text-2xl font-black text-indigo-600 mt-1">{kpis.planned}</div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Route Distance</div>
-          <div className="text-2xl font-black text-slate-900 mt-1">{kpis.totalDist.toFixed(1)} km</div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Distance Saved</div>
-          <div className="text-2xl font-black text-emerald-600 mt-1">{kpis.totalSaved.toFixed(1)} km</div>
-        </div>
+        <MetricCard
+          label="Active Dispatched"
+          value={kpis.active}
+          subtext="En-route or in-transit"
+        />
+        <MetricCard
+          label="Planned Waves"
+          value={kpis.planned}
+          subtext="Ready for dispatch"
+          accent="primary"
+        />
+        <MetricCard
+          label="Total Route Distance"
+          value={`${kpis.totalDist.toFixed(1)} km`}
+          subtext="Active fleet coverage"
+        />
+        <MetricCard
+          label="Distance Saved"
+          value={`${kpis.totalSaved.toFixed(1)} km`}
+          subtext="2-opt route economy"
+          accent="emerald"
+        />
       </div>
 
       {/* Main Split Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start min-w-0">
         {/* Left: Route List */}
         <div className="lg:col-span-4 space-y-3 min-w-0">
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 min-w-0">
+          <div className="bg-[#FBF8F2] dark:bg-[#232521] rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] p-4 space-y-3 min-w-0 shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-slate-900">Route Plans</h2>
+              <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-[#25231F] dark:text-[#EFE6D6]">Route Plans</h2>
               <select
                 aria-label="Filter routes by status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="max-w-full min-w-0 text-xs font-semibold border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 text-slate-700"
+                className="max-w-full min-w-0 text-xs font-mono font-semibold border border-[#DDD3C5] dark:border-[#342F28] rounded-lg px-2.5 py-1.5 bg-[#F4EFE7] dark:bg-[#1D1F1B] text-[#25231F] dark:text-[#EFE6D6]"
               >
                 <option value="ALL">All Statuses</option>
                 <option value="PLANNED">Planned</option>
@@ -637,15 +640,15 @@ export const RoutesPage: React.FC = () => {
             </div>
 
             {loading ? (
-              <div className="p-4 sm:p-12 flex flex-col items-center justify-center text-slate-400 gap-2">
-                <div className="w-7 h-7 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-                <span className="text-xs font-medium">Loading route plans...</span>
+              <div className="p-4 sm:p-12 flex flex-col items-center justify-center text-stone-400 gap-2">
+                <div className="w-7 h-7 border-4 border-[#B76E43] border-t-transparent rounded-full animate-spin" />
+                <span className="text-xs font-medium font-mono">Loading route plans...</span>
               </div>
             ) : routes.length === 0 ? (
-              <div className="p-4 sm:p-12 text-center space-y-2 border border-dashed border-slate-200 rounded-xl bg-slate-50">
-                <RouteIcon className="w-8 h-8 text-slate-300 mx-auto" />
-                <p className="text-xs font-semibold text-slate-600">No route plans found</p>
-                <p className="text-[11px] text-slate-400">
+              <div className="p-4 sm:p-12 text-center space-y-2 border border-dashed border-[#DDD3C5] dark:border-[#342F28] rounded-xl bg-[#F4EFE7]/50 dark:bg-[#1D1F1B]/50">
+                <RouteIcon className="w-8 h-8 text-stone-400 mx-auto" />
+                <p className="text-xs font-semibold text-[#25231F] dark:text-[#EFE6D6]">No route plans found</p>
+                <p className="text-[11px] text-stone-500">
                   {isManager
                     ? 'Click "Plan New Route" to optimize stops for a branch hub.'
                     : 'Assigned routes will appear here once dispatched.'}
@@ -665,31 +668,31 @@ export const RoutesPage: React.FC = () => {
                       }}
                       className={`w-full text-left p-3.5 rounded-xl border transition-all ${
                         isSelected
-                          ? 'bg-indigo-50/70 border-indigo-400 shadow-xs'
-                          : 'bg-white border-slate-200 hover:border-slate-300'
+                          ? 'bg-[#EFE6D6] dark:bg-[#2E312B] border-[#B76E43] shadow-[1.5px_2px_0_#B76E43]'
+                          : 'bg-[#F4EFE7]/60 dark:bg-[#1D1F1B] border-[#DDD3C5] dark:border-[#342F28] hover:border-[#B76E43]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-extrabold text-slate-900 truncate">
+                        <span className="text-xs font-mono font-extrabold text-[#25231F] dark:text-[#EFE6D6] truncate">
                           {route.route_code}
                         </span>
                         <Badge status={route.status} />
                       </div>
-                      <div className="mt-1.5 text-[11px] text-slate-500 flex flex-wrap gap-x-3 gap-y-1">
+                      <div className="mt-1.5 text-[11px] text-stone-500 dark:text-stone-400 flex flex-wrap gap-x-3 gap-y-1">
                         <span>{route.branch_name || `Branch #${route.branch_id}`}</span>
-                        <span>
+                        <span className="font-mono">
                           {route.completed_stops}/{route.total_stops} stops
                         </span>
-                        <span>{route.total_distance_km.toFixed(1)} km</span>
+                        <span className="font-mono">{route.total_distance_km.toFixed(1)} km</span>
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
                         {route.distance_saved_km > 0 && (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-mono font-semibold border border-emerald-300 dark:border-emerald-800 text-[10px]">
                             Saved {route.distance_saved_km.toFixed(1)} km ({route.distance_saved_pct}%)
                           </span>
                         )}
                         {route.is_fallback && (
-                          <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-semibold border border-amber-200">
+                          <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 font-mono font-semibold border border-amber-300 dark:border-amber-800 text-[10px]">
                             Local 2-opt fallback
                           </span>
                         )}
@@ -705,11 +708,11 @@ export const RoutesPage: React.FC = () => {
         {/* Right: Planner OR Selected Route Detail + Interactive Map */}
         <div className="lg:col-span-8 space-y-4 min-w-0">
           {plannerOpen && isManager ? (
-            <form onSubmit={handleCreateRoute} className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-5 min-w-0 max-w-full overflow-hidden">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <form onSubmit={handleCreateRoute} className="bg-[#FBF8F2] dark:bg-[#232521] rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] p-4 sm:p-6 space-y-5 min-w-0 max-w-full overflow-hidden shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#DDD3C5]/60 dark:border-[#342F28]">
                 <div className="min-w-0">
-                  <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <h2 className="text-base font-extrabold text-[#25231F] dark:text-[#EFE6D6] flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#B76E43] shrink-0" />
                     <span>Optimize New Multi-Stop Route</span>
                   </h2>
                   <p className="text-xs text-slate-500">
@@ -948,7 +951,7 @@ export const RoutesPage: React.FC = () => {
                   placeholder="Dispatch / route planner notes (optional)"
                   value={planNotes}
                   onChange={(e) => setPlanNotes(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7]/50 dark:bg-[#1D1F1B] text-[#25231F] dark:text-[#EFE6D6]"
                 />
               </div>
 
@@ -957,15 +960,15 @@ export const RoutesPage: React.FC = () => {
                   type="button"
                   disabled={submitting}
                   onClick={handlePreviewRoute}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 disabled:opacity-50 whitespace-normal text-center"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-xl bg-[#25231F] dark:bg-[#342F28] text-white text-xs font-bold hover:bg-[#3E3A33] disabled:opacity-50 whitespace-normal text-center shadow-[1.5px_2px_0_#111827]"
                 >
-                  <Compass className="w-4 h-4 shrink-0" />
+                  <Compass className="w-4 h-4 shrink-0 text-[#B76E43]" />
                   Preview Optimized Route
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50 whitespace-normal text-center"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-xl bg-[#B76E43] text-white text-xs font-bold hover:bg-[#A35D35] disabled:opacity-50 whitespace-normal text-center shadow-[1.5px_2px_0_#7C3E1D]"
                 >
                   <Plus className="w-4 h-4 shrink-0" />
                   Save Route Plan
@@ -974,9 +977,9 @@ export const RoutesPage: React.FC = () => {
 
               {/* Preview Comparison Result & Map */}
               {previewResult && (
-                <div className="pt-4 border-t border-slate-100 space-y-4">
+                <div className="pt-4 border-t border-[#DDD3C5]/60 dark:border-[#342F28] space-y-4">
                   {previewResult.capacity_exceeded && (
-                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
+                    <div className="p-3 rounded-xl bg-rose-50/80 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-xs font-semibold flex items-center gap-2">
                       <AlertTriangle className="w-4 h-4 shrink-0" />
                       <span>
                         Cargo weight ({previewResult.total_weight_kg} kg) exceeds vehicle capacity ({previewResult.vehicle_max_weight_kg} kg · {previewResult.utilization_pct}%).
@@ -984,30 +987,30 @@ export const RoutesPage: React.FC = () => {
                     </div>
                   )}
                   {previewResult.is_fallback && previewResult.fallback_reason && (
-                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <div className="p-3 rounded-xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-semibold flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
                       <span>{previewResult.fallback_reason}</span>
                     </div>
                   )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                      <div className="text-slate-400 font-semibold">Optimized Dist</div>
-                      <div className="font-black text-slate-900 text-sm">{previewResult.total_distance_km} km</div>
+                    <div className="p-3 rounded-xl bg-[#F4EFE7]/60 dark:bg-[#1D1F1B] border border-[#DDD3C5] dark:border-[#342F28] shadow-[1px_1px_0_var(--border-subtle,#DDD3C5)]">
+                      <div className="text-stone-400 font-mono text-[10px] uppercase font-semibold">Optimized Dist</div>
+                      <div className="font-mono font-black text-[#25231F] dark:text-[#EFE6D6] text-sm mt-0.5">{previewResult.total_distance_km} km</div>
                     </div>
-                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                      <div className="text-emerald-700 font-semibold">Savings vs Baseline</div>
-                      <div className="font-black text-emerald-700 text-sm">
+                    <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 shadow-[1px_1px_0_#A7F3D0]">
+                      <div className="text-emerald-700 dark:text-emerald-400 font-mono text-[10px] uppercase font-semibold">Savings vs Baseline</div>
+                      <div className="font-mono font-black text-emerald-800 dark:text-emerald-300 text-sm mt-0.5">
                         {previewResult.distance_saved_km} km ({previewResult.distance_saved_pct}%)
                       </div>
                     </div>
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                      <div className="text-slate-400 font-semibold">Est. Duration</div>
-                      <div className="font-black text-slate-900 text-sm">{previewResult.estimated_duration_min} min</div>
+                    <div className="p-3 rounded-xl bg-[#F4EFE7]/60 dark:bg-[#1D1F1B] border border-[#DDD3C5] dark:border-[#342F28] shadow-[1px_1px_0_var(--border-subtle,#DDD3C5)]">
+                      <div className="text-stone-400 font-mono text-[10px] uppercase font-semibold">Est. Duration</div>
+                      <div className="font-mono font-black text-[#25231F] dark:text-[#EFE6D6] text-sm mt-0.5">{previewResult.estimated_duration_min} min</div>
                     </div>
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                      <div className="text-slate-400 font-semibold">Provider</div>
-                      <div className="font-black text-indigo-700 text-sm">{previewResult.provider_used}</div>
+                    <div className="p-3 rounded-xl bg-[#F4EFE7]/60 dark:bg-[#1D1F1B] border border-[#DDD3C5] dark:border-[#342F28] shadow-[1px_1px_0_var(--border-subtle,#DDD3C5)]">
+                      <div className="text-stone-400 font-mono text-[10px] uppercase font-semibold">Provider</div>
+                      <div className="font-mono font-bold text-[#B76E43] text-sm mt-0.5">{previewResult.provider_used}</div>
                     </div>
                   </div>
 
@@ -1022,27 +1025,27 @@ export const RoutesPage: React.FC = () => {
               )}
             </form>
           ) : selectedRoute ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-5 min-w-0 max-w-full overflow-hidden">
+            <div className="bg-[#FBF8F2] dark:bg-[#232521] rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] p-4 sm:p-6 space-y-5 min-w-0 max-w-full overflow-hidden shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)]">
               {/* Route Header & Actions */}
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-slate-100">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[#DDD3C5]/60 dark:border-[#342F28]">
                 <div>
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <h2 className="text-lg font-black text-slate-900">{selectedRoute.route_code}</h2>
+                    <h2 className="text-lg font-mono font-black text-[#25231F] dark:text-[#EFE6D6]">{selectedRoute.route_code}</h2>
                     <Badge status={selectedRoute.status} />
-                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                    <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-[#EFE6D6] dark:bg-[#2E312B] text-[#25231F] dark:text-[#EFE6D6] border border-[#DDD3C5] dark:border-[#342F28]">
                       {selectedRoute.optimization_objective} · v{selectedRoute.version_id}
                     </span>
                   </div>
-                  <div className="text-xs text-slate-500 mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                  <div className="text-xs text-stone-500 dark:text-stone-400 mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
                     <span className="inline-flex items-center gap-1">
                       <MapPin className="w-3.5 h-3.5" />
                       {selectedRoute.branch_name || `Branch #${selectedRoute.branch_id}`}
                     </span>
-                    <span className="inline-flex items-center gap-1">
+                    <span className="inline-flex items-center gap-1 font-mono">
                       <Truck className="w-3.5 h-3.5" />
                       {selectedRoute.vehicle_number || 'Unassigned Vehicle'}
                     </span>
-                    <span className="inline-flex items-center gap-1">
+                    <span className="inline-flex items-center gap-1 font-mono">
                       <Clock className="w-3.5 h-3.5" />
                       {selectedRoute.estimated_duration_min.toFixed(0)} min · {selectedRoute.total_distance_km.toFixed(1)} km
                     </span>
@@ -1056,7 +1059,7 @@ export const RoutesPage: React.FC = () => {
                         type="button"
                         disabled={submitting}
                         onClick={handleOpenAllocRecs}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7] dark:bg-[#1D1F1B] text-[#B76E43] text-xs font-bold hover:border-[#B76E43] shadow-[1px_1px_0_var(--border-strong,#DDD3C5)]"
                         title="AI-assisted driver and vehicle allocation recommendations"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
@@ -1066,7 +1069,7 @@ export const RoutesPage: React.FC = () => {
                         type="button"
                         disabled={submitting}
                         onClick={() => handleReoptimizeSelected('SHORTEST')}
-                        className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                        className="px-3 py-1.5 rounded-xl border border-[#DDD3C5] dark:border-[#342F28] text-xs font-bold text-[#25231F] dark:text-[#EFE6D6] hover:bg-[#EFE6D6]/40"
                       >
                         Re-optimize
                       </button>
@@ -1074,7 +1077,7 @@ export const RoutesPage: React.FC = () => {
                         type="button"
                         disabled={submitting}
                         onClick={openDispatchModal}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#B76E43] text-white text-xs font-bold hover:bg-[#A35D35] shadow-[1.5px_2px_0_#7C3E1D] transition-transform active:translate-y-0.5"
                       >
                         <Send className="w-3.5 h-3.5" />
                         Dispatch Route
@@ -1086,7 +1089,7 @@ export const RoutesPage: React.FC = () => {
                       type="button"
                       disabled={submitting}
                       onClick={handleStartRoute}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-[1.5px_2px_0_#065F46]"
                     >
                       <Play className="w-3.5 h-3.5" />
                       Start Route
@@ -1099,7 +1102,7 @@ export const RoutesPage: React.FC = () => {
                         type="button"
                         disabled={submitting}
                         onClick={() => setCancelModalOpen(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50/60 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-bold hover:bg-rose-100/60"
                       >
                         <XCircle className="w-3.5 h-3.5" />
                         Cancel Route
@@ -1109,8 +1112,8 @@ export const RoutesPage: React.FC = () => {
               </div>
 
               {selectedRoute.is_fallback && (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                <div className="p-3 rounded-xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-semibold flex items-center gap-2 shadow-[1px_1px_0_#FDE68A]">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
                   <span>
                     {selectedRoute.fallback_reason || `Using ${selectedRoute.provider_used} fallback routing engine.`}
                   </span>
@@ -1119,29 +1122,29 @@ export const RoutesPage: React.FC = () => {
 
               {/* Metrics Strip */}
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <div className="text-slate-400 font-semibold">Progress</div>
-                  <div className="font-black text-slate-900 text-sm">
+                <div className="p-3 rounded-xl bg-[#F4EFE7]/60 dark:bg-[#1D1F1B] border border-[#DDD3C5] dark:border-[#342F28] shadow-[1px_1px_0_var(--border-subtle,#DDD3C5)]">
+                  <div className="text-stone-400 font-mono text-[10px] uppercase font-semibold">Progress</div>
+                  <div className="font-mono font-black text-[#25231F] dark:text-[#EFE6D6] text-sm mt-0.5">
                     {selectedRoute.completed_stops} / {selectedRoute.total_stops} Stops
                   </div>
                 </div>
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                  <div className="text-emerald-700 font-semibold">Distance Saved</div>
-                  <div className="font-black text-emerald-700 text-sm">
+                <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 shadow-[1px_1px_0_#A7F3D0]">
+                  <div className="text-emerald-700 dark:text-emerald-400 font-mono text-[10px] uppercase font-semibold">Distance Saved</div>
+                  <div className="font-mono font-black text-emerald-800 dark:text-emerald-300 text-sm mt-0.5">
                     {selectedRoute.distance_saved_km.toFixed(1)} km ({selectedRoute.distance_saved_pct}%)
                   </div>
                 </div>
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <div className="text-slate-400 font-semibold">Cargo Load</div>
-                  <div className="font-black text-slate-900 text-sm">
+                <div className="p-3 rounded-xl bg-[#F4EFE7]/60 dark:bg-[#1D1F1B] border border-[#DDD3C5] dark:border-[#342F28] shadow-[1px_1px_0_var(--border-subtle,#DDD3C5)]">
+                  <div className="text-stone-400 font-mono text-[10px] uppercase font-semibold">Cargo Load</div>
+                  <div className="font-mono font-black text-[#25231F] dark:text-[#EFE6D6] text-sm mt-0.5">
                     {selectedRoute.total_weight_kg.toFixed(1)} kg
                     {selectedRoute.utilization_pct != null ? ` (${selectedRoute.utilization_pct}%)` : ''}
                   </div>
                 </div>
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <div className="text-slate-400 font-semibold">Driver / Engine</div>
-                  <div className="font-bold text-slate-900 text-sm truncate">
-                    {selectedRoute.driver_name || 'Unassigned'} · {selectedRoute.provider_used}
+                <div className="p-3 rounded-xl bg-[#F4EFE7]/60 dark:bg-[#1D1F1B] border border-[#DDD3C5] dark:border-[#342F28] shadow-[1px_1px_0_var(--border-subtle,#DDD3C5)]">
+                  <div className="text-stone-400 font-mono text-[10px] uppercase font-semibold">Driver / Engine</div>
+                  <div className="font-bold text-[#25231F] dark:text-[#EFE6D6] text-sm truncate mt-0.5">
+                    {selectedRoute.driver_name || 'Unassigned'} · <span className="font-mono text-xs">{selectedRoute.provider_used}</span>
                   </div>
                 </div>
               </div>
@@ -1162,8 +1165,8 @@ export const RoutesPage: React.FC = () => {
               {/* Ordered Stop Itinerary */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-slate-900">Ordered Stop Itinerary</h3>
-                  <span className="text-[11px] text-slate-500">
+                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#25231F] dark:text-[#EFE6D6]">Ordered Stop Itinerary</h3>
+                  <span className="text-[11px] font-mono text-stone-500 dark:text-stone-400">
                     {selectedRoute.return_to_hub ? 'Round-trip to depot' : 'One-way final stop'}
                   </span>
                 </div>
@@ -1179,36 +1182,36 @@ export const RoutesPage: React.FC = () => {
                   return (
                     <div
                       key={stop.id}
-                      className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className="p-3.5 rounded-xl border border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7]/40 dark:bg-[#1D1F1B] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[1px_1px_0_var(--border-subtle,#DDD3C5)]"
                     >
                       <div className="flex items-start gap-3 min-w-0">
-                        <div className="w-7 h-7 rounded-full bg-indigo-600 text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
+                        <div className="w-7 h-7 rounded-full bg-[#B76E43] text-white text-xs font-mono font-black flex items-center justify-center shrink-0 mt-0.5">
                           {stop.sequence_order}
                         </div>
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-extrabold text-slate-900">{stop.location_name}</span>
+                            <span className="text-xs font-bold text-[#25231F] dark:text-[#EFE6D6]">{stop.location_name}</span>
                             <Badge status={stop.status} />
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">
+                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-[#EFE6D6] dark:bg-[#2E312B] text-[#25231F] dark:text-[#EFE6D6]">
                               {stop.stop_type}
                             </span>
                             {stop.tracking_number && (
-                              <span className="text-[11px] font-mono font-bold text-indigo-700">
+                              <span className="text-[11px] font-mono font-bold text-[#B76E43]">
                                 {stop.tracking_number}
                               </span>
                             )}
                           </div>
-                          {stop.address && <p className="text-[11px] text-slate-500">{stop.address}</p>}
-                          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                          {stop.address && <p className="text-[11px] text-stone-500 dark:text-stone-400">{stop.address}</p>}
+                          <div className="flex flex-wrap items-center gap-3 text-[11px] text-stone-500 dark:text-stone-400 font-mono">
                             <span>Leg: {stop.distance_from_prev_km.toFixed(2)} km</span>
                             <span>ETA: +{stop.eta_minutes_from_start.toFixed(0)} min</span>
                             <span
                               className={`font-semibold ${
                                 (stop.coordinate_source || stop.coords_source) === 'BRANCH_VICINITY_ESTIMATE'
-                                  ? 'text-amber-700'
+                                  ? 'text-amber-700 dark:text-amber-400'
                                   : (stop.coordinate_source || stop.coords_source) === 'VERIFIED_GPS'
-                                    ? 'text-emerald-700'
-                                    : 'text-indigo-700'
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : 'text-[#B76E43]'
                               }`}
                             >
                               Coords: {(stop.coordinate_source || stop.coords_source) === 'BRANCH_VICINITY_ESTIMATE'
@@ -1222,7 +1225,7 @@ export const RoutesPage: React.FC = () => {
                             </span>
                           </div>
                           {stop.failure_reason && (
-                            <p className="text-[11px] font-semibold text-rose-600">
+                            <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
                               Failure: {stop.failure_reason}
                             </p>
                           )}

@@ -1,9 +1,27 @@
 import React, { useState, useEffect } from 'react';
-import { GitBranch, Plus, Search, MapPin, Phone, Mail, Edit2, Trash2, BarChart2, Package, Users, Truck } from 'lucide-react';
+import { 
+  GitBranch, 
+  Plus, 
+  Search, 
+  MapPin, 
+  Phone, 
+  Mail, 
+  Trash2, 
+  BarChart2, 
+  Package, 
+  Users, 
+  Truck,
+  Activity,
+  ArrowRight,
+  Compass
+} from 'lucide-react';
 import { branchApi } from '../api';
 import { Branch, BranchDashboard } from '../types';
 import { Modal } from '../components/Modal';
-import { Badge } from '../components/Badge';
+import { StatusBadge } from '../design-system/components/StatusBadge';
+import { MetricCard } from '../design-system/components/MetricCard';
+import { PageHeader } from '../design-system/layouts/PageHeader';
+import { EmptyState } from '../design-system/components/EmptyState';
 
 export const BranchesPage: React.FC = () => {
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -100,311 +118,357 @@ export const BranchesPage: React.FC = () => {
     }
   };
 
+  const activeBranchCount = branches.filter((b) => b.is_active).length;
+
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Branch Management</h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Configure regional physical sorting hubs, GPS dispatch locations, and branch staff.
-          </p>
-        </div>
+      <PageHeader
+        title="Branch Hubs & Network Grid"
+        subtitle="Manage distribution centers, sorting facilities, and geographical intake depots across operating zones."
+        breadcrumbs={[
+          { label: 'LogiFlows', path: '/dashboard' },
+          { label: 'Branch Network' },
+        ]}
+        actions={
+          <button
+            type="button"
+            onClick={() => setIsModalOpen(true)}
+            className="px-3.5 py-2 rounded-xl bg-[#B76E43] hover:bg-[#9E5B33] text-white font-mono font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+            style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Operating Branch</span>
+          </button>
+        }
+      />
 
-        <button
-          onClick={() => setIsModalOpen(true)}
-          className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm flex items-center gap-2 transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add New Branch</span>
-        </button>
+      {/* Network Overview Metrics */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <MetricCard
+          title="Total Operating Hubs"
+          value={branches.length}
+          subtitle="Physical sortation facilities"
+          icon={GitBranch}
+          color="rust"
+        />
+        <MetricCard
+          title="Active Hub Network"
+          value={activeBranchCount}
+          subtitle="Operational intake ready"
+          icon={Activity}
+          color="emerald"
+        />
+        <MetricCard
+          title="Geographic Coverage"
+          value={new Set(branches.map((b) => b.city)).size}
+          subtitle="Cities with direct hub presence"
+          icon={Compass}
+          color="blue"
+        />
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="flex items-center gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+      {/* Search Toolbar */}
+      <div
+        className="rounded-xl border bg-[#FBF8F2] dark:bg-[#232521] border-[#DDD3C5] dark:border-[#342F28] p-4 flex flex-col sm:flex-row items-center justify-between gap-3"
+        style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
+      >
+        <div className="relative w-full sm:max-w-md">
+          <Search className="w-4 h-4 text-[#A29B90] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search branches by code, name, city..."
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            placeholder="Search by branch name, code, or city..."
+            className="w-full pl-9 pr-4 py-1.5 bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] rounded-lg text-xs font-mono text-[#25231F] dark:text-[#EFE6D6] placeholder:text-[#A29B90] focus:outline-hidden focus:border-[#B76E43]"
           />
         </div>
+        <p className="text-xs font-mono text-[#777168] dark:text-[#A3998B] shrink-0">
+          Showing {branches.length} facilities
+        </p>
       </div>
 
-      {/* Branches Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-100 bg-slate-50/50 text-slate-500 uppercase font-semibold">
-                <th className="py-3.5 px-6">Branch Code & Name</th>
-                <th className="py-3.5 px-4">Location</th>
-                <th className="py-3.5 px-4">Contact Details</th>
-                <th className="py-3.5 px-4">Coordinates (Lat / Lng)</th>
-                <th className="py-3.5 px-4">Operating Status</th>
-                <th className="py-3.5 px-6 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 font-medium">
-              {branches.map((b) => (
-                <tr key={b.id} className="hover:bg-slate-50/80">
-                  <td className="py-4 px-6">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-                        <GitBranch className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <p className="font-bold text-slate-900">{b.branch_name}</p>
-                        <p className="text-[11px] font-mono text-slate-500">{b.branch_code}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="py-4 px-4 text-slate-600">
-                    <p>{b.city}, {b.state}</p>
-                    <p className="text-[11px] text-slate-400">{b.pincode}</p>
-                  </td>
-                  <td className="py-4 px-4 text-slate-600 space-y-0.5">
-                    <p className="flex items-center gap-1.5 text-[11px]">
-                      <Mail className="w-3 h-3 text-slate-400" /> {b.contact_email}
-                    </p>
-                    <p className="flex items-center gap-1.5 text-[11px]">
-                      <Phone className="w-3 h-3 text-slate-400" /> {b.contact_phone}
-                    </p>
-                  </td>
-                  <td className="py-4 px-4 text-slate-500 font-mono text-[11px]">
-                    {b.latitude && b.longitude ? `${b.latitude.toFixed(4)}, ${b.longitude.toFixed(4)}` : 'Not set'}
-                  </td>
-                  <td className="py-4 px-4">
-                    <Badge status={b.operating_status} />
-                  </td>
-                  <td className="py-4 px-6 text-right space-x-1 whitespace-nowrap">
-                    <button
-                      onClick={() => handleViewStats(b.id)}
-                      className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors inline-flex items-center gap-1"
-                      title="View Hub Metrics"
-                    >
-                      <BarChart2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleDeactivate(b.id)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors inline-flex items-center gap-1"
-                      title="Deactivate branch"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {/* Branch Grid */}
+      {loading ? (
+        <div className="flex items-center justify-center h-48">
+          <div className="w-6 h-6 border-2 border-[#B76E43] border-t-transparent rounded-full animate-spin"></div>
         </div>
-      </div>
+      ) : branches.length === 0 ? (
+        <EmptyState
+          title="No Branch Facilities Found"
+          description="No branches matched your search query. Add your first operational branch hub."
+          action={{
+            label: 'Register First Branch',
+            onClick: () => setIsModalOpen(true),
+            icon: Plus,
+          }}
+        />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {branches.map((branch) => (
+            <div
+              key={branch.id}
+              className="rounded-2xl border bg-[#FBF8F2] dark:bg-[#232521] border-[#DDD3C5] dark:border-[#342F28] p-5 flex flex-col justify-between transition-all hover:-translate-y-0.5 text-left"
+              style={{ boxShadow: 'var(--shadow-editorial)' }}
+            >
+              <div>
+                {/* Header */}
+                <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#DDD3C5]/80 dark:border-[#342F28]/80">
+                  <div>
+                    <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#EAE2D6] dark:bg-[#2D302A] text-[#777168] dark:text-[#A3998B] uppercase">
+                      {branch.branch_code}
+                    </span>
+                    <h3 className="text-base font-bold font-mono tracking-tight text-[#25231F] dark:text-[#EFE6D6] mt-1.5">
+                      {branch.branch_name}
+                    </h3>
+                  </div>
 
-      {/* Add Branch Modal */}
-      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Add Physical Hub / Branch">
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+                  <StatusBadge
+                    status={branch.is_active ? 'AVAILABLE' : 'RETIRED'}
+                    size="sm"
+                  />
+                </div>
+
+                {/* Details */}
+                <div className="mt-4 space-y-2 text-xs font-mono text-[#777168] dark:text-[#A3998B]">
+                  <div className="flex items-start gap-2">
+                    <MapPin className="w-3.5 h-3.5 text-[#B76E43] dark:text-[#D07A4F] shrink-0 mt-0.5" />
+                    <span className="text-[#25231F] dark:text-[#EFE6D6] leading-snug">
+                      {branch.address}, {branch.city}, {branch.pincode}
+                    </span>
+                  </div>
+                  {branch.contact_phone && (
+                    <div className="flex items-center gap-2">
+                      <Phone className="w-3.5 h-3.5 text-[#A29B90] shrink-0" />
+                      <span>{branch.contact_phone}</span>
+                    </div>
+                  )}
+                  {branch.contact_email && (
+                    <div className="flex items-center gap-2">
+                      <Mail className="w-3.5 h-3.5 text-[#A29B90] shrink-0" />
+                      <span className="truncate">{branch.contact_email}</span>
+                    </div>
+                  )}
+                  {branch.latitude && branch.longitude && (
+                    <div className="p-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5]/60 dark:border-[#342F28]/60 text-[10px] flex items-center justify-between">
+                      <span className="text-[#A29B90]">GPS Coordinates:</span>
+                      <span className="font-bold text-[#25231F] dark:text-[#EFE6D6]">
+                        {branch.latitude.toFixed(4)}, {branch.longitude.toFixed(4)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Actions Footer */}
+              <div className="mt-5 pt-3.5 border-t border-[#DDD3C5]/80 dark:border-[#342F28]/80 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => handleViewStats(branch.id)}
+                  className="px-3 py-1.5 rounded-lg border border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7] dark:bg-[#1E201C] hover:bg-[#EAE2D6] dark:hover:bg-[#2D302A] text-xs font-mono font-semibold text-[#25231F] dark:text-[#EFE6D6] flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <BarChart2 className="w-3.5 h-3.5 text-[#B76E43] dark:text-[#D07A4F]" />
+                  <span>Telemetry</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleDeactivate(branch.id)}
+                  className="p-1.5 rounded-lg text-[#B65349] dark:text-[#C9665B] hover:bg-[#F9ECEB] dark:hover:bg-[#2B1D1C] transition-colors"
+                  title="Deactivate Branch"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Modal: Create Branch */}
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title="Register New Operating Branch"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4 text-xs font-mono">
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Branch Code *</label>
+              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+                Branch Code *
+              </label>
               <input
                 type="text"
                 required
-                placeholder="e.g. BOM-002"
+                placeholder="e.g. BLR-HUB"
                 value={formData.branch_code}
-                onChange={(e) => setFormData({ ...formData, branch_code: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-xs"
+                onChange={(e) => setFormData({ ...formData, branch_code: e.target.value.toUpperCase() })}
+                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6] uppercase"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Branch Name *</label>
+              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+                Branch Name *
+              </label>
               <input
                 type="text"
                 required
-                placeholder="e.g. Mumbai South Hub"
+                placeholder="e.g. Bangalore Central Hub"
                 value={formData.branch_name}
                 onChange={(e) => setFormData({ ...formData, branch_name: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-xs"
+                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Street Address *</label>
+            <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+              Address *
+            </label>
             <textarea
-              rows={2}
               required
-              placeholder="Plot No, Industrial Estate, Landmark"
+              rows={2}
               value={formData.address}
               onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-              className="w-full px-3 py-2 border rounded-xl text-xs"
+              className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
             />
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-[11px] font-semibold uppercase text-slate-700 mb-1">Pincode *</label>
+              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">City *</label>
               <input
                 type="text"
                 required
-                placeholder="400001"
-                value={formData.pincode}
-                onChange={(e) => setFormData({ ...formData, pincode: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-xs"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold uppercase text-slate-700 mb-1">City *</label>
-              <input
-                type="text"
-                required
-                placeholder="Mumbai"
                 value={formData.city}
                 onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-xs"
+                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold uppercase text-slate-700 mb-1">State *</label>
+              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">State *</label>
               <input
                 type="text"
                 required
-                placeholder="Maharashtra"
                 value={formData.state}
                 onChange={(e) => setFormData({ ...formData, state: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-xs"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Email *</label>
-              <input
-                type="email"
-                required
-                placeholder="hub@logiflows.com"
-                value={formData.contact_email}
-                onChange={(e) => setFormData({ ...formData, contact_email: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-xs"
+                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Phone *</label>
+              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">Pincode *</label>
               <input
                 type="text"
                 required
-                placeholder="+91 98765 00000"
-                value={formData.contact_phone}
-                onChange={(e) => setFormData({ ...formData, contact_phone: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-xs"
+                value={formData.pincode}
+                onChange={(e) => setFormData({ ...formData, pincode: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Latitude</label>
+              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">Latitude</label>
               <input
                 type="number"
-                step="0.0001"
-                placeholder="e.g. 19.0760"
+                step="any"
+                placeholder="12.9716"
                 value={formData.latitude}
                 onChange={(e) => setFormData({ ...formData, latitude: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-xs"
+                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Longitude</label>
+              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">Longitude</label>
               <input
                 type="number"
-                step="0.0001"
-                placeholder="e.g. 72.8777"
+                step="any"
+                placeholder="77.5946"
                 value={formData.longitude}
                 onChange={(e) => setFormData({ ...formData, longitude: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-xs"
+                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
               />
             </div>
           </div>
 
-          <button
-            type="submit"
-            className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md mt-4"
-          >
-            Create Branch
-          </button>
+          <div className="pt-4 border-t border-[#DDD3C5] dark:border-[#342F28] flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setIsModalOpen(false)}
+              className="px-4 py-2 rounded-lg border border-[#DDD3C5] dark:border-[#342F28] text-[#777168] dark:text-[#A3998B]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-lg bg-[#B76E43] hover:bg-[#9E5B33] text-white font-semibold"
+            >
+              Save Branch
+            </button>
+          </div>
         </form>
       </Modal>
 
-      {/* Branch Hub Metrics Modal */}
+      {/* Modal: Branch Telemetry Dashboard */}
       <Modal
         isOpen={statsModalOpen}
-        onClose={() => { setStatsModalOpen(false); setSelectedStats(null); }}
-        title="Branch Sorting Hub Metrics"
+        onClose={() => setStatsModalOpen(false)}
+        title="Branch Hub Live Telemetry"
       >
         {statsLoading ? (
-          <div className="py-10 text-center text-slate-400 text-xs">
-            Loading real-time hub statistics...
+          <div className="flex items-center justify-center h-40">
+            <div className="w-6 h-6 border-2 border-[#B76E43] border-t-transparent rounded-full animate-spin"></div>
           </div>
         ) : selectedStats ? (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-xl">
-              <div>
-                <h4 className="font-bold text-slate-900 text-sm">{selectedStats.branch_name}</h4>
-                <p className="font-mono text-xs text-slate-500">{selectedStats.branch_code}</p>
-              </div>
-              <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                selectedStats.is_active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500'
-              }`}>
-                {selectedStats.is_active ? 'Operational Hub' : 'Deactivated'}
-              </span>
-            </div>
+          (() => {
+            const currentBranch = branches.find((b) => b.id === selectedStats.branch_id);
+            return (
+              <div className="space-y-6 text-xs font-mono">
+                <div className="p-4 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28]">
+                  <span className="font-bold text-sm text-[#25231F] dark:text-[#EFE6D6]">
+                    {selectedStats.branch_name} ({selectedStats.branch_code})
+                  </span>
+                  <p className="text-[#777168] dark:text-[#A3998B] mt-0.5">
+                    {currentBranch ? `${currentBranch.city}, ${currentBranch.state}` : 'Active Operating Depot'}
+                  </p>
+                </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="p-3 bg-indigo-50/50 border border-indigo-100 rounded-xl">
-                <div className="flex items-center gap-1.5 text-indigo-700 text-xs font-semibold mb-1">
-                  <Package className="w-3.5 h-3.5" />
-                  <span>Total Active Parcels</span>
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="p-3 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-center">
+                    <Users className="w-4 h-4 mx-auto text-[#B76E43] dark:text-[#D07A4F] mb-1" />
+                    <p className="text-[10px] uppercase text-[#777168] dark:text-[#A3998B]">Assigned Personnel</p>
+                    <p className="text-lg font-bold text-[#25231F] dark:text-[#EFE6D6]">{selectedStats.assigned_employees}</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-center">
+                    <Truck className="w-4 h-4 mx-auto text-[#6686A3] dark:text-[#7899B8] mb-1" />
+                    <p className="text-[10px] uppercase text-[#777168] dark:text-[#A3998B]">Assigned Vehicles</p>
+                    <p className="text-lg font-bold text-[#25231F] dark:text-[#EFE6D6]">{selectedStats.assigned_vehicles}</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-center">
+                    <Package className="w-4 h-4 mx-auto text-[#558A59] dark:text-[#6CA570] mb-1" />
+                    <p className="text-[10px] uppercase text-[#777168] dark:text-[#A3998B]">Active Parcels</p>
+                    <p className="text-lg font-bold text-[#25231F] dark:text-[#EFE6D6]">{selectedStats.total_active_parcels}</p>
+                  </div>
                 </div>
-                <p className="text-xl font-extrabold text-indigo-950">{selectedStats.total_active_parcels}</p>
-                <div className="flex justify-between text-[10px] text-slate-500 mt-1">
-                  <span>Origin: {selectedStats.active_parcels_origin}</span>
-                  <span>Dest: {selectedStats.active_parcels_dest}</span>
-                </div>
-              </div>
 
-              <div className="p-3 bg-amber-50/50 border border-amber-100 rounded-xl">
-                <div className="flex items-center gap-1.5 text-amber-700 text-xs font-semibold mb-1">
-                  <BarChart2 className="w-3.5 h-3.5" />
-                  <span>Active Dispatches</span>
+                {/* Inbound vs Outbound */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28]">
+                    <p className="text-[10px] uppercase text-[#777168] dark:text-[#A3998B]">Origin Parcels</p>
+                    <p className="text-base font-bold text-[#25231F] dark:text-[#EFE6D6] mt-0.5">{selectedStats.active_parcels_origin}</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28]">
+                    <p className="text-[10px] uppercase text-[#777168] dark:text-[#A3998B]">Destination Inbound</p>
+                    <p className="text-base font-bold text-[#25231F] dark:text-[#EFE6D6] mt-0.5">{selectedStats.active_parcels_dest}</p>
+                  </div>
                 </div>
-                <p className="text-xl font-extrabold text-amber-950">{selectedStats.active_assignments}</p>
-                <p className="text-[10px] text-slate-500 mt-1">Assigned / In transit</p>
               </div>
-
-              <div className="p-3 bg-emerald-50/50 border border-emerald-100 rounded-xl">
-                <div className="flex items-center gap-1.5 text-emerald-700 text-xs font-semibold mb-1">
-                  <Users className="w-3.5 h-3.5" />
-                  <span>Staff Headcount</span>
-                </div>
-                <p className="text-xl font-extrabold text-emerald-950">{selectedStats.assigned_employees}</p>
-                <p className="text-[10px] text-slate-500 mt-1">Branch roster</p>
-              </div>
-
-              <div className="p-3 bg-blue-50/50 border border-blue-100 rounded-xl">
-                <div className="flex items-center gap-1.5 text-blue-700 text-xs font-semibold mb-1">
-                  <Truck className="w-3.5 h-3.5" />
-                  <span>Fleet Allocation</span>
-                </div>
-                <p className="text-xl font-extrabold text-blue-950">{selectedStats.assigned_vehicles}</p>
-                <p className="text-[10px] text-slate-500 mt-1">Stationed vehicles</p>
-              </div>
-            </div>
-          </div>
-        ) : null}
+            );
+          })()
+        ) : (
+          <p className="text-xs text-[#777168] text-center py-6">Telemetry unavailable.</p>
+        )}
       </Modal>
     </div>
   );
 };
-

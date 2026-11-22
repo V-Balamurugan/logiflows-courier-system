@@ -41,17 +41,19 @@ export const Modal: React.FC<ModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1D1B18]/50 dark:bg-black/70 backdrop-blur-2xs animate-in fade-in duration-200">
       <div
-        className={`bg-white rounded-2xl shadow-2xl w-full ${maxWidthClasses[maxWidth]} border border-slate-100 overflow-hidden transform transition-all animate-in zoom-in-95 duration-200`}
+        className={`bg-[#FBF8F2] dark:bg-[#232521] rounded-2xl w-full ${maxWidthClasses[maxWidth]} border border-[#DDD3C5] dark:border-[#342F28] overflow-hidden transform transition-all animate-in zoom-in-95 duration-200 text-[#25231F] dark:text-[#EFE6D6]`}
+        style={{ boxShadow: 'var(--shadow-editorial)' }}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/50">
-          <h3 className="text-lg font-bold text-slate-900">{title}</h3>
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7] dark:bg-[#1E201C]">
+          <h3 className="text-base font-bold font-mono tracking-tight text-[#25231F] dark:text-[#EFE6D6]">{title}</h3>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+            className="p-1.5 rounded-lg border border-[#DDD3C5] dark:border-[#342F28] bg-[#FBF8F2] dark:bg-[#2D302A] text-[#777168] dark:text-[#A3998B] hover:text-[#25231F] dark:hover:text-[#EFE6D6] transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
         <div className="p-6 max-h-[80vh] overflow-y-auto">{children}</div>
@@ -59,4 +61,3 @@ export const Modal: React.FC<ModalProps> = ({
     </div>
   );
 };
-

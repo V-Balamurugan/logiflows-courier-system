@@ -7,7 +7,7 @@ export const DashboardLayout: React.FC = () => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   return (
-    <div className="flex min-h-screen bg-slate-50/50">
+    <div className="flex min-h-screen bg-[#F4EFE7] dark:bg-[#191A18] text-[#25231F] dark:text-[#EFE6D6] transition-colors">
       <Sidebar mobileOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
       <div className="flex-1 flex flex-col min-w-0">
         <Navbar onMenuClick={() => setMobileNavOpen(true)} />
@@ -18,4 +18,3 @@ export const DashboardLayout: React.FC = () => {
     </div>
   );
 };
-

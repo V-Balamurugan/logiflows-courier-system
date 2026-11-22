@@ -4,6 +4,7 @@ import { customerApi } from '../api';
 import { User, Parcel } from '../types';
 import { Modal } from '../components/Modal';
 import { Badge } from '../components/Badge';
+import { PageHeader } from '../design-system/layouts/PageHeader';
 
 export const CustomersPage: React.FC = () => {
   const [customers, setCustomers] = useState<User[]>([]);
@@ -41,32 +42,31 @@ export const CustomersPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      <div className="pb-2 border-b border-slate-200">
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Customer Directory</h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Registered corporate clients, eCommerce shippers, and retail customers.
-        </p>
-      </div>
+    <div className="space-y-6 animate-in fade-in duration-300">
+      <PageHeader
+        title="Customer Registry & Shippers"
+        badge="CLIENT ROSTER"
+        subtitle="Registered corporate clients, eCommerce merchants, and retail shippers."
+      />
 
-      <div className="flex items-center gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+      <div className="flex items-center gap-4 bg-[#FBF8F2] dark:bg-[#232521] p-4 rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)]">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[#777168] dark:text-[#A3998B] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search customer by name, email, phone..."
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            className="w-full pl-10 pr-4 py-2 bg-[#F4EFE7]/50 dark:bg-[#1D1F1B] border border-[#DDD3C5] dark:border-[#342F28] rounded-xl text-xs font-mono text-[#25231F] dark:text-[#EFE6D6] focus:outline-none focus:border-[#B76E43]"
           />
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+      <div className="bg-[#FBF8F2] dark:bg-[#232521] rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-100 bg-slate-50/50 text-slate-500 uppercase font-semibold">
+              <tr className="border-b border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7] dark:bg-[#1D1F1B] text-[#777168] dark:text-[#A3998B] uppercase font-mono font-bold tracking-wider">
                 <th className="py-3.5 px-6">Customer</th>
                 <th className="py-3.5 px-4">Contact</th>
                 <th className="py-3.5 px-4">Company & GST</th>
@@ -74,7 +74,7 @@ export const CustomersPage: React.FC = () => {
                 <th className="py-3.5 px-6 text-right">Shipment History</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 font-medium">
+            <tbody className="divide-y divide-[#DDD3C5]/50 dark:divide-[#342F28]/50 font-medium">
               {customers.map((c) => (
                 <tr key={c.id} className="hover:bg-slate-50/80">
                   <td className="py-4 px-6">

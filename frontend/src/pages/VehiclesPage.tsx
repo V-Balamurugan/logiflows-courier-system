@@ -1,15 +1,22 @@
 import React, { useState, useEffect } from 'react';
-import { Truck, Plus, Search, CheckCircle2, Wrench, ShieldAlert } from 'lucide-react';
+import { Truck, Plus, Search, CheckCircle2, Wrench, ShieldAlert, GitBranch, Gauge, Box } from 'lucide-react';
 import { vehicleApi, branchApi } from '../api';
 import { Vehicle, Branch } from '../types';
 import { Modal } from '../components/Modal';
-import { Badge } from '../components/Badge';
+import { StatusBadge } from '../design-system/components/StatusBadge';
+import { MetricCard } from '../design-system/components/MetricCard';
+import { PageHeader } from '../design-system/layouts/PageHeader';
+import { EmptyState } from '../design-system/components/EmptyState';
+import { TabNav } from '../design-system/components/TabNav';
 
 export const VehiclesPage: React.FC = () => {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+
   const [formData, setFormData] = useState({
     vehicle_number: '',
     vehicle_type: 'VAN' as const,
@@ -82,173 +89,304 @@ export const VehiclesPage: React.FC = () => {
     }
   };
 
+  const filteredVehicles = vehicles.filter((v) => {
+    const matchesSearch =
+      v.vehicle_number.toLowerCase().includes(search.toLowerCase()) ||
+      (v.model && v.model.toLowerCase().includes(search.toLowerCase()));
+    const matchesType = typeFilter === 'ALL' || v.vehicle_type === typeFilter;
+    return matchesSearch && matchesType;
+  });
+
+  const availableVehiclesCount = vehicles.filter((v) => v.status === 'AVAILABLE').length;
+  const inMaintenanceCount = vehicles.filter((v) => v.status === 'MAINTENANCE').length;
+  const inUseCount = vehicles.filter((v) => v.status === 'ASSIGNED' || v.status === 'IN_TRANSIT').length;
+
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Fleet & Vehicle Management</h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Manage delivery vehicles, capacity limits, branch fleet allocation, and maintenance records.
-          </p>
-        </div>
+      <PageHeader
+        title="Fleet & Vehicle Asset Registry"
+        subtitle="Manage transport fleet, vehicle weight/volume payload limits, hub allocations, and maintenance schedules."
+        breadcrumbs={[
+          { label: 'LogiFlows', path: '/dashboard' },
+          { label: 'Fleet Management' },
+        ]}
+        actions={
+          <button
+            type="button"
+            onClick={() => setIsModalOpen(true)}
+            className="px-3.5 py-2 rounded-xl bg-[#B76E43] hover:bg-[#9E5B33] text-white font-mono font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+            style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
+          >
+            <Plus className="w-4 h-4" />
+            <span>Register Fleet Vehicle</span>
+          </button>
+        }
+      />
 
-        <button
-          onClick={() => setIsModalOpen(true)}
-          className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm flex items-center gap-2 transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Register Vehicle</span>
-        </button>
+      {/* Fleet Utilization Metrics */}
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <MetricCard
+          title="Total Fleet Assets"
+          value={vehicles.length}
+          subtitle="Registered delivery vehicles"
+          icon={Truck}
+          color="rust"
+        />
+        <MetricCard
+          title="Ready For Dispatch"
+          value={availableVehiclesCount}
+          subtitle="Standby at branch hubs"
+          icon={CheckCircle2}
+          color="emerald"
+        />
+        <MetricCard
+          title="In Transit / Active"
+          value={inUseCount}
+          subtitle="Executing active routes"
+          icon={Gauge}
+          color="blue"
+        />
+        <MetricCard
+          title="Maintenance Bay"
+          value={inMaintenanceCount}
+          subtitle="Scheduled service / repair"
+          icon={Wrench}
+          color="amber"
+        />
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-100 bg-slate-50/50 text-slate-500 uppercase font-semibold">
-                <th className="py-3.5 px-6">Vehicle Registration</th>
-                <th className="py-3.5 px-4">Type & Model</th>
-                <th className="py-3.5 px-4">Max Weight Payload</th>
-                <th className="py-3.5 px-4">Assigned Branch Hub</th>
-                <th className="py-3.5 px-4">Fleet Status</th>
-                <th className="py-3.5 px-6 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 font-medium">
-              {vehicles.map((v) => {
-                const branchObj = branches.find((b) => b.id === v.branch_id);
-                return (
-                  <tr key={v.id} className="hover:bg-slate-50/80">
-                    <td className="py-4 px-6">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-                          <Truck className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <p className="font-bold text-slate-900 font-mono text-sm">{v.vehicle_number}</p>
-                          <p className="text-[11px] text-slate-500">{v.model || 'Standard Edition'}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-4 px-4 text-slate-700 font-semibold">{v.vehicle_type}</td>
-                    <td className="py-4 px-4 text-slate-600 font-medium">
-                      {v.max_weight_kg} kg / {v.max_volume_cbm || 0} cbm
-                    </td>
-                    <td className="py-4 px-4 text-slate-600">
-                      {branchObj ? `${branchObj.branch_name} (${branchObj.city})` : 'Central Pool'}
-                    </td>
-                    <td className="py-4 px-4">
-                      <Badge status={v.status} />
-                    </td>
-                    <td className="py-4 px-6 text-right">
-                      <button
-                        onClick={() => handleToggleMaintenance(v)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-                          v.status === 'MAINTENANCE'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {v.status === 'MAINTENANCE' ? 'Set Available' : 'Send to Maintenance'}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      {/* Filter and Search Bar */}
+      <div
+        className="rounded-xl border bg-[#FBF8F2] dark:bg-[#232521] border-[#DDD3C5] dark:border-[#342F28] p-4 flex flex-col sm:flex-row items-center justify-between gap-3"
+        style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
+      >
+        <div className="relative w-full sm:max-w-xs">
+          <Search className="w-4 h-4 text-[#A29B90] absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search plate #, model..."
+            className="w-full pl-9 pr-4 py-1.5 bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] rounded-lg text-xs font-mono text-[#25231F] dark:text-[#EFE6D6] placeholder:text-[#A29B90] focus:outline-hidden focus:border-[#B76E43]"
+          />
         </div>
+
+        <TabNav
+          tabs={[
+            { id: 'ALL', label: 'All Fleet', count: vehicles.length },
+            { id: 'VAN', label: 'Cargo Vans', count: vehicles.filter((v) => v.vehicle_type === 'VAN').length },
+            { id: 'BIKE', label: 'Two-Wheelers', count: vehicles.filter((v) => v.vehicle_type === 'BIKE').length },
+            { id: 'TRUCK', label: 'Heavy Trucks', count: vehicles.filter((v) => v.vehicle_type === 'TRUCK').length },
+          ]}
+          activeTabId={typeFilter}
+          onTabChange={setTypeFilter}
+        />
       </div>
 
-      {/* Register Vehicle Modal */}
-      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Register Fleet Vehicle">
-        <form onSubmit={handleCreateVehicle} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Registration # *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. MH-02-CB-1234"
-              value={formData.vehicle_number}
-              onChange={(e) => setFormData({ ...formData, vehicle_number: e.target.value })}
-              className="w-full px-3 py-2 border rounded-xl text-xs uppercase"
-            />
-          </div>
+      {/* Vehicles Grid / Table */}
+      {loading ? (
+        <div className="flex items-center justify-center h-48">
+          <div className="w-6 h-6 border-2 border-[#B76E43] border-t-transparent rounded-full animate-spin"></div>
+        </div>
+      ) : filteredVehicles.length === 0 ? (
+        <EmptyState
+          title="No Fleet Vehicles Found"
+          description="No vehicles match the selected criteria. Register your first delivery vehicle."
+          action={{
+            label: 'Register Vehicle',
+            onClick: () => setIsModalOpen(true),
+            icon: Plus,
+          }}
+        />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredVehicles.map((vehicle) => {
+            const branch = branches.find((b) => b.id === vehicle.branch_id);
+            const inMaint = vehicle.status === 'MAINTENANCE';
 
-          <div className="grid grid-cols-2 gap-4">
+            return (
+              <div
+                key={vehicle.id}
+                className="rounded-2xl border bg-[#FBF8F2] dark:bg-[#232521] border-[#DDD3C5] dark:border-[#342F28] p-5 flex flex-col justify-between transition-all hover:-translate-y-0.5 text-left"
+                style={{ boxShadow: 'var(--shadow-editorial)' }}
+              >
+                <div>
+                  {/* Card Header */}
+                  <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#DDD3C5]/80 dark:border-[#342F28]/80">
+                    <div>
+                      <span className="font-mono text-base font-bold tracking-tight text-[#25231F] dark:text-[#EFE6D6]">
+                        {vehicle.vehicle_number}
+                      </span>
+                      <p className="text-[11px] font-mono text-[#777168] dark:text-[#A3998B] mt-0.5">
+                        {vehicle.model || `${vehicle.vehicle_type} Fleet`}
+                      </p>
+                    </div>
+
+                    <StatusBadge status={vehicle.status} size="sm" />
+                  </div>
+
+                  {/* Technical Capacity Specs */}
+                  <div className="grid grid-cols-2 gap-2 mt-4 text-xs font-mono">
+                    <div className="p-2.5 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5]/60 dark:border-[#342F28]/60">
+                      <span className="text-[10px] uppercase text-[#777168] dark:text-[#A3998B]">Payload Limit</span>
+                      <p className="font-bold text-[#25231F] dark:text-[#EFE6D6] mt-0.5">{vehicle.max_weight_kg} kg</p>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5]/60 dark:border-[#342F28]/60">
+                      <span className="text-[10px] uppercase text-[#777168] dark:text-[#A3998B]">Cubic Capacity</span>
+                      <p className="font-bold text-[#25231F] dark:text-[#EFE6D6] mt-0.5">
+                        {vehicle.max_volume_cbm ? `${vehicle.max_volume_cbm} cbm` : 'Standard'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Home Branch */}
+                  <div className="mt-3 text-xs font-mono flex items-center gap-2 text-[#777168] dark:text-[#A3998B]">
+                    <GitBranch className="w-3.5 h-3.5 text-[#B76E43] dark:text-[#D07A4F] shrink-0" />
+                    <span className="truncate">
+                      {branch ? `${branch.branch_name} (${branch.branch_code})` : 'Unassigned / Regional'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Card Action Footer */}
+                <div className="mt-5 pt-3.5 border-t border-[#DDD3C5]/80 dark:border-[#342F28]/80 flex items-center justify-between">
+                  <span className="text-[10px] font-mono uppercase text-[#A29B90]">
+                    Type: <strong className="text-[#25231F] dark:text-[#EFE6D6]">{vehicle.vehicle_type}</strong>
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => handleToggleMaintenance(vehicle)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold transition-colors flex items-center gap-1 cursor-pointer ${
+                      inMaint
+                        ? 'bg-[#EDF5EE] text-[#558A59] border border-[#C4DFC6]'
+                        : 'bg-[#FAF3E6] text-[#C18A36] border border-[#EAD5B0]'
+                    }`}
+                  >
+                    <Wrench className="w-3 h-3" />
+                    <span>{inMaint ? 'Release to Active' : 'Mark Maintenance'}</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Modal: Create Vehicle */}
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title="Register Fleet Asset"
+      >
+        <form onSubmit={handleCreateVehicle} className="space-y-4 text-xs font-mono">
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Vehicle Type *</label>
+              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+                License Plate / Reg # *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. KA-01-AB-1234"
+                value={formData.vehicle_number}
+                onChange={(e) => setFormData({ ...formData, vehicle_number: e.target.value.toUpperCase() })}
+                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6] uppercase"
+              />
+            </div>
+            <div>
+              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+                Vehicle Type *
+              </label>
               <select
                 value={formData.vehicle_type}
                 onChange={(e) => setFormData({ ...formData, vehicle_type: e.target.value as any })}
-                className="w-full px-3 py-2 border rounded-xl text-xs"
+                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
               >
-                <option value="BIKE">Two-Wheeler (Bike)</option>
                 <option value="VAN">Cargo Van</option>
-                <option value="TRUCK">Heavy Truck</option>
+                <option value="BIKE">Motorcycle / Scooter</option>
+                <option value="TRUCK">Heavy Freight Truck</option>
               </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Model Name</label>
-              <input
-                type="text"
-                placeholder="e.g. Tata Winger / Eicher"
-                value={formData.model}
-                onChange={(e) => setFormData({ ...formData, model: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-xs"
-              />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+              Make & Model
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. Tata Ace EV / Mahindra Bolero Maxi"
+              value={formData.model}
+              onChange={(e) => setFormData({ ...formData, model: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Max Weight (kg) *</label>
+              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+                Max Payload (kg) *
+              </label>
               <input
                 type="number"
                 required
                 min="10"
                 value={formData.max_weight_kg}
                 onChange={(e) => setFormData({ ...formData, max_weight_kg: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-xs"
+                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Volume (CBM)</label>
+              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+                Max Volume (cbm)
+              </label>
               <input
                 type="number"
                 step="0.1"
+                min="0.5"
                 value={formData.max_volume_cbm}
                 onChange={(e) => setFormData({ ...formData, max_volume_cbm: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-xs"
+                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Assign to Branch Hub</label>
+            <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+              Base Branch Allocation
+            </label>
             <select
               value={formData.branch_id}
               onChange={(e) => setFormData({ ...formData, branch_id: e.target.value })}
-              className="w-full px-3 py-2 border rounded-xl text-xs"
+              className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
             >
-              <option value="">Central Headquarters Pool</option>
+              <option value="">None (Floating Regional Fleet)</option>
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.branch_name} ({b.city})
+                  {b.branch_name} ({b.branch_code})
                 </option>
               ))}
             </select>
           </div>
 
-          <button
-            type="submit"
-            className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md mt-4"
-          >
-            Save Vehicle
-          </button>
+          <div className="pt-4 border-t border-[#DDD3C5] dark:border-[#342F28] flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setIsModalOpen(false)}
+              className="px-4 py-2 rounded-lg border border-[#DDD3C5] dark:border-[#342F28] text-[#777168] dark:text-[#A3998B]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-lg bg-[#B76E43] hover:bg-[#9E5B33] text-white font-semibold"
+            >
+              Save Vehicle
+            </button>
+          </div>
         </form>
       </Modal>
     </div>
   );
 };
-

@@ -44,22 +44,22 @@ export const LandingPage: React.FC = () => {
   return (
     <div className="space-y-24 pb-20">
       {/* Hero Section */}
-      <section className="relative overflow-hidden pt-12 pb-20 lg:pt-20 bg-gradient-to-b from-indigo-50/70 via-white to-slate-50">
+      <section className="relative overflow-hidden pt-12 pb-20 lg:pt-20 bg-[#F4EFE7] dark:bg-[#191A18] border-b border-[#DDD3C5] dark:border-[#342F28]">
         <div className="max-w-7xl mx-auto px-6">
           <div className="text-center max-w-3xl mx-auto space-y-6">
-            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-indigo-100/80 text-indigo-700 border border-indigo-200/50">
-              <span className="w-2 h-2 rounded-full bg-indigo-600 animate-pulse"></span>
+            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-mono font-semibold bg-[#EFE6D6] dark:bg-[#2E312B] text-[#B76E43] dark:text-[#D07A4F] border border-[#DDD3C5] dark:border-[#342F28]">
+              <span className="w-2 h-2 rounded-full bg-[#B76E43] animate-pulse"></span>
               Next-Generation Logistics & Courier Automation Platform
             </span>
 
-            <h1 className="text-4xl sm:text-6xl font-black text-slate-900 tracking-tight leading-tight">
+            <h1 className="text-4xl sm:text-6xl font-black text-[#25231F] dark:text-[#EFE6D6] tracking-tight leading-tight">
               Smarter Logistics, <br />
-              <span className="bg-gradient-to-r from-indigo-600 via-blue-600 to-indigo-800 bg-clip-text text-transparent">
+              <span className="text-[#B76E43] dark:text-[#D07A4F]">
                 Faster Deliveries.
               </span>
             </h1>
 
-            <p className="text-lg text-slate-600 leading-relaxed">
+            <p className="text-base sm:text-lg text-[#777168] dark:text-[#A3998B] leading-relaxed">
               LogiFlows empowers courier companies, regional branch hubs, and delivery agents with end-to-end parcel tracking, automated fleet routing, and QR-verified custody transfers.
             </p>
 
@@ -67,9 +67,9 @@ export const LandingPage: React.FC = () => {
             <div className="pt-4 max-w-2xl mx-auto">
               <form
                 onSubmit={handleTrackSubmit}
-                className="flex items-center p-2 rounded-2xl bg-white border border-slate-200/90 shadow-xl shadow-slate-200/50 focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-500 transition-all"
+                className="flex items-center p-2 rounded-2xl bg-[#FBF8F2] dark:bg-[#232521] border border-[#DDD3C5] dark:border-[#342F28] shadow-[2px_3px_0_var(--border-strong,#DDD3C5)] focus-within:border-[#B76E43] transition-all"
               >
-                <div className="pl-3 text-slate-400">
+                <div className="pl-3 text-[#777168] dark:text-[#A3998B]">
                   <Search className="w-5 h-5" />
                 </div>
                 <input
@@ -77,11 +77,11 @@ export const LandingPage: React.FC = () => {
                   value={trackingNumber}
                   onChange={(e) => setTrackingNumber(e.target.value)}
                   placeholder="Enter Tracking Number (e.g. LF-2026-948102)"
-                  className="w-full px-3 py-3 text-sm sm:text-base bg-transparent border-none focus:outline-hidden text-slate-800 font-medium placeholder-slate-400"
+                  className="w-full px-3 py-3 text-sm sm:text-base bg-transparent border-none focus:outline-none text-[#25231F] dark:text-[#EFE6D6] font-mono font-medium placeholder-stone-400"
                 />
                 <button
                   type="submit"
-                  className="px-6 py-3.5 rounded-xl bg-indigo-600 text-white font-bold text-sm hover:bg-indigo-700 transition-all shadow-md shadow-indigo-600/30 shrink-0"
+                  className="px-6 py-3.5 rounded-xl bg-[#B76E43] text-white font-bold text-sm hover:bg-[#A35D35] transition-all shadow-[1.5px_2px_0_#7C3E1D] shrink-0"
                 >
                   Track Shipment
                 </button>

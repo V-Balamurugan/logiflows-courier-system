@@ -1,0 +1,25 @@
+export const tokens = {
+  colors: {
+    canvas: 'var(--bg-canvas)',
+    surface: 'var(--bg-surface)',
+    surfaceElevated: 'var(--bg-surface-elevated)',
+    surfaceSubtle: 'var(--bg-surface-subtle)',
+    textPrimary: 'var(--text-primary)',
+    textSecondary: 'var(--text-secondary)',
+    textTertiary: 'var(--text-tertiary)',
+    borderSubtle: 'var(--border-subtle)',
+    borderDefault: 'var(--border-default)',
+    borderStrong: 'var(--border-strong)',
+    accentPrimary: 'var(--accent-primary)',
+    accentSecondary: 'var(--accent-secondary)',
+    statusInfo: 'var(--status-info)',
+    statusSuccess: 'var(--status-success)',
+    statusWarning: 'var(--status-warning)',
+    statusDanger: 'var(--status-danger)',
+  },
+  shadows: {
+    editorial: 'var(--shadow-editorial)',
+    editorialSm: 'var(--shadow-editorial-sm)',
+    card: 'var(--shadow-card)',
+  },
+} as const;

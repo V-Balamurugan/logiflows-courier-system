@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { PackagePlus, ArrowRight, Calculator, CheckCircle2, MapPin, Truck, AlertCircle } from 'lucide-react';
 import { branchApi, parcelApi } from '../api';
 import { Branch } from '../types';
+import { PageHeader } from '../design-system/layouts/PageHeader';
 
 export const BookParcelPage: React.FC = () => {
   const navigate = useNavigate();
@@ -193,17 +194,16 @@ export const BookParcelPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8 animate-in fade-in duration-200">
-      <div className="pb-2 border-b border-slate-200">
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Create Consignment Booking</h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Generate a tracking code, generate shipping label with QR custody barcode, and dispatch.
-        </p>
-      </div>
+    <div className="max-w-5xl mx-auto space-y-6 animate-in fade-in duration-300">
+      <PageHeader
+        title="Consignment Booking Workbench"
+        badge="DYNAMIC TARIFF CALCULATOR"
+        subtitle="Generate tracking codes, compute volumetric weight tariffs, and print shipping labels with QR custody barcodes."
+      />
 
       {error && (
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-center gap-3 text-xs text-rose-700">
-          <AlertCircle className="w-5 h-5 shrink-0" />
+        <div className="p-3.5 rounded-xl bg-rose-50/80 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex items-center gap-3 text-xs text-rose-800 dark:text-rose-300 shadow-[1px_1px_0_#FECDD3]">
+          <AlertCircle className="w-5 h-5 shrink-0 text-rose-600 dark:text-rose-400" />
           <span>{error}</span>
         </div>
       )}
@@ -212,20 +212,22 @@ export const BookParcelPage: React.FC = () => {
         {/* Left Form: Details */}
         <div className="lg:col-span-8 space-y-6">
           {/* Routing Branches */}
-          <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
-            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-              <Truck className="w-4 h-4 text-indigo-600" />
-              <span>1. Hub Routing Selection</span>
+          <div className="bg-[#FBF8F2] dark:bg-[#232521] p-6 rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-4">
+            <h3 className="text-xs font-mono font-bold text-[#25231F] dark:text-[#EFE6D6] uppercase tracking-wider flex items-center gap-2">
+              <Truck className="w-4 h-4 text-[#B76E43]" />
+              <span>01. Hub Corridor Routing</span>
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Origin Branch Hub *</label>
+                <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[#777168] dark:text-[#A3998B] mb-1">
+                  Origin Branch Hub *
+                </label>
                 <select
                   required
                   value={formData.origin_branch_id}
                   onChange={(e) => handleOriginChange(e.target.value)}
-                  className="w-full px-3 py-2 border rounded-xl text-xs bg-slate-50 focus:bg-white"
+                  className="w-full px-3 py-2 border border-[#DDD3C5] dark:border-[#342F28] rounded-xl text-xs font-mono bg-[#F4EFE7]/50 dark:bg-[#1D1F1B] text-[#25231F] dark:text-[#EFE6D6]"
                 >
                   {branches.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -236,12 +238,14 @@ export const BookParcelPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Destination Branch Hub *</label>
+                <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[#777168] dark:text-[#A3998B] mb-1">
+                  Destination Branch Hub *
+                </label>
                 <select
                   required
                   value={formData.dest_branch_id}
                   onChange={(e) => handleDestChange(e.target.value)}
-                  className="w-full px-3 py-2 border rounded-xl text-xs bg-slate-50 focus:bg-white"
+                  className="w-full px-3 py-2 border border-[#DDD3C5] dark:border-[#342F28] rounded-xl text-xs font-mono bg-[#F4EFE7]/50 dark:bg-[#1D1F1B] text-[#25231F] dark:text-[#EFE6D6]"
                 >
                   {allowedDestBranches.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -256,9 +260,9 @@ export const BookParcelPage: React.FC = () => {
           {/* Sender & Receiver Address Details */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
             {/* Sender */}
-            <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
-              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-indigo-700">
-                2. Sender Information
+            <div className="bg-[#FBF8F2] dark:bg-[#232521] p-6 rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-3">
+              <h3 className="text-xs font-mono font-bold text-[#B76E43] uppercase tracking-wider">
+                02. Consignor Information
               </h3>
 
               <div>
@@ -480,59 +484,61 @@ export const BookParcelPage: React.FC = () => {
         </div>
 
         {/* Right Panel: Invoice & Summary */}
-        <div className="lg:col-span-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xl space-y-6 sticky top-24">
-          <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-            <Calculator className="w-5 h-5 text-indigo-600" />
-            <h3 className="font-bold text-slate-900 text-sm">Pricing Calculation</h3>
+        <div className="lg:col-span-4 bg-[#FBF8F2] dark:bg-[#232521] p-6 rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-6 sticky top-24">
+          <div className="flex items-center gap-2 pb-3 border-b border-[#DDD3C5]/60 dark:border-[#342F28]">
+            <Calculator className="w-5 h-5 text-[#B76E43]" />
+            <h3 className="font-mono font-bold text-[#25231F] dark:text-[#EFE6D6] text-xs uppercase tracking-wider">
+              Pricing Calculation
+            </h3>
           </div>
 
           {quote ? (
-            <div className="space-y-3 text-xs">
-              <div className="flex justify-between text-slate-600">
+            <div className="space-y-3 text-xs font-mono">
+              <div className="flex justify-between text-[#777168] dark:text-[#A3998B]">
                 <span>Actual Weight:</span>
-                <span className="font-semibold text-slate-900">{quote.weight_kg} kg</span>
+                <span className="font-bold text-[#25231F] dark:text-[#EFE6D6]">{quote.weight_kg} kg</span>
               </div>
-              <div className="flex justify-between text-slate-600">
+              <div className="flex justify-between text-[#777168] dark:text-[#A3998B]">
                 <span>Volumetric Weight:</span>
-                <span className="font-semibold text-slate-900">{quote.volumetric_weight_kg} kg</span>
+                <span className="font-bold text-[#25231F] dark:text-[#EFE6D6]">{quote.volumetric_weight_kg} kg</span>
               </div>
-              <div className="flex justify-between text-slate-600">
+              <div className="flex justify-between text-[#777168] dark:text-[#A3998B]">
                 <span>Chargeable Weight:</span>
-                <span className="font-bold text-indigo-600">{quote.chargeable_weight_kg} kg</span>
+                <span className="font-bold text-[#B76E43]">{quote.chargeable_weight_kg} kg</span>
               </div>
-              <div className="h-px bg-slate-100 my-2"></div>
-              <div className="flex justify-between text-slate-600">
+              <div className="h-px bg-[#DDD3C5]/60 dark:bg-[#342F28] my-2"></div>
+              <div className="flex justify-between text-[#777168] dark:text-[#A3998B]">
                 <span>Base Charge:</span>
-                <span>₹{quote.base_charge}</span>
+                <span className="text-[#25231F] dark:text-[#EFE6D6]">₹{quote.base_charge}</span>
               </div>
-              <div className="flex justify-between text-slate-600">
+              <div className="flex justify-between text-[#777168] dark:text-[#A3998B]">
                 <span>Weight Charge:</span>
-                <span>₹{quote.weight_charge}</span>
+                <span className="text-[#25231F] dark:text-[#EFE6D6]">₹{quote.weight_charge}</span>
               </div>
-              <div className="flex justify-between text-slate-600">
+              <div className="flex justify-between text-[#777168] dark:text-[#A3998B]">
                 <span>Service Fee ({formData.service_type}):</span>
-                <span>₹{quote.service_charge}</span>
+                <span className="text-[#25231F] dark:text-[#EFE6D6]">₹{quote.service_charge}</span>
               </div>
-              <div className="flex justify-between text-slate-600">
+              <div className="flex justify-between text-[#777168] dark:text-[#A3998B]">
                 <span>GST (18%):</span>
-                <span>₹{quote.tax_amount}</span>
+                <span className="text-[#25231F] dark:text-[#EFE6D6]">₹{quote.tax_amount}</span>
               </div>
-              <div className="pt-3 border-t border-slate-200 flex justify-between items-center text-sm">
-                <span className="font-bold text-slate-900">Total Payable:</span>
-                <span className="text-2xl font-black text-indigo-600">₹{quote.total_charge}</span>
+              <div className="pt-3 border-t border-[#DDD3C5] dark:border-[#342F28] flex justify-between items-center text-sm">
+                <span className="font-bold text-[#25231F] dark:text-[#EFE6D6]">Total Payable:</span>
+                <span className="text-2xl font-mono font-black text-[#B76E43]">₹{quote.total_charge}</span>
               </div>
-              <p className="text-[11px] text-slate-400 text-center">
+              <p className="text-[11px] text-[#777168] dark:text-[#A3998B] text-center font-mono">
                 Estimated Transit SLA: {quote.estimated_delivery_days} days
               </p>
             </div>
           ) : (
-            <p className="text-xs text-slate-400 py-6 text-center">Enter parcel metrics to compute price.</p>
+            <p className="text-xs text-stone-400 py-6 text-center font-mono">Enter parcel metrics to compute price.</p>
           )}
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+            className="w-full py-3.5 px-4 rounded-xl bg-[#B76E43] hover:bg-[#A35D35] text-white font-bold text-xs shadow-[1.5px_2px_0_#7C3E1D] transition-transform active:translate-y-0.5 flex items-center justify-center gap-2"
           >
             {loading ? 'Processing Consignment...' : 'Confirm & Book Shipment'}
             <ArrowRight className="w-4 h-4" />
