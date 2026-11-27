@@ -363,7 +363,7 @@ export const LinehaulPage: React.FC = () => {
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Editorial Header */}
       <PageHeader
-        title="Linehaul Transfers & Freight Consolidation"
+        title="Linehaul Transfers & Consolidation"
         badge="CORRIDOR LOGISTICS"
         subtitle="Manage branch-to-branch vehicle manifests, consolidation bags, arrival receiving scans, and shortage/damage discrepancies."
         actions={
@@ -490,30 +490,30 @@ export const LinehaulPage: React.FC = () => {
                   {manifests.map((m) => (
                     <tr key={m.id} className="hover:bg-[var(--bg)]/40 transition-colors">
                       <td className="py-4 px-6">
-                        <p className="font-mono font-bold text-slate-900">{m.manifest_number}</p>
-                        <p className="text-xs text-slate-400">
+                        <p className="font-mono font-bold text-[var(--color-ink)]">{m.manifest_number}</p>
+                        <p className="text-xs text-[var(--color-ink-3)]">
                           {new Date(m.created_at).toLocaleString()}
                         </p>
                       </td>
                       <td className="py-4 px-6">
-                        <div className="flex items-center gap-1.5 text-slate-800 font-medium">
+                        <div className="flex items-center gap-1.5 text-[var(--color-ink)] font-medium">
                           <span>{m.origin_branch_name || `Branch #${m.origin_branch_id}`}</span>
-                          <ArrowRightLeft className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <ArrowRightLeft className="w-3.5 h-3.5 text-[var(--color-ink-3)] shrink-0" />
                           <span>{m.dest_branch_name || `Branch #${m.dest_branch_id}`}</span>
                         </div>
                       </td>
                       <td className="py-4 px-6">
-                        <p className="font-semibold text-slate-800">{m.vehicle_number || 'Unassigned'}</p>
-                        <p className="text-xs text-slate-500">
+                        <p className="font-semibold text-[var(--color-ink)]">{m.vehicle_number || 'Unassigned'}</p>
+                        <p className="text-xs text-[var(--color-ink-3)]">
                           {m.seal_number ? `Seal: ${m.seal_number}` : 'Unsealed'}
                           {m.driver_name ? ` • ${m.driver_name}` : ''}
                         </p>
                       </td>
                       <td className="py-4 px-6">
-                        <p className="font-semibold text-slate-900">
+                        <p className="font-semibold text-[var(--color-ink)]">
                           {m.received_parcel_count} / {m.expected_parcel_count} parcels
                         </p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-[var(--color-ink-3)]">
                           {m.bags.length} bag(s) • {m.total_weight_kg.toFixed(1)} kg
                         </p>
                       </td>
@@ -533,7 +533,7 @@ export const LinehaulPage: React.FC = () => {
                                   notes: '',
                                 });
                               }}
-                              className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 text-xs font-semibold"
+                              className="px-3 py-1.5 rounded-lg bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-600)] text-xs font-semibold"
                             >
                               Dispatch
                             </button>
@@ -727,14 +727,14 @@ export const LinehaulPage: React.FC = () => {
         <form onSubmit={handleCreateManifest} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Origin Branch *</label>
+              <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Origin Branch *</label>
               <select
                 required
                 value={manifestForm.origin_branch_id}
                 onChange={(e) =>
                   setManifestForm({ ...manifestForm, origin_branch_id: e.target.value, bag_ids: [], parcel_ids: [] })
                 }
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+                className="w-full px-3.5 py-2.5 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
               >
                 <option value="">Select origin hub</option>
                 {branches.map((b) => (
@@ -745,14 +745,14 @@ export const LinehaulPage: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Destination Branch *</label>
+              <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Destination Branch *</label>
               <select
                 required
                 value={manifestForm.dest_branch_id}
                 onChange={(e) =>
                   setManifestForm({ ...manifestForm, dest_branch_id: e.target.value, bag_ids: [], parcel_ids: [] })
                 }
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+                className="w-full px-3.5 py-2.5 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
               >
                 <option value="">Select destination hub</option>
                 {branches.map((b) => (
@@ -766,11 +766,11 @@ export const LinehaulPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Linehaul Vehicle</label>
+              <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Linehaul Vehicle</label>
               <select
                 value={manifestForm.vehicle_id}
                 onChange={(e) => setManifestForm({ ...manifestForm, vehicle_id: e.target.value })}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+                className="w-full px-3.5 py-2.5 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
               >
                 <option value="">Assign later or select available vehicle</option>
                 {vehicles
@@ -783,11 +783,11 @@ export const LinehaulPage: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Driver</label>
+              <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Driver</label>
               <select
                 value={manifestForm.driver_id}
                 onChange={(e) => setManifestForm({ ...manifestForm, driver_id: e.target.value })}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+                className="w-full px-3.5 py-2.5 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
               >
                 <option value="">Optional driver</option>
                 {drivers.map((d) => (
@@ -800,16 +800,16 @@ export const LinehaulPage: React.FC = () => {
           </div>
 
           {manifestForm.origin_branch_id && manifestForm.dest_branch_id && (
-            <div className="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <div className="space-y-3 bg-[var(--color-paper-2)] p-4 rounded-xl border border-[var(--color-line)]">
               <div>
-                <p className="text-xs font-bold text-slate-700 mb-2">
+                <p className="text-xs font-bold text-[var(--color-ink)] mb-2">
                   Sealed Bags on Corridor ({corridorSealedBags(manifestForm.origin_branch_id, manifestForm.dest_branch_id).length})
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {corridorSealedBags(manifestForm.origin_branch_id, manifestForm.dest_branch_id).map((bag) => {
                     const checked = manifestForm.bag_ids.includes(bag.id);
                     return (
-                      <label key={bag.id} className="inline-flex items-center gap-1.5 text-xs bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer">
+                      <label key={bag.id} className="inline-flex items-center gap-1.5 text-xs bg-[var(--color-surface)] px-2.5 py-1.5 rounded-lg border border-[var(--color-line)] cursor-pointer">
                         <input
                           type="checkbox"
                           checked={checked}
@@ -821,21 +821,21 @@ export const LinehaulPage: React.FC = () => {
                           }}
                         />
                         <span className="font-mono font-semibold">{bag.bag_code}</span>
-                        <span className="text-slate-500">({bag.parcel_count}p)</span>
+                        <span className="text-[var(--color-ink-3)]">({bag.parcel_count}p)</span>
                       </label>
                     );
                   })}
                 </div>
               </div>
               <div>
-                <p className="text-xs font-bold text-slate-700 mb-2">
+                <p className="text-xs font-bold text-[var(--color-ink)] mb-2">
                   Loose Parcels AT_ORIGIN_BRANCH ({corridorEligibleParcels(manifestForm.origin_branch_id, manifestForm.dest_branch_id).length})
                 </p>
                 <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
                   {corridorEligibleParcels(manifestForm.origin_branch_id, manifestForm.dest_branch_id).map((p) => {
                     const checked = manifestForm.parcel_ids.includes(p.id);
                     return (
-                      <label key={p.id} className="inline-flex items-center gap-1.5 text-xs bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer">
+                      <label key={p.id} className="inline-flex items-center gap-1.5 text-xs bg-[var(--color-surface)] px-2.5 py-1.5 rounded-lg border border-[var(--color-line)] cursor-pointer">
                         <input
                           type="checkbox"
                           checked={checked}
@@ -847,7 +847,7 @@ export const LinehaulPage: React.FC = () => {
                           }}
                         />
                         <span className="font-mono font-semibold">{p.tracking_number}</span>
-                        <span className="text-slate-500">({p.weight_kg}kg)</span>
+                        <span className="text-[var(--color-ink-3)]">({p.weight_kg}kg)</span>
                       </label>
                     );
                   })}
@@ -857,21 +857,21 @@ export const LinehaulPage: React.FC = () => {
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Seal Number (Optional)</label>
+            <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Seal Number (Optional)</label>
             <input
               type="text"
               placeholder="e.g. SEAL-LH-001"
               value={manifestForm.seal_number}
               onChange={(e) => setManifestForm({ ...manifestForm, seal_number: e.target.value })}
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+              className="w-full px-3.5 py-2.5 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
             />
           </div>
 
           <div className="flex justify-end gap-3 pt-2">
-            <button type="button" onClick={() => setManifestModalOpen(false)} className="px-4 py-2 text-slate-600 font-semibold text-sm">
+            <button type="button" onClick={() => setManifestModalOpen(false)} className="px-4 py-2 text-[var(--color-ink-2)] font-semibold text-sm">
               Cancel
             </button>
-            <button type="submit" className="px-6 py-2 bg-indigo-600 text-white font-semibold rounded-xl text-sm hover:bg-indigo-700">
+            <button type="submit" className="px-6 py-2 bg-[var(--color-accent)] text-white font-semibold rounded-xl text-sm hover:bg-[var(--color-accent-600)]">
               Create Manifest
             </button>
           </div>
@@ -882,12 +882,12 @@ export const LinehaulPage: React.FC = () => {
       <Modal isOpen={bagModalOpen} onClose={() => setBagModalOpen(false)} title="Create Consolidation Bag" maxWidth="md">
         <form onSubmit={handleCreateBag} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Origin Branch *</label>
+            <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Origin Branch *</label>
             <select
               required
               value={bagForm.origin_branch_id}
               onChange={(e) => setBagForm({ ...bagForm, origin_branch_id: e.target.value })}
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+              className="w-full px-3.5 py-2.5 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
             >
               <option value="">Select origin branch</option>
               {branches.map((b) => (
@@ -898,12 +898,12 @@ export const LinehaulPage: React.FC = () => {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Destination Branch *</label>
+            <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Destination Branch *</label>
             <select
               required
               value={bagForm.dest_branch_id}
               onChange={(e) => setBagForm({ ...bagForm, dest_branch_id: e.target.value })}
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+              className="w-full px-3.5 py-2.5 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
             >
               <option value="">Select destination branch</option>
               {branches.map((b) => (
@@ -914,19 +914,19 @@ export const LinehaulPage: React.FC = () => {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Notes</label>
+            <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Notes</label>
             <input
               type="text"
               value={bagForm.notes}
               onChange={(e) => setBagForm({ ...bagForm, notes: e.target.value })}
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+              className="w-full px-3.5 py-2.5 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
             />
           </div>
           <div className="flex justify-end gap-3 pt-2">
-            <button type="button" onClick={() => setBagModalOpen(false)} className="px-4 py-2 text-slate-600 font-semibold text-sm">
+            <button type="button" onClick={() => setBagModalOpen(false)} className="px-4 py-2 text-[var(--color-ink-2)] font-semibold text-sm">
               Cancel
             </button>
-            <button type="submit" className="px-6 py-2 bg-indigo-600 text-white font-semibold rounded-xl text-sm hover:bg-indigo-700">
+            <button type="submit" className="px-6 py-2 bg-[var(--color-accent)] text-white font-semibold rounded-xl text-sm hover:bg-[var(--color-accent-600)]">
               Create Bag
             </button>
           </div>
@@ -942,18 +942,18 @@ export const LinehaulPage: React.FC = () => {
       >
         {attachBagTarget && (
           <form onSubmit={handleAttachParcelsToBag} className="space-y-4">
-            <div className="space-y-2 max-h-60 overflow-y-auto bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div className="space-y-2 max-h-60 overflow-y-auto bg-[var(--color-paper-2)] p-3 rounded-xl border border-[var(--color-line)]">
               {corridorEligibleParcels(
                 attachBagTarget.origin_branch_id.toString(),
                 attachBagTarget.dest_branch_id.toString()
               ).length === 0 ? (
-                <p className="text-xs text-slate-500">No eligible AT_ORIGIN_BRANCH parcels found for this corridor.</p>
+                <p className="text-xs text-[var(--color-ink-3)]">No eligible AT_ORIGIN_BRANCH parcels found for this corridor.</p>
               ) : (
                 corridorEligibleParcels(
                   attachBagTarget.origin_branch_id.toString(),
                   attachBagTarget.dest_branch_id.toString()
                 ).map((p) => (
-                  <label key={p.id} className="flex items-center justify-between text-xs bg-white p-2.5 rounded-lg border border-slate-200 cursor-pointer">
+                  <label key={p.id} className="flex items-center justify-between text-xs bg-[var(--color-surface)] p-2.5 rounded-lg border border-[var(--color-line)] cursor-pointer">
                     <span className="flex items-center gap-2">
                       <input
                         type="checkbox"
@@ -968,16 +968,16 @@ export const LinehaulPage: React.FC = () => {
                       />
                       <span className="font-mono font-semibold">{p.tracking_number}</span>
                     </span>
-                    <span className="text-slate-500">{p.weight_kg} kg</span>
+                    <span className="text-[var(--color-ink-3)]">{p.weight_kg} kg</span>
                   </label>
                 ))
               )}
             </div>
             <div className="flex justify-end gap-3 pt-2">
-              <button type="button" onClick={() => setAttachBagTarget(null)} className="px-4 py-2 text-slate-600 font-semibold text-sm">
+              <button type="button" onClick={() => setAttachBagTarget(null)} className="px-4 py-2 text-[var(--color-ink-2)] font-semibold text-sm">
                 Cancel
               </button>
-              <button type="submit" disabled={selectedBagParcelIds.length === 0} className="px-6 py-2 bg-indigo-600 disabled:opacity-50 text-white font-semibold rounded-xl text-sm">
+              <button type="submit" disabled={selectedBagParcelIds.length === 0} className="px-6 py-2 bg-[var(--color-accent)] disabled:opacity-50 text-white font-semibold rounded-xl text-sm">
                 Load Selected Parcels
               </button>
             </div>
@@ -994,12 +994,12 @@ export const LinehaulPage: React.FC = () => {
       >
         <form onSubmit={handleDispatchManifest} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Assign Vehicle *</label>
+            <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Assign Vehicle *</label>
             <select
               required
               value={dispatchForm.vehicle_id}
               onChange={(e) => setDispatchForm({ ...dispatchForm, vehicle_id: e.target.value })}
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+              className="w-full px-3.5 py-2.5 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
             >
               <option value="">Select available vehicle</option>
               {vehicles
@@ -1012,20 +1012,20 @@ export const LinehaulPage: React.FC = () => {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Linehaul Seal Number</label>
+            <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Linehaul Seal Number</label>
             <input
               type="text"
               placeholder="Auto-generated if blank"
               value={dispatchForm.seal_number}
               onChange={(e) => setDispatchForm({ ...dispatchForm, seal_number: e.target.value })}
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+              className="w-full px-3.5 py-2.5 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
             />
           </div>
           <div className="flex justify-end gap-3 pt-2">
-            <button type="button" onClick={() => setDispatchTarget(null)} className="px-4 py-2 text-slate-600 font-semibold text-sm">
+            <button type="button" onClick={() => setDispatchTarget(null)} className="px-4 py-2 text-[var(--color-ink-2)] font-semibold text-sm">
               Cancel
             </button>
-            <button type="submit" className="px-6 py-2 bg-indigo-600 text-white font-semibold rounded-xl text-sm hover:bg-indigo-700">
+            <button type="submit" className="px-6 py-2 bg-[var(--color-accent)] text-white font-semibold rounded-xl text-sm hover:bg-[var(--color-accent-600)]">
               Confirm Linehaul Dispatch
             </button>
           </div>
@@ -1041,12 +1041,12 @@ export const LinehaulPage: React.FC = () => {
       >
         {reconcileTarget && (
           <form onSubmit={handleReconcileSubmit} className="space-y-4">
-            <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+            <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-[var(--color-line)] rounded-xl">
               {reconcileTarget.items.map((item) => (
-                <div key={item.id} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white">
+                <div key={item.id} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[var(--color-surface)]">
                   <div>
-                    <p className="font-mono font-bold text-sm text-slate-900">{item.tracking_number}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="font-mono font-bold text-sm text-[var(--color-ink)]">{item.tracking_number}</p>
+                    <p className="text-xs text-[var(--color-ink-3)]">
                       {item.weight_kg} kg {item.bag_code ? `• Bag ${item.bag_code}` : '• Loose'}
                     </p>
                   </div>
@@ -1058,7 +1058,7 @@ export const LinehaulPage: React.FC = () => {
                         [item.tracking_number]: e.target.value as 'RECEIVED' | 'DAMAGED' | 'MISSING',
                       })
                     }
-                    className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold"
+                    className="px-3 py-1.5 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-lg text-xs font-semibold"
                   >
                     <option value="RECEIVED">Received Intact</option>
                     <option value="DAMAGED">Damaged</option>
@@ -1068,13 +1068,13 @@ export const LinehaulPage: React.FC = () => {
               ))}
             </div>
 
-            <label className="flex items-center gap-2 text-sm text-slate-700 font-medium">
+            <label className="flex items-center gap-2 text-sm text-[var(--color-ink)] font-medium">
               <input type="checkbox" checked={sealIntact} onChange={(e) => setSealIntact(e.target.checked)} />
               Linehaul seal intact on arrival ({reconcileTarget.seal_number || 'N/A'})
             </label>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">
                 Unexpected Excess Tracking Numbers (comma-separated, optional)
               </label>
               <input
@@ -1082,22 +1082,22 @@ export const LinehaulPage: React.FC = () => {
                 value={excessInput}
                 onChange={(e) => setExcessInput(e.target.value)}
                 placeholder="e.g. LF-2026-EXCESS1"
-                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+                className="w-full px-3.5 py-2 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Reconciliation Notes</label>
+              <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Reconciliation Notes</label>
               <input
                 type="text"
                 value={reconcileNotes}
                 onChange={(e) => setReconcileNotes(e.target.value)}
-                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+                className="w-full px-3.5 py-2 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
               />
             </div>
 
             <div className="flex justify-end gap-3 pt-2">
-              <button type="button" onClick={() => setReconcileTarget(null)} className="px-4 py-2 text-slate-600 font-semibold text-sm">
+              <button type="button" onClick={() => setReconcileTarget(null)} className="px-4 py-2 text-[var(--color-ink-2)] font-semibold text-sm">
                 Cancel
               </button>
               <button type="submit" className="px-6 py-2 bg-emerald-600 text-white font-semibold rounded-xl text-sm hover:bg-emerald-700">
@@ -1112,12 +1112,12 @@ export const LinehaulPage: React.FC = () => {
       <Modal isOpen={discModalOpen} onClose={() => setDiscModalOpen(false)} title="Log Transfer Discrepancy" maxWidth="md">
         <form onSubmit={handleReportDiscrepancy} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Manifest *</label>
+            <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Manifest *</label>
             <select
               required
               value={discForm.manifest_id}
               onChange={(e) => setDiscForm({ ...discForm, manifest_id: e.target.value })}
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+              className="w-full px-3.5 py-2.5 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
             >
               <option value="">Select dispatched/arrived manifest</option>
               {manifests
@@ -1131,11 +1131,11 @@ export const LinehaulPage: React.FC = () => {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Type</label>
+              <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Type</label>
               <select
                 value={discForm.discrepancy_type}
                 onChange={(e) => setDiscForm({ ...discForm, discrepancy_type: e.target.value })}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+                className="w-full px-3 py-2 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
               >
                 <option value="MISSING">MISSING</option>
                 <option value="DAMAGED">DAMAGED</option>
@@ -1144,11 +1144,11 @@ export const LinehaulPage: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Severity</label>
+              <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Severity</label>
               <select
                 value={discForm.severity}
                 onChange={(e) => setDiscForm({ ...discForm, severity: e.target.value })}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+                className="w-full px-3 py-2 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
               >
                 <option value="LOW">LOW</option>
                 <option value="MEDIUM">MEDIUM</option>
@@ -1158,27 +1158,27 @@ export const LinehaulPage: React.FC = () => {
             </div>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Tracking Number (Optional)</label>
+            <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Tracking Number (Optional)</label>
             <input
               type="text"
               value={discForm.tracking_number}
               onChange={(e) => setDiscForm({ ...discForm, tracking_number: e.target.value })}
-              className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+              className="w-full px-3.5 py-2 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Incident Description *</label>
+            <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Incident Description *</label>
             <textarea
               required
               minLength={5}
               rows={3}
               value={discForm.description}
               onChange={(e) => setDiscForm({ ...discForm, description: e.target.value })}
-              className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+              className="w-full px-3.5 py-2 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
             />
           </div>
           <div className="flex justify-end gap-3 pt-2">
-            <button type="button" onClick={() => setDiscModalOpen(false)} className="px-4 py-2 text-slate-600 font-semibold text-sm">
+            <button type="button" onClick={() => setDiscModalOpen(false)} className="px-4 py-2 text-[var(--color-ink-2)] font-semibold text-sm">
               Cancel
             </button>
             <button type="submit" className="px-6 py-2 bg-rose-600 text-white font-semibold rounded-xl text-sm">
@@ -1197,29 +1197,29 @@ export const LinehaulPage: React.FC = () => {
       >
         <form onSubmit={handleResolveDiscrepancy} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Resolution Status</label>
+            <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Resolution Status</label>
             <select
               value={resolveForm.status}
               onChange={(e) => setResolveForm({ ...resolveForm, status: e.target.value })}
-              className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+              className="w-full px-3.5 py-2 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
             >
               <option value="INVESTIGATING">INVESTIGATING</option>
               <option value="RESOLVED">RESOLVED</option>
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Resolution Notes *</label>
+            <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Resolution Notes *</label>
             <textarea
               required
               minLength={3}
               rows={3}
               value={resolveForm.resolution_notes}
               onChange={(e) => setResolveForm({ ...resolveForm, resolution_notes: e.target.value })}
-              className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+              className="w-full px-3.5 py-2 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
             />
           </div>
           {resolveTarget?.parcel_id && resolveForm.status === 'RESOLVED' && (
-            <label className="flex items-center gap-2 text-sm text-slate-700 font-medium">
+            <label className="flex items-center gap-2 text-sm text-[var(--color-ink)] font-medium">
               <input
                 type="checkbox"
                 checked={resolveForm.release_parcel_to_dest}
@@ -1229,10 +1229,10 @@ export const LinehaulPage: React.FC = () => {
             </label>
           )}
           <div className="flex justify-end gap-3 pt-2">
-            <button type="button" onClick={() => setResolveTarget(null)} className="px-4 py-2 text-slate-600 font-semibold text-sm">
+            <button type="button" onClick={() => setResolveTarget(null)} className="px-4 py-2 text-[var(--color-ink-2)] font-semibold text-sm">
               Cancel
             </button>
-            <button type="submit" className="px-6 py-2 bg-indigo-600 text-white font-semibold rounded-xl text-sm">
+            <button type="submit" className="px-6 py-2 bg-[var(--color-accent)] text-white font-semibold rounded-xl text-sm">
               Save Resolution
             </button>
           </div>

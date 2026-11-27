@@ -55,36 +55,36 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
 
   return (
     <>
-      {/* Mobile & Tablet Backdrop for Slide-Over Drawer */}
+      {/* Light Warm Mobile & Tablet Scrim Overlay */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 bg-[#2b2118]/50 z-40 lg:hidden backdrop-blur-xs transition-opacity"
+          className="fixed inset-0 bg-[rgba(60,40,20,0.28)] z-40 lg:hidden backdrop-blur-xs transition-opacity"
           onClick={onClose}
           aria-hidden="true"
         />
       )}
 
-      {/* Sidebar: Sticky 280px on >=1024px desktop; slide-over drawer on 640-1023px and mobile */}
+      {/* Light Sidebar: 280px on desktop (lg:w-[280px]), Paper-2 surface (#faf4ea), Ink typography */}
       <aside
         className={`${
           collapsed ? 'w-20' : 'w-72 lg:w-[280px]'
-        } bg-[var(--surface)] text-[var(--ink)] min-h-screen lg:h-screen lg:sticky lg:top-0 flex flex-col justify-between border-r border-[var(--border)] shrink-0 transition-all duration-200 z-50 ${
-          mobileOpen ? 'fixed inset-y-0 left-0 shadow-2xl flex' : 'hidden lg:flex'
+        } bg-[var(--color-paper-2)] text-[var(--color-ink)] min-h-screen lg:h-screen lg:sticky lg:top-0 flex flex-col justify-between border-r border-[var(--color-line)] shrink-0 transition-all duration-200 z-50 ${
+          mobileOpen ? 'fixed inset-y-0 left-0 shadow-pop flex' : 'hidden lg:flex'
         }`}
       >
         <div className="flex-1 flex flex-col min-h-0">
           {/* Brand header */}
-          <div className="h-16 flex items-center justify-between gap-3 px-5 border-b border-[var(--border)] bg-[var(--bg)]/60">
+          <div className="h-16 flex items-center justify-between gap-3 px-5 border-b border-[var(--color-line)] bg-[var(--color-paper)]">
             <div className="flex items-center gap-3 overflow-hidden">
-              <div className="w-9 h-9 rounded-full bg-[var(--accent)] flex items-center justify-center text-[#fbf6ee] shrink-0 shadow-[var(--shadow-sm)]">
+              <div className="w-9 h-9 rounded-full bg-[var(--color-accent)] flex items-center justify-center text-[var(--color-paper)] shrink-0 shadow-card">
                 <Truck className="w-4 h-4" />
               </div>
               {!collapsed && (
                 <div className="truncate">
-                  <h1 className="font-heading font-semibold text-[var(--ink)] text-lg tracking-tight leading-none">
+                  <h1 className="font-heading font-semibold text-[var(--color-ink)] text-lg tracking-tight leading-none">
                     LogiFlows
                   </h1>
-                  <p className="text-[9px] font-mono text-[var(--ink-muted)] tracking-wider mt-1 uppercase font-semibold">
+                  <p className="text-[9px] font-mono text-[var(--color-ink-2)] tracking-wider mt-1 uppercase font-semibold">
                     OPERATIONS DESK
                   </p>
                 </div>
@@ -96,7 +96,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
                 type="button"
                 onClick={() => setCollapsed(!collapsed)}
                 aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                className="hidden lg:flex p-1.5 rounded-full text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] transition-colors"
+                className="hidden lg:flex p-1.5 rounded-full text-[var(--color-ink-2)] hover:text-[var(--color-ink)] hover:bg-[var(--color-surface)] transition-colors min-h-[36px] min-w-[36px] items-center justify-center cursor-pointer"
               >
                 {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
               </button>
@@ -105,7 +105,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
                   type="button"
                   aria-label="Close navigation menu"
                   onClick={onClose}
-                  className="lg:hidden p-2 rounded-full text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
+                  className="lg:hidden p-2 rounded-full text-[var(--color-ink-2)] hover:text-[var(--color-ink)] hover:bg-[var(--color-surface)] transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -115,11 +115,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
 
           {/* User profile card */}
           {!collapsed && (
-            <div className="px-5 py-3.5 border-b border-[var(--border)] bg-[var(--surface-2)]/40">
-              <p className="text-[10px] font-mono uppercase text-[var(--ink-muted)] font-semibold">
+            <div className="px-5 py-3.5 border-b border-[var(--color-line)] bg-[var(--color-surface)]/60">
+              <p className="text-[10px] font-mono uppercase text-[var(--color-ink-2)] font-semibold">
                 OPERATOR
               </p>
-              <p className="text-xs font-bold text-[var(--ink)] truncate mt-0.5">
+              <p className="text-xs font-bold text-[var(--color-ink)] truncate mt-0.5">
                 {user.full_name}
               </p>
               <div className="mt-1.5">
@@ -139,10 +139,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
                   onClick={onClose}
                   title={collapsed ? item.label : undefined}
                   className={({ isActive }) =>
-                    `flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium min-h-[44px] transition-all ${
+                    `flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-medium min-h-[44px] transition-all ${
                       isActive
-                        ? 'bg-[var(--surface-2)] text-[var(--accent)] font-semibold border-l-[3px] border-[var(--accent)] shadow-xs'
-                        : 'text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)]/60'
+                        ? 'bg-[var(--color-surface)] text-[var(--color-accent)] font-semibold border-l-[3px] border-[var(--color-accent)] shadow-card'
+                        : 'text-[var(--color-ink-2)] hover:text-[var(--color-ink)] hover:bg-[var(--color-surface)]/60'
                     }`
                   }
                 >
@@ -155,12 +155,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
         </div>
 
         {/* Footer with logout: 44px tap target */}
-        <div className="p-3 border-t border-[var(--border)] bg-[var(--surface-2)]/30">
+        <div className="p-3 border-t border-[var(--color-line)] bg-[var(--color-surface)]/40">
           <button
             type="button"
             onClick={logout}
             title={collapsed ? 'Sign Out' : undefined}
-            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-full text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-subtle)] transition-colors min-h-[44px]"
+            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-full text-xs font-semibold text-[var(--color-danger)] hover:bg-[var(--color-danger-50)] transition-colors min-h-[44px] cursor-pointer"
           >
             <LogOut className="w-4 h-4 shrink-0" />
             {!collapsed && <span>Sign Out</span>}

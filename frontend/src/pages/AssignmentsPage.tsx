@@ -155,7 +155,7 @@ export const AssignmentsPage: React.FC = () => {
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       <PageHeader
-        title="Delivery Dispatch & Route Assignments"
+        title="Delivery Assignments"
         badge="LAST-MILE & PICKUP"
         subtitle="Dispatch consignments to delivery agents, pair with fleet vehicles, and monitor live route execution."
         actions={
@@ -290,7 +290,7 @@ export const AssignmentsPage: React.FC = () => {
       <Modal isOpen={isModalOpen} onClose={() => { setIsModalOpen(false); setSuggestions(null); }} title="Assign Parcel to Delivery Agent">
         <form onSubmit={handleCreateAssignment} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Select Consignment *</label>
+            <label className="block text-xs font-semibold uppercase text-[var(--color-ink)] mb-1">Select Consignment *</label>
             <select
               required
               value={formData.parcel_id}
@@ -309,30 +309,30 @@ export const AssignmentsPage: React.FC = () => {
           </div>
 
           {suggestionsLoading && (
-            <div className="p-3 bg-indigo-50/50 rounded-xl text-xs text-indigo-600 flex items-center gap-2 animate-pulse">
+            <div className="p-3 bg-[var(--color-accent-50)]/50 rounded-xl text-xs text-[var(--color-accent)] flex items-center gap-2 animate-pulse">
               <Sparkles className="w-4 h-4 animate-spin" />
               <span>Analyzing dispatch workload and capacity recommendations...</span>
             </div>
           )}
 
           {suggestions && (
-            <div className="bg-indigo-50/70 border border-indigo-200/80 rounded-xl p-3.5 space-y-2.5 text-xs">
+            <div className="bg-[var(--color-accent-50)] border border-[var(--color-line)]/80 rounded-xl p-3.5 space-y-2.5 text-xs">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-indigo-950 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                  <Sparkles className="w-3.5 h-3.5 text-[var(--color-accent)]" />
                   Dispatch Intelligence: {suggestions.branch_name}
                 </span>
-                <span className="text-[11px] font-semibold text-indigo-700">
+                <span className="text-[11px] font-semibold text-[var(--color-accent)]">
                   Parcel: {suggestions.parcel_weight_kg} kg
                 </span>
               </div>
-              <p className="text-[11px] text-slate-600 font-medium">
+              <p className="text-[11px] text-[var(--color-ink-2)] font-medium">
                 {suggestions.summary_recommendation}
               </p>
 
               {suggestions.suggested_employees.length > 0 && (
                 <div className="space-y-1 pt-1">
-                  <p className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Recommended Delivery Agents</p>
+                  <p className="text-[10px] uppercase font-bold text-[var(--color-ink-3)] tracking-wider">Recommended Delivery Agents</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                     {suggestions.suggested_employees.slice(0, 2).map((emp) => (
                       <button
@@ -341,15 +341,15 @@ export const AssignmentsPage: React.FC = () => {
                         onClick={() => setFormData((prev) => ({ ...prev, employee_id: emp.employee_id.toString() }))}
                         className={`p-2 rounded-lg text-left border transition-all ${
                           formData.employee_id === emp.employee_id.toString()
-                            ? 'bg-indigo-100 border-indigo-400 font-bold text-indigo-900 shadow-2xs'
-                            : 'bg-white/80 border-slate-200 text-slate-700 hover:bg-white'
+                            ? 'bg-indigo-100 border-indigo-400 font-bold text-[var(--color-ink)] shadow-2xs'
+                            : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink)] hover:bg-[var(--color-surface)]'
                         }`}
                       >
                         <div className="flex items-center justify-between">
                           <span className="font-semibold text-xs">{emp.full_name}</span>
-                          <span className="text-[10px] text-indigo-600 font-mono">Score {emp.score}</span>
+                          <span className="text-[10px] text-[var(--color-accent)] font-mono">Score {emp.score}</span>
                         </div>
-                        <p className="text-[10px] text-slate-500 mt-0.5">{emp.explanation}</p>
+                        <p className="text-[10px] text-[var(--color-ink-3)] mt-0.5">{emp.explanation}</p>
                       </button>
                     ))}
                   </div>
@@ -358,7 +358,7 @@ export const AssignmentsPage: React.FC = () => {
 
               {suggestions.suggested_vehicles.length > 0 && (
                 <div className="space-y-1 pt-1">
-                  <p className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Fleet Payload Capacity Fit</p>
+                  <p className="text-[10px] uppercase font-bold text-[var(--color-ink-3)] tracking-wider">Fleet Payload Capacity Fit</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                     {suggestions.suggested_vehicles.slice(0, 2).map((v) => (
                       <button
@@ -367,15 +367,15 @@ export const AssignmentsPage: React.FC = () => {
                         onClick={() => setFormData((prev) => ({ ...prev, vehicle_id: v.vehicle_id.toString() }))}
                         className={`p-2 rounded-lg text-left border transition-all ${
                           formData.vehicle_id === v.vehicle_id.toString()
-                            ? 'bg-indigo-100 border-indigo-400 font-bold text-indigo-900 shadow-2xs'
-                            : 'bg-white/80 border-slate-200 text-slate-700 hover:bg-white'
+                            ? 'bg-indigo-100 border-indigo-400 font-bold text-[var(--color-ink)] shadow-2xs'
+                            : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink)] hover:bg-[var(--color-surface)]'
                         }`}
                       >
                         <div className="flex items-center justify-between">
                           <span className="font-semibold text-xs font-mono">{v.vehicle_number}</span>
                           <span className="text-[10px] text-emerald-600 font-semibold">{v.weight_utilization_pct}% load</span>
                         </div>
-                        <p className="text-[10px] text-slate-500 mt-0.5">{v.explanation}</p>
+                        <p className="text-[10px] text-[var(--color-ink-3)] mt-0.5">{v.explanation}</p>
                       </button>
                     ))}
                   </div>
@@ -385,7 +385,7 @@ export const AssignmentsPage: React.FC = () => {
           )}
 
           <div>
-            <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Select Delivery Agent *</label>
+            <label className="block text-xs font-semibold uppercase text-[var(--color-ink)] mb-1">Select Delivery Agent *</label>
             <select
               required
               value={formData.employee_id}
@@ -403,7 +403,7 @@ export const AssignmentsPage: React.FC = () => {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Fleet Vehicle (Optional)</label>
+              <label className="block text-xs font-semibold uppercase text-[var(--color-ink)] mb-1">Fleet Vehicle (Optional)</label>
               <select
                 value={formData.vehicle_id}
                 onChange={(e) => setFormData({ ...formData, vehicle_id: e.target.value })}
@@ -421,7 +421,7 @@ export const AssignmentsPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Assignment Type *</label>
+              <label className="block text-xs font-semibold uppercase text-[var(--color-ink)] mb-1">Assignment Type *</label>
               <select
                 value={formData.assignment_type}
                 onChange={(e) => setFormData({ ...formData, assignment_type: e.target.value })}
@@ -435,7 +435,7 @@ export const AssignmentsPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Dispatcher Instructions</label>
+            <label className="block text-xs font-semibold uppercase text-[var(--color-ink)] mb-1">Dispatcher Instructions</label>
             <textarea
               rows={2}
               value={formData.notes}
@@ -447,7 +447,7 @@ export const AssignmentsPage: React.FC = () => {
 
           <button
             type="submit"
-            className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md mt-4"
+            className="w-full py-2.5 rounded-xl bg-[var(--color-accent)] hover:bg-[var(--color-accent-600)] text-white font-bold text-xs shadow-md mt-4"
           >
             Confirm Assignment & Dispatch
           </button>
@@ -472,7 +472,7 @@ export const AssignmentsPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">
+            <label className="block text-xs font-semibold uppercase text-[var(--color-ink)] mb-1">
               Cancellation Reason *
             </label>
             <textarea
@@ -489,7 +489,7 @@ export const AssignmentsPage: React.FC = () => {
             <button
               type="button"
               onClick={() => { setCancelModalOpen(false); setAssignmentToCancel(null); }}
-              className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="px-4 py-2 border border-[var(--color-line)] rounded-xl text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-paper-2)]"
             >
               Dismiss
             </button>

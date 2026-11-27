@@ -715,14 +715,14 @@ export const RoutesPage: React.FC = () => {
                     <Sparkles className="w-4 h-4 text-[var(--accent)] shrink-0" />
                     <span>Optimize New Multi-Stop Route</span>
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[var(--color-ink-3)]">
                     Select eligible parcels or custom waypoints, preview distance & ETA, then save or dispatch.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setPlannerOpen(false)}
-                  className="text-xs font-semibold text-slate-500 hover:text-slate-800 self-start"
+                  className="text-xs font-semibold text-[var(--color-ink-3)] hover:text-[var(--color-ink)] self-start"
                 >
                   Close Planner
                 </button>
@@ -730,7 +730,7 @@ export const RoutesPage: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 min-w-0">
                 <div className="min-w-0">
-                  <label htmlFor="route-branch-select" className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                  <label htmlFor="route-branch-select" className="block text-[11px] font-bold text-[var(--color-ink-2)] uppercase mb-1">
                     Anchor Branch
                   </label>
                   <select
@@ -741,7 +741,7 @@ export const RoutesPage: React.FC = () => {
                       setSelectedParcelStops({});
                       setPreviewResult(null);
                     }}
-                    className="w-full min-w-0 max-w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-semibold"
+                    className="w-full min-w-0 max-w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] font-semibold"
                   >
                     <option value="">Select Branch</option>
                     {branches.map((b) => (
@@ -753,7 +753,7 @@ export const RoutesPage: React.FC = () => {
                 </div>
 
                 <div className="min-w-0">
-                  <label htmlFor="route-objective-select" className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                  <label htmlFor="route-objective-select" className="block text-[11px] font-bold text-[var(--color-ink-2)] uppercase mb-1">
                     Objective
                   </label>
                   <select
@@ -763,7 +763,7 @@ export const RoutesPage: React.FC = () => {
                       setPlanObjective(e.target.value as RouteObjective);
                       setPreviewResult(null);
                     }}
-                    className="w-full min-w-0 max-w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-semibold"
+                    className="w-full min-w-0 max-w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] font-semibold"
                   >
                     <option value="FASTEST">Fastest Time</option>
                     <option value="SHORTEST">Shortest Distance</option>
@@ -772,7 +772,7 @@ export const RoutesPage: React.FC = () => {
                 </div>
 
                 <div className="min-w-0">
-                  <label htmlFor="route-vehicle-select" className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                  <label htmlFor="route-vehicle-select" className="block text-[11px] font-bold text-[var(--color-ink-2)] uppercase mb-1">
                     Vehicle (Optional)
                   </label>
                   <select
@@ -782,7 +782,7 @@ export const RoutesPage: React.FC = () => {
                       setPlanVehicleId(e.target.value);
                       setPreviewResult(null);
                     }}
-                    className="w-full min-w-0 max-w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-semibold"
+                    className="w-full min-w-0 max-w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] font-semibold"
                   >
                     <option value="">Unassigned</option>
                     {branchVehicles.map((v) => (
@@ -794,14 +794,14 @@ export const RoutesPage: React.FC = () => {
                 </div>
 
                 <div className="min-w-0">
-                  <label htmlFor="route-driver-select" className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                  <label htmlFor="route-driver-select" className="block text-[11px] font-bold text-[var(--color-ink-2)] uppercase mb-1">
                     Driver (Optional)
                   </label>
                   <select
                     id="route-driver-select"
                     value={planDriverId}
                     onChange={(e) => setPlanDriverId(e.target.value)}
-                    className="w-full min-w-0 max-w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-semibold"
+                    className="w-full min-w-0 max-w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] font-semibold"
                   >
                     <option value="">Unassigned</option>
                     {branchDrivers.map((d) => (
@@ -816,10 +816,10 @@ export const RoutesPage: React.FC = () => {
               {/* Eligible Parcels Selection */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700">
+                  <span className="text-xs font-bold text-[var(--color-ink)]">
                     Eligible Branch Parcels ({branchParcels.length})
                   </span>
-                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--color-ink-2)] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={planReturnToHub}
@@ -827,14 +827,14 @@ export const RoutesPage: React.FC = () => {
                         setPlanReturnToHub(e.target.checked);
                         setPreviewResult(null);
                       }}
-                      className="rounded border-slate-300 text-indigo-600"
+                      className="rounded border-[var(--color-line)] text-[var(--color-accent)]"
                     />
                     Return to Hub Depot
                   </label>
                 </div>
 
                 {branchParcels.length === 0 ? (
-                  <div className="p-4 rounded-xl border border-dashed border-slate-200 bg-slate-50 text-xs text-slate-500">
+                  <div className="p-4 rounded-xl border border-dashed border-[var(--color-line)] bg-[var(--color-paper-2)] text-xs text-[var(--color-ink-3)]">
                     No parcels awaiting pickup or delivery at this branch yet. You can add custom GPS waypoints below.
                   </div>
                 ) : (
@@ -846,7 +846,7 @@ export const RoutesPage: React.FC = () => {
                         <div
                           key={p.id}
                           className={`p-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 ${
-                            checked ? 'bg-indigo-50/70 border-indigo-300' : 'bg-slate-50 border-slate-200'
+                            checked ? 'bg-[var(--color-accent-50)] border-indigo-300' : 'bg-[var(--color-paper-2)] border-[var(--color-line)]'
                           }`}
                         >
                           <label className="flex items-start gap-2 cursor-pointer flex-1 min-w-0">
@@ -854,11 +854,11 @@ export const RoutesPage: React.FC = () => {
                               type="checkbox"
                               checked={checked}
                               onChange={() => toggleParcelSelection(p)}
-                              className="mt-0.5 rounded border-slate-300 text-indigo-600"
+                              className="mt-0.5 rounded border-[var(--color-line)] text-[var(--color-accent)]"
                             />
                             <div className="min-w-0">
-                              <div className="font-bold text-slate-900 truncate">{p.tracking_number}</div>
-                              <div className="text-[11px] text-slate-500 truncate">
+                              <div className="font-bold text-[var(--color-ink)] truncate">{p.tracking_number}</div>
+                              <div className="text-[11px] text-[var(--color-ink-3)] truncate">
                                 {p.receiver_name} ({p.weight_kg}kg · {p.delivery_status})
                               </div>
                             </div>
@@ -873,7 +873,7 @@ export const RoutesPage: React.FC = () => {
                                   [p.id]: e.target.value as RouteStopType,
                                 }))
                               }
-                              className="text-[11px] font-bold border border-indigo-200 rounded-lg px-2 py-1 bg-white"
+                              className="text-[11px] font-bold border border-[var(--color-line)] rounded-lg px-2 py-1 bg-[var(--color-surface)]"
                             >
                               <option value="DELIVERY">DELIVERY</option>
                               <option value="PICKUP">PICKUP</option>
@@ -887,15 +887,15 @@ export const RoutesPage: React.FC = () => {
               </div>
 
               {/* Ad-Hoc Waypoint Adder */}
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 min-w-0">
-                <div className="text-xs font-bold text-slate-700">Add Custom GPS Waypoint (Optional)</div>
+              <div className="p-3.5 rounded-xl bg-[var(--color-paper-2)] border border-[var(--color-line)] space-y-2.5 min-w-0">
+                <div className="text-xs font-bold text-[var(--color-ink)]">Add Custom GPS Waypoint (Optional)</div>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 min-w-0">
                   <input
                     type="text"
                     placeholder="Stop location name"
                     value={adhocForm.location_name}
                     onChange={(e) => setAdhocForm({ ...adhocForm, location_name: e.target.value })}
-                    className="w-full min-w-0 px-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
+                    className="w-full min-w-0 px-3 py-1.5 text-xs rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)]"
                   />
                   <input
                     type="number"
@@ -903,7 +903,7 @@ export const RoutesPage: React.FC = () => {
                     placeholder="Latitude (e.g. 19.11)"
                     value={adhocForm.latitude}
                     onChange={(e) => setAdhocForm({ ...adhocForm, latitude: e.target.value })}
-                    className="w-full min-w-0 px-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
+                    className="w-full min-w-0 px-3 py-1.5 text-xs rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)]"
                   />
                   <input
                     type="number"
@@ -911,12 +911,12 @@ export const RoutesPage: React.FC = () => {
                     placeholder="Longitude (e.g. 72.89)"
                     value={adhocForm.longitude}
                     onChange={(e) => setAdhocForm({ ...adhocForm, longitude: e.target.value })}
-                    className="w-full min-w-0 px-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
+                    className="w-full min-w-0 px-3 py-1.5 text-xs rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)]"
                   />
                   <button
                     type="button"
                     onClick={handleAddAdhocStop}
-                    className="w-full min-w-0 px-3 py-1.5 text-xs font-bold rounded-lg bg-slate-800 text-white hover:bg-slate-900"
+                    className="w-full min-w-0 px-3 py-1.5 text-xs font-bold rounded-lg bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent)]"
                   >
                     + Add Stop
                   </button>
@@ -926,7 +926,7 @@ export const RoutesPage: React.FC = () => {
                     {adhocStops.map((s, idx) => (
                       <span
                         key={`${s.location_name}-${idx}`}
-                        className="inline-flex max-w-full items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 break-all"
+                        className="inline-flex max-w-full items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[11px] font-semibold text-[var(--color-ink)] break-all"
                       >
                         {s.location_name} ({s.latitude}, {s.longitude})
                         <button
@@ -960,15 +960,15 @@ export const RoutesPage: React.FC = () => {
                   type="button"
                   disabled={submitting}
                   onClick={handlePreviewRoute}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-xl bg-[#25231F] text-white text-xs font-bold hover:bg-[#3E3A33] disabled:opacity-50 whitespace-normal text-center shadow-[1.5px_2px_0_#111827]"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-full border-[1.5px] border-[var(--color-ink)] bg-transparent text-[var(--color-ink)] text-xs font-bold hover:bg-[var(--color-paper-2)] disabled:opacity-50 whitespace-normal text-center shadow-card cursor-pointer"
                 >
-                  <Compass className="w-4 h-4 shrink-0 text-[var(--accent)]" />
+                  <Compass className="w-4 h-4 shrink-0 text-[var(--color-accent)]" />
                   Preview Optimized Route
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-xl bg-[#B76E43] text-white text-xs font-bold hover:bg-[#A35D35] disabled:opacity-50 whitespace-normal text-center shadow-[1.5px_2px_0_#7C3E1D]"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-full bg-[var(--color-accent)] text-[var(--color-paper)] text-xs font-bold hover:bg-[var(--color-accent-600)] disabled:opacity-50 whitespace-normal text-center shadow-card cursor-pointer"
                 >
                   <Plus className="w-4 h-4 shrink-0" />
                   Save Route Plan
@@ -1243,7 +1243,7 @@ export const RoutesPage: React.FC = () => {
                                 aria-label={`Move stop ${stop.sequence_order} up`}
                                 disabled={submitting}
                                 onClick={() => handleMoveStop(stop.id, -1)}
-                                className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                                className="p-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-2)] hover:bg-[var(--color-paper-2)]"
                               >
                                 <ArrowUp className="w-3.5 h-3.5" />
                               </button>
@@ -1252,7 +1252,7 @@ export const RoutesPage: React.FC = () => {
                                 aria-label={`Move stop ${stop.sequence_order} down`}
                                 disabled={submitting}
                                 onClick={() => handleMoveStop(stop.id, 1)}
-                                className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                                className="p-1.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-2)] hover:bg-[var(--color-paper-2)]"
                               >
                                 <ArrowDown className="w-3.5 h-3.5" />
                               </button>
@@ -1292,10 +1292,10 @@ export const RoutesPage: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-12 text-center space-y-3">
-              <Navigation className="w-10 h-10 text-slate-300 mx-auto" />
-              <h3 className="text-sm font-bold text-slate-800">Select or Plan a Route</h3>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
+            <div className="bg-[var(--color-surface)] rounded-2xl border border-[var(--color-line)] p-4 sm:p-12 text-center space-y-3">
+              <Navigation className="w-10 h-10 text-[var(--color-ink-3)] mx-auto" />
+              <h3 className="text-sm font-bold text-[var(--color-ink)]">Select or Plan a Route</h3>
+              <p className="text-xs text-[var(--color-ink-3)] max-w-md mx-auto">
                 Choose a route plan on the left to inspect its interactive Leaflet map, stop sequence, and live execution actions.
               </p>
             </div>
@@ -1312,7 +1312,7 @@ export const RoutesPage: React.FC = () => {
       >
         <form onSubmit={handleDispatchSubmit} className="space-y-4">
           <div>
-            <label htmlFor="dispatch-vehicle" className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="dispatch-vehicle" className="block text-xs font-bold text-[var(--color-ink)] mb-1">
               Assign Available Vehicle
             </label>
             <select
@@ -1320,7 +1320,7 @@ export const RoutesPage: React.FC = () => {
               required
               value={dispatchForm.vehicle_id}
               onChange={(e) => setDispatchForm({ ...dispatchForm, vehicle_id: e.target.value })}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+              className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-line)]"
             >
               <option value="">Select Vehicle</option>
               {vehicles
@@ -1333,7 +1333,7 @@ export const RoutesPage: React.FC = () => {
             </select>
           </div>
           <div>
-            <label htmlFor="dispatch-driver" className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="dispatch-driver" className="block text-xs font-bold text-[var(--color-ink)] mb-1">
               Assign Driver / Delivery Agent
             </label>
             <select
@@ -1341,7 +1341,7 @@ export const RoutesPage: React.FC = () => {
               required
               value={dispatchForm.driver_id}
               onChange={(e) => setDispatchForm({ ...dispatchForm, driver_id: e.target.value })}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+              className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-line)]"
             >
               <option value="">Select Driver</option>
               {drivers.map((d) => (
@@ -1373,7 +1373,7 @@ export const RoutesPage: React.FC = () => {
                   onChange={(e) =>
                     setDispatchForm({ ...dispatchForm, low_confidence_override_reason: e.target.value })
                   }
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-amber-300 bg-white text-slate-900 focus:ring-2 focus:ring-amber-500"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-amber-300 bg-[var(--color-surface)] text-[var(--color-ink)] focus:ring-2 focus:ring-amber-500"
                   placeholder="e.g. Phone-verified receiver address; landmarks confirmed"
                 />
                 <div className="text-[10px] text-amber-700 mt-1">
@@ -1383,7 +1383,7 @@ export const RoutesPage: React.FC = () => {
             </div>
           )}
           <div>
-            <label htmlFor="dispatch-notes" className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="dispatch-notes" className="block text-xs font-bold text-[var(--color-ink)] mb-1">
               Dispatch Instructions (Optional)
             </label>
             <input
@@ -1391,7 +1391,7 @@ export const RoutesPage: React.FC = () => {
               type="text"
               value={dispatchForm.notes}
               onChange={(e) => setDispatchForm({ ...dispatchForm, notes: e.target.value })}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+              className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-line)]"
               placeholder="Priority handling or gate pass notes"
             />
           </div>
@@ -1399,14 +1399,14 @@ export const RoutesPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setDispatchModalOpen(false)}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+              className="px-4 py-2 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-2)]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+              className="px-4 py-2 rounded-xl bg-[var(--color-accent)] text-white text-xs font-bold hover:bg-[var(--color-accent-600)]"
             >
               Confirm Atomic Dispatch
             </button>
@@ -1422,19 +1422,19 @@ export const RoutesPage: React.FC = () => {
         maxWidth="lg"
       >
         <div className="space-y-4">
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[var(--color-ink-3)]">
             Explainable driver and vehicle allocation suggestions based on live workload, shift, branch proximity, and vehicle capacity.
           </p>
 
           {loadingAllocRecs ? (
-            <div className="py-8 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-              <RefreshCw className="w-4 h-4 animate-spin text-indigo-600" />
+            <div className="py-8 text-center text-xs text-[var(--color-ink-3)] flex items-center justify-center gap-2">
+              <RefreshCw className="w-4 h-4 animate-spin text-[var(--color-accent)]" />
               <span>Evaluating driver availability and fleet payload fit...</span>
             </div>
           ) : allocRecs ? (
             <div className="space-y-4">
               <div>
-                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-2">
+                <h4 className="text-xs font-bold text-[var(--color-ink)] uppercase tracking-wider mb-2">
                   Recommended Drivers
                 </h4>
                 <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
@@ -1444,21 +1444,21 @@ export const RoutesPage: React.FC = () => {
                       className={`p-2.5 rounded-xl border flex items-center justify-between text-xs ${
                         d.is_eligible
                           ? 'border-emerald-200 bg-emerald-50/50'
-                          : 'border-slate-200 bg-slate-50 opacity-70'
+                          : 'border-[var(--color-line)] bg-[var(--color-paper-2)] opacity-70'
                       }`}
                     >
                       <div>
-                        <div className="font-bold text-slate-900 flex items-center gap-2">
+                        <div className="font-bold text-[var(--color-ink)] flex items-center gap-2">
                           <span>{d.driver_name}</span>
                           <span
                             className={`text-[10px] px-1.5 py-0.5 rounded font-extrabold ${
-                              d.is_eligible ? 'bg-emerald-200 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                              d.is_eligible ? 'bg-emerald-200 text-emerald-800' : 'bg-slate-200 text-[var(--color-ink-2)]'
                             }`}
                           >
                             {d.is_eligible ? 'Eligible' : 'Blocked'}
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
+                        <div className="text-[11px] text-[var(--color-ink-3)] mt-0.5">
                           Active Routes: {d.current_active_routes} · Assignments: {d.current_active_assignments}
                         </div>
                         {d.suitability_reasons?.length > 0 && (
@@ -1480,7 +1480,7 @@ export const RoutesPage: React.FC = () => {
                             setAllocModalOpen(false);
                             setDispatchModalOpen(true);
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 shrink-0"
+                          className="px-2.5 py-1 rounded-lg bg-[var(--color-accent)] text-white text-[11px] font-bold hover:bg-[var(--color-accent-600)] shrink-0"
                         >
                           Select
                         </button>
@@ -1491,7 +1491,7 @@ export const RoutesPage: React.FC = () => {
               </div>
 
               <div>
-                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-2">
+                <h4 className="text-xs font-bold text-[var(--color-ink)] uppercase tracking-wider mb-2">
                   Fleet Vehicle Fit
                 </h4>
                 <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
@@ -1501,24 +1501,24 @@ export const RoutesPage: React.FC = () => {
                       className={`p-2.5 rounded-xl border flex items-center justify-between text-xs ${
                         v.is_eligible
                           ? 'border-emerald-200 bg-emerald-50/50'
-                          : 'border-slate-200 bg-slate-50 opacity-70'
+                          : 'border-[var(--color-line)] bg-[var(--color-paper-2)] opacity-70'
                       }`}
                     >
                       <div>
-                        <div className="font-bold text-slate-900 flex items-center gap-2">
+                        <div className="font-bold text-[var(--color-ink)] flex items-center gap-2">
                           <span>{v.vehicle_number}</span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded font-extrabold bg-slate-200 text-slate-700 uppercase">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded font-extrabold bg-slate-200 text-[var(--color-ink)] uppercase">
                             {v.vehicle_type}
                           </span>
                           <span
                             className={`text-[10px] px-1.5 py-0.5 rounded font-extrabold ${
-                              v.is_eligible ? 'bg-emerald-200 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                              v.is_eligible ? 'bg-emerald-200 text-emerald-800' : 'bg-slate-200 text-[var(--color-ink-2)]'
                             }`}
                           >
                             {v.is_eligible ? 'Compatible' : 'Ineligible'}
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
+                        <div className="text-[11px] text-[var(--color-ink-3)] mt-0.5">
                           Max Payload: {v.max_weight_kg} kg
                           {v.capacity_utilization_pct != null &&
                             ` · Est. Utilization: ${v.capacity_utilization_pct.toFixed(1)}%`}
@@ -1542,7 +1542,7 @@ export const RoutesPage: React.FC = () => {
                             setAllocModalOpen(false);
                             setDispatchModalOpen(true);
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 shrink-0"
+                          className="px-2.5 py-1 rounded-lg bg-[var(--color-accent)] text-white text-[11px] font-bold hover:bg-[var(--color-accent-600)] shrink-0"
                         >
                           Select
                         </button>
@@ -1553,7 +1553,7 @@ export const RoutesPage: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="py-4 text-center text-xs text-slate-400">
+            <div className="py-4 text-center text-xs text-[var(--color-ink-3)]">
               No allocation candidates found for this route's branch.
             </div>
           )}
@@ -1562,7 +1562,7 @@ export const RoutesPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setAllocModalOpen(false)}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              className="px-4 py-2 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-2)] hover:bg-[var(--color-paper-2)]"
             >
               Close
             </button>
@@ -1580,7 +1580,7 @@ export const RoutesPage: React.FC = () => {
         <form onSubmit={handleStopUpdateSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="stop-lat" className="block text-xs font-bold text-slate-700 mb-1">
+              <label htmlFor="stop-lat" className="block text-xs font-bold text-[var(--color-ink)] mb-1">
                 GPS Latitude
               </label>
               <input
@@ -1589,11 +1589,11 @@ export const RoutesPage: React.FC = () => {
                 step="0.0001"
                 value={stopForm.latitude}
                 onChange={(e) => setStopForm({ ...stopForm, latitude: e.target.value })}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-line)]"
               />
             </div>
             <div>
-              <label htmlFor="stop-lng" className="block text-xs font-bold text-slate-700 mb-1">
+              <label htmlFor="stop-lng" className="block text-xs font-bold text-[var(--color-ink)] mb-1">
                 GPS Longitude
               </label>
               <input
@@ -1602,13 +1602,13 @@ export const RoutesPage: React.FC = () => {
                 step="0.0001"
                 value={stopForm.longitude}
                 onChange={(e) => setStopForm({ ...stopForm, longitude: e.target.value })}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-line)]"
               />
             </div>
           </div>
           {stopForm.status === 'FAILED' && (
             <div>
-              <label htmlFor="stop-fail-reason" className="block text-xs font-bold text-slate-700 mb-1">
+              <label htmlFor="stop-fail-reason" className="block text-xs font-bold text-[var(--color-ink)] mb-1">
                 Failure Reason
               </label>
               <input
@@ -1619,12 +1619,12 @@ export const RoutesPage: React.FC = () => {
                 value={stopForm.failure_reason}
                 onChange={(e) => setStopForm({ ...stopForm, failure_reason: e.target.value })}
                 placeholder="Customer unavailable / premises closed"
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-line)]"
               />
             </div>
           )}
           <div>
-            <label htmlFor="stop-notes" className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="stop-notes" className="block text-xs font-bold text-[var(--color-ink)] mb-1">
               POD / Checkpoint Notes
             </label>
             <input
@@ -1633,21 +1633,21 @@ export const RoutesPage: React.FC = () => {
               value={stopForm.notes}
               onChange={(e) => setStopForm({ ...stopForm, notes: e.target.value })}
               placeholder="Optional delivery remarks"
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+              className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-line)]"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={() => setStopTarget(null)}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+              className="px-4 py-2 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-2)]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+              className="px-4 py-2 rounded-xl bg-[var(--color-accent)] text-white text-xs font-bold hover:bg-[var(--color-accent-600)]"
             >
               Submit Update
             </button>
@@ -1664,7 +1664,7 @@ export const RoutesPage: React.FC = () => {
       >
         <form onSubmit={handleCancelRouteSubmit} className="space-y-4">
           <div>
-            <label htmlFor="cancel-route-reason" className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="cancel-route-reason" className="block text-xs font-bold text-[var(--color-ink)] mb-1">
               Cancellation Reason
             </label>
             <input
@@ -1675,14 +1675,14 @@ export const RoutesPage: React.FC = () => {
               value={cancelReason}
               onChange={(e) => setCancelReason(e.target.value)}
               placeholder="e.g. Vehicle reassigned or wave consolidated"
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+              className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-line)]"
             />
           </div>
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setCancelModalOpen(false)}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+              className="px-4 py-2 rounded-xl border border-[var(--color-line)] text-xs font-semibold text-[var(--color-ink-2)]"
             >
               Keep Route
             </button>

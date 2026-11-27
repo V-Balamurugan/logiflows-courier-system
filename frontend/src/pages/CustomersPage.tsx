@@ -76,39 +76,39 @@ export const CustomersPage: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-[#DDD3C5]/50 font-medium">
               {customers.map((c) => (
-                <tr key={c.id} className="hover:bg-slate-50/80">
+                <tr key={c.id} className="hover:bg-[var(--color-paper-2)]/80">
                   <td className="py-4 px-6">
                     <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center font-bold">
+                      <div className="w-8 h-8 rounded-full bg-[var(--color-accent-50)] text-[var(--color-accent)] flex items-center justify-center font-bold">
                         {c.full_name.charAt(0)}
                       </div>
                       <div>
-                        <p className="font-bold text-slate-900">{c.full_name}</p>
-                        <p className="text-[11px] text-slate-400">Registered {c.created_at.slice(0, 10)}</p>
+                        <p className="font-bold text-[var(--color-ink)]">{c.full_name}</p>
+                        <p className="text-[11px] text-[var(--color-ink-3)]">Registered {c.created_at.slice(0, 10)}</p>
                       </div>
                     </div>
                   </td>
-                  <td className="py-4 px-4 text-slate-600 space-y-0.5">
+                  <td className="py-4 px-4 text-[var(--color-ink-2)] space-y-0.5">
                     <p className="flex items-center gap-1.5 text-[11px]">
-                      <Mail className="w-3 h-3 text-slate-400" /> {c.email}
+                      <Mail className="w-3 h-3 text-[var(--color-ink-3)]" /> {c.email}
                     </p>
                     <p className="flex items-center gap-1.5 text-[11px]">
-                      <Phone className="w-3 h-3 text-slate-400" /> {c.phone || 'N/A'}
+                      <Phone className="w-3 h-3 text-[var(--color-ink-3)]" /> {c.phone || 'N/A'}
                     </p>
                   </td>
-                  <td className="py-4 px-4 text-slate-600">
-                    <p className="font-semibold text-slate-800">{c.customer_profile?.company_name || 'Individual'}</p>
+                  <td className="py-4 px-4 text-[var(--color-ink-2)]">
+                    <p className="font-semibold text-[var(--color-ink)]">{c.customer_profile?.company_name || 'Individual'}</p>
                     {c.customer_profile?.gst_number && (
-                      <p className="text-[10px] text-slate-400 font-mono">GST: {c.customer_profile.gst_number}</p>
+                      <p className="text-[10px] text-[var(--color-ink-3)] font-mono">GST: {c.customer_profile.gst_number}</p>
                     )}
                   </td>
-                  <td className="py-4 px-4 text-slate-500 max-w-xs truncate text-[11px]">
+                  <td className="py-4 px-4 text-[var(--color-ink-3)] max-w-xs truncate text-[11px]">
                     {c.customer_profile?.default_pickup_address || 'No default specified'}
                   </td>
                   <td className="py-4 px-6 text-right">
                     <button
                       onClick={() => handleViewParcels(c)}
-                      className="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-xs flex items-center gap-1.5 ml-auto transition-colors"
+                      className="px-3 py-1.5 rounded-lg bg-[var(--color-accent-50)] hover:bg-indigo-100 text-[var(--color-accent)] font-semibold text-xs flex items-center gap-1.5 ml-auto transition-colors"
                     >
                       <Package className="w-3.5 h-3.5" />
                       <span>View Parcels</span>
@@ -130,12 +130,12 @@ export const CustomersPage: React.FC = () => {
       >
         <div className="space-y-4">
           {customerParcels.length === 0 ? (
-            <p className="text-xs text-slate-500 text-center py-6">No shipments booked by this customer yet.</p>
+            <p className="text-xs text-[var(--color-ink-3)] text-center py-6">No shipments booked by this customer yet.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-100 text-slate-500 uppercase font-semibold">
+                  <tr className="border-b border-[var(--color-line)] text-[var(--color-ink-3)] uppercase font-semibold">
                     <th className="pb-2">Tracking #</th>
                     <th className="pb-2">Destination</th>
                     <th className="pb-2">Date</th>
@@ -146,11 +146,11 @@ export const CustomersPage: React.FC = () => {
                 <tbody className="divide-y divide-slate-100 font-medium">
                   {customerParcels.map((p) => (
                     <tr key={p.id}>
-                      <td className="py-2.5 font-bold text-indigo-600">{p.tracking_number}</td>
-                      <td className="py-2.5 text-slate-600">{p.receiver_city}</td>
-                      <td className="py-2.5 text-slate-500">{p.booking_date.slice(0, 10)}</td>
+                      <td className="py-2.5 font-bold text-[var(--color-accent)]">{p.tracking_number}</td>
+                      <td className="py-2.5 text-[var(--color-ink-2)]">{p.receiver_city}</td>
+                      <td className="py-2.5 text-[var(--color-ink-3)]">{p.booking_date.slice(0, 10)}</td>
                       <td className="py-2.5"><Badge status={p.delivery_status} /></td>
-                      <td className="py-2.5 text-right font-bold text-slate-900">₹{p.total_charge}</td>
+                      <td className="py-2.5 text-right font-bold text-[var(--color-ink)]">₹{p.total_charge}</td>
                     </tr>
                   ))}
                 </tbody>

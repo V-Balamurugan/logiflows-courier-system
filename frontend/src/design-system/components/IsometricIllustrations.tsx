@@ -5,7 +5,7 @@ import React from 'react';
  * Palette: Warm paper cream, terracotta accent, sage secondary, 1.5px ink stroke
  */
 
-interface IsometricProps {
+export interface IsometricProps {
   className?: string;
   size?: number;
 }

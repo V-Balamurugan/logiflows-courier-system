@@ -9,8 +9,7 @@ import {
   XCircle, 
   ArrowRight,
   PackagePlus,
-  Compass,
-  ArrowUpRight
+  Compass
 } from 'lucide-react';
 import { parcelApi } from '../api';
 import { Parcel } from '../types';

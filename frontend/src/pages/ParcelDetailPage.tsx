@@ -125,7 +125,7 @@ export const ParcelDetailPage: React.FC = () => {
         breadcrumbs={[
           { label: 'LogiFlows', path: '/dashboard' },
           { label: 'Parcels', path: '/parcels' },
-          { label: parcel.tracking_number },
+          { label: 'Consignment Detail' },
         ]}
         badge={<StatusBadge status={parcel.delivery_status} size="sm" />}
         actions={
@@ -138,7 +138,7 @@ export const ParcelDetailPage: React.FC = () => {
               style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
             >
               <ShieldCheck className="w-4 h-4 text-[var(--accent-2)]" />
-              <span>{verifyingChain ? 'Verifying Chain...' : 'Verify Hash Chain'}</span>
+              <span>{verifyingChain ? 'Verifying Chain...' : 'Verify Custody Chain'}</span>
             </button>
 
             <button
@@ -228,7 +228,7 @@ export const ParcelDetailPage: React.FC = () => {
             <span className="font-mono text-[10px] uppercase font-bold text-[var(--ink-muted)] tracking-wider">
               Cryptographic Barcode
             </span>
-            <div className="mt-3 flex items-center justify-center p-3 rounded-xl bg-white border border-[var(--border)]">
+            <div className="mt-3 flex items-center justify-center p-3 rounded-xl bg-[var(--color-surface)] border border-[var(--border)]">
               {parcel.qr_code_data ? (
                 <img
                   src={parcel.qr_code_data}
@@ -284,20 +284,25 @@ export const ParcelDetailPage: React.FC = () => {
           </div>
 
           {/* Consignment Dimension Specs */}
-          <div className="grid grid-cols-3 gap-3 text-xs font-mono">
-            <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-              <span className="text-[10px] uppercase text-[var(--ink-muted)]">Dead Weight</span>
-              <p className="text-sm font-bold text-[var(--ink)] mt-0.5">{parcel.weight_kg} kg</p>
-            </div>
-            <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-              <span className="text-[10px] uppercase text-[var(--ink-muted)]">Volumetric</span>
-              <p className="text-sm font-bold text-[var(--ink)] mt-0.5">{parcel.volumetric_weight_kg} kg</p>
-            </div>
-            <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-              <span className="text-[10px] uppercase text-[var(--ink-muted)]">Dimensions</span>
-              <p className="text-sm font-bold text-[var(--ink)] mt-0.5">
-                {parcel.length_cm}x{parcel.width_cm}x{parcel.height_cm} cm
-              </p>
+          <div>
+            <span className="font-mono text-[10px] uppercase font-bold text-[var(--ink-muted)] tracking-wider">
+              Consignment Specs
+            </span>
+            <div className="grid grid-cols-3 gap-3 text-xs font-mono mt-1.5">
+              <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
+                <span className="text-[10px] uppercase text-[var(--ink-muted)]">Dead Weight</span>
+                <p className="text-sm font-bold text-[var(--ink)] mt-0.5">{parcel.weight_kg} kg</p>
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
+                <span className="text-[10px] uppercase text-[var(--ink-muted)]">Volumetric</span>
+                <p className="text-sm font-bold text-[var(--ink)] mt-0.5">{parcel.volumetric_weight_kg} kg</p>
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
+                <span className="text-[10px] uppercase text-[var(--ink-muted)]">Dimensions</span>
+                <p className="text-sm font-bold text-[var(--ink)] mt-0.5">
+                  {parcel.length_cm}x{parcel.width_cm}x{parcel.height_cm} cm
+                </p>
+              </div>
             </div>
           </div>
         </div>
@@ -351,7 +356,7 @@ export const ParcelDetailPage: React.FC = () => {
       <Modal
         isOpen={showChainModal}
         onClose={() => setShowChainModal(false)}
-        title="Cryptographic Custody Chain Audit"
+        title="Cryptographic Chain of Custody"
       >
         {chainError ? (
           <div className="p-4 rounded-xl border border-[#E6BCB8] bg-[#F9ECEB] text-[#B65349] text-xs font-mono">
@@ -390,6 +395,16 @@ export const ParcelDetailPage: React.FC = () => {
                   </div>
                 ))}
               </div>
+            </div>
+
+            <div className="pt-3 border-t border-[var(--border)] flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowChainModal(false)}
+                className="px-4 py-2 rounded-xl bg-[var(--surface-2)] hover:bg-[var(--line)] text-xs font-mono font-semibold text-[var(--ink)] cursor-pointer"
+              >
+                Close Audit
+              </button>
             </div>
           </div>
         ) : null}

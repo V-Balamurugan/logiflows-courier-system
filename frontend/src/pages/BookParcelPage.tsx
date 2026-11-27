@@ -196,7 +196,7 @@ export const BookParcelPage: React.FC = () => {
   return (
     <div className="max-w-5xl mx-auto space-y-6 animate-in fade-in duration-300">
       <PageHeader
-        title="Consignment Booking Workbench"
+        title="Create Consignment Booking"
         badge="DYNAMIC TARIFF CALCULATOR"
         subtitle="Generate tracking codes, compute volumetric weight tariffs, and print shipping labels with QR custody barcodes."
       />
@@ -266,7 +266,7 @@ export const BookParcelPage: React.FC = () => {
               </h3>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">Sender Name *</label>
+                <label className="block text-[11px] font-semibold text-[var(--color-ink-2)] uppercase mb-1">Sender Name *</label>
                 <input
                   type="text"
                   name="sender_name"
@@ -279,7 +279,7 @@ export const BookParcelPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">Phone *</label>
+                <label className="block text-[11px] font-semibold text-[var(--color-ink-2)] uppercase mb-1">Phone *</label>
                 <input
                   type="text"
                   required
@@ -291,7 +291,7 @@ export const BookParcelPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">Pickup Address *</label>
+                <label className="block text-[11px] font-semibold text-[var(--color-ink-2)] uppercase mb-1">Pickup Address *</label>
                 <textarea
                   rows={2}
                   required
@@ -304,7 +304,7 @@ export const BookParcelPage: React.FC = () => {
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Pincode</label>
+                  <label className="block text-[10px] font-semibold text-[var(--color-ink-3)] uppercase mb-1">Pincode</label>
                   <input
                     type="text"
                     required
@@ -314,7 +314,7 @@ export const BookParcelPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">City</label>
+                  <label className="block text-[10px] font-semibold text-[var(--color-ink-3)] uppercase mb-1">City</label>
                   <input
                     type="text"
                     required
@@ -324,7 +324,7 @@ export const BookParcelPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">State</label>
+                  <label className="block text-[10px] font-semibold text-[var(--color-ink-3)] uppercase mb-1">State</label>
                   <input
                     type="text"
                     required
@@ -337,13 +337,13 @@ export const BookParcelPage: React.FC = () => {
             </div>
 
             {/* Receiver */}
-            <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
-              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-emerald-700">
+            <div className="bg-[var(--color-surface)] p-6 rounded-2xl border border-[var(--color-line)] shadow-xs space-y-3">
+              <h3 className="text-xs font-bold text-[var(--color-ink)] uppercase tracking-wider text-emerald-700">
                 3. Receiver (Delivery)
               </h3>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">Receiver Name *</label>
+                <label className="block text-[11px] font-semibold text-[var(--color-ink-2)] uppercase mb-1">Receiver Name *</label>
                 <input
                   type="text"
                   required
@@ -355,7 +355,7 @@ export const BookParcelPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">Phone *</label>
+                <label className="block text-[11px] font-semibold text-[var(--color-ink-2)] uppercase mb-1">Phone *</label>
                 <input
                   type="text"
                   required
@@ -367,7 +367,7 @@ export const BookParcelPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">Delivery Address *</label>
+                <label className="block text-[11px] font-semibold text-[var(--color-ink-2)] uppercase mb-1">Delivery Address *</label>
                 <textarea
                   rows={2}
                   required
@@ -380,7 +380,7 @@ export const BookParcelPage: React.FC = () => {
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Pincode</label>
+                  <label className="block text-[10px] font-semibold text-[var(--color-ink-3)] uppercase mb-1">Pincode</label>
                   <input
                     type="text"
                     required
@@ -390,7 +390,7 @@ export const BookParcelPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">City</label>
+                  <label className="block text-[10px] font-semibold text-[var(--color-ink-3)] uppercase mb-1">City</label>
                   <input
                     type="text"
                     required
@@ -400,7 +400,7 @@ export const BookParcelPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">State</label>
+                  <label className="block text-[10px] font-semibold text-[var(--color-ink-3)] uppercase mb-1">State</label>
                   <input
                     type="text"
                     required
@@ -414,14 +414,14 @@ export const BookParcelPage: React.FC = () => {
           </div>
 
           {/* Physical Specifications */}
-          <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
-            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+          <div className="bg-[var(--color-surface)] p-6 rounded-2xl border border-[var(--color-line)] shadow-xs space-y-4">
+            <h3 className="text-sm font-bold text-[var(--color-ink)] uppercase tracking-wider">
               4. Parcel Metrics & Service Speed
             </h3>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">Weight (kg) *</label>
+                <label className="block text-xs font-semibold text-[var(--color-ink)] uppercase mb-1">Weight (kg) *</label>
                 <input
                   type="number"
                   step="0.1"
@@ -433,7 +433,7 @@ export const BookParcelPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">Length (cm) *</label>
+                <label className="block text-xs font-semibold text-[var(--color-ink)] uppercase mb-1">Length (cm) *</label>
                 <input
                   type="number"
                   min="1"
@@ -444,7 +444,7 @@ export const BookParcelPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">Width (cm) *</label>
+                <label className="block text-xs font-semibold text-[var(--color-ink)] uppercase mb-1">Width (cm) *</label>
                 <input
                   type="number"
                   min="1"
@@ -455,7 +455,7 @@ export const BookParcelPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">Height (cm) *</label>
+                <label className="block text-xs font-semibold text-[var(--color-ink)] uppercase mb-1">Height (cm) *</label>
                 <input
                   type="number"
                   min="1"
@@ -468,11 +468,11 @@ export const BookParcelPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">Service Tier *</label>
+              <label className="block text-xs font-semibold text-[var(--color-ink)] uppercase mb-1">Service Tier *</label>
               <select
                 value={formData.service_type}
                 onChange={(e) => setFormData({ ...formData, service_type: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-xs bg-slate-50"
+                className="w-full px-3 py-2 border rounded-xl text-xs bg-[var(--color-paper-2)]"
               >
                 <option value="STANDARD">Standard Ground Delivery (3-5 Days)</option>
                 <option value="EXPRESS">Express Air Cargo (2 Days)</option>

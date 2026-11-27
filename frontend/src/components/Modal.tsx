@@ -41,16 +41,17 @@ export const Modal: React.FC<ModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2b2118]/50 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[rgba(60,40,20,0.28)] backdrop-blur-xs animate-in fade-in duration-200">
       <div
-        className={`bg-[var(--surface)] rounded-[14px] w-full ${maxWidthClasses[maxWidth]} border border-[var(--border)] overflow-hidden transform transition-all animate-in zoom-in-95 duration-200 text-[var(--ink)] shadow-[var(--shadow)]`}
+        className={`bg-[var(--color-surface)] rounded-[16px] w-full ${maxWidthClasses[maxWidth]} border border-[var(--color-line)] overflow-hidden transform transition-all animate-in zoom-in-95 duration-200 text-[var(--color-ink)] shadow-pop`}
       >
-        <div className="flex items-center justify-between px-6 py-4.5 border-b border-[var(--border)] bg-[var(--bg)]/70">
-          <h3 className="text-base font-heading font-semibold tracking-tight text-[var(--ink)]">{title}</h3>
+        <div className="flex items-center justify-between px-6 py-4.5 border-b border-[var(--color-line)] bg-[var(--color-paper-2)]">
+          <h3 className="text-base font-heading font-semibold tracking-tight text-[var(--color-ink)]">{title}</h3>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] transition-colors min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer"
+            aria-label="Close modal"
+            className="p-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink-2)] hover:text-[var(--color-ink)] hover:bg-[var(--color-paper-2)] transition-colors min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

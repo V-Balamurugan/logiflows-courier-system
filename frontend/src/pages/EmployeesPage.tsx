@@ -124,7 +124,7 @@ export const EmployeesPage: React.FC = () => {
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       <PageHeader
-        title="Workforce & Personnel Roster"
+        title="Staff & Employee Roster"
         subtitle="Manage courier personnel, station managers, system administrators, and dispatch credentials."
         breadcrumbs={[
           { label: 'LogiFlows', path: '/dashboard' },
@@ -138,7 +138,7 @@ export const EmployeesPage: React.FC = () => {
             style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
           >
             <UserPlus className="w-4 h-4" />
-            <span>Add Workforce Member</span>
+            <span>Onboard Employee</span>
           </button>
         }
       />

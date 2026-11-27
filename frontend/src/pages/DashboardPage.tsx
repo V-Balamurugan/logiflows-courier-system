@@ -128,7 +128,7 @@ export const DashboardPage: React.FC = () => {
     <div className="space-y-8 animate-in fade-in duration-200">
       {/* Editorial Page Header */}
       <PageHeader
-        title="Operations Command Center"
+        title="Operations Dashboard"
         subtitle="Real-time multi-branch dispatch telemetry, animated parcel lifecycle tracking, and route progression."
         breadcrumbs={[
           { label: 'LogiFlows', path: '/dashboard' },

@@ -92,18 +92,18 @@ export const ProfilePage: React.FC = () => {
             </div>
           </div>
 
-          <div className="space-y-3 pt-4 border-t border-slate-100 text-xs text-slate-600">
+          <div className="space-y-3 pt-4 border-t border-[var(--color-line)] text-xs text-[var(--color-ink-2)]">
             <div className="flex items-center gap-2">
-              <Mail className="w-4 h-4 text-slate-400" />
+              <Mail className="w-4 h-4 text-[var(--color-ink-3)]" />
               <span>{user.email}</span>
             </div>
             <div className="flex items-center gap-2">
-              <Phone className="w-4 h-4 text-slate-400" />
+              <Phone className="w-4 h-4 text-[var(--color-ink-3)]" />
               <span>{user.phone || 'No phone registered'}</span>
             </div>
             {user.customer_profile?.company_name && (
               <div className="flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-slate-400" />
+                <Building2 className="w-4 h-4 text-[var(--color-ink-3)]" />
                 <span>{user.customer_profile.company_name}</span>
               </div>
             )}

@@ -123,7 +123,7 @@ export const BranchesPage: React.FC = () => {
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       <PageHeader
-        title="Branch Hubs & Network Grid"
+        title="Branch Management"
         subtitle="Manage distribution centers, sorting facilities, and geographical intake depots across operating zones."
         breadcrumbs={[
           { label: 'LogiFlows', path: '/dashboard' },
@@ -137,7 +137,7 @@ export const BranchesPage: React.FC = () => {
             style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
           >
             <Plus className="w-4 h-4" />
-            <span>Add Operating Branch</span>
+            <span>Add New Branch</span>
           </button>
         }
       />

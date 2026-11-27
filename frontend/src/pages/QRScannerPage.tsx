@@ -116,7 +116,7 @@ export const QRScannerPage: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto space-y-6 animate-in fade-in duration-300">
       <PageHeader
-        title="QR Custody & Handover Scanner"
+        title="QR Custody Scanner Portal"
         badge="IMMUTABLE CHAIN"
         subtitle="Cryptographic physical custody tracking with instant SHA-256 chain verification and custody state transitions."
       />

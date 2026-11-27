@@ -52,16 +52,16 @@ const escapeHtml = (value: string): string =>
 const getStopPinColor = (status?: string): string => {
   switch (status) {
     case 'COMPLETED':
-      return '#10b981';
+      return '#3f7d4e'; /* success */
     case 'FAILED':
-      return '#e11d48';
+      return '#b3392f'; /* danger */
     case 'ARRIVED':
     case 'EN_ROUTE':
-      return '#f59e0b';
+      return '#b7791f'; /* warning */
     case 'SKIPPED':
-      return '#64748b';
+      return '#8a7d6c'; /* muted */
     default:
-      return '#4f46e5';
+      return '#c4532d'; /* accent */
   }
 };
 
@@ -104,7 +104,6 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
   useEffect(() => {
     if (!mapContainerRef.current || !hasAnyCoords) return;
 
-    // Destroy prior map instance if existing
     if (mapInstanceRef.current) {
       try {
         mapInstanceRef.current.remove();
@@ -115,7 +114,6 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
     }
 
     try {
-      // Default center: priority current -> depot -> first stop -> origin -> dest -> India center
       const defaultLat = hasCurrent
         ? currentLat!
         : hasDepot
@@ -143,7 +141,7 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
       const map = L.map(mapContainerRef.current).setView([defaultLat, defaultLng], zoomLevel);
       mapInstanceRef.current = map;
 
-      // Standard OpenStreetMap TileLayer with error fallback
+      // CartoDB Positron / OSM Light Tiles
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors',
         maxZoom: 18,
@@ -151,12 +149,11 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
 
       const latLngs: L.LatLngExpression[] = [];
 
-      // Custom Icons using DivIcon
       const createMarkerIcon = (color: string, label: string) =>
         L.divIcon({
           className: 'custom-leaflet-marker',
           html: `
-            <div style="background-color: ${color}; width: 28px; height: 28px; border-radius: 50%; border: 3px solid white; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; color: white; font-size: 11px; font-weight: bold;">
+            <div style="background-color: ${color}; width: 28px; height: 28px; border-radius: 50%; border: 2.5px solid #fffdf8; box-shadow: 0 4px 10px rgba(60,40,20,0.25); display: flex; align-items: center; justify-content: center; color: #fffdf8; font-size: 11px; font-weight: bold; font-family: 'JetBrains Mono', monospace;">
               ${escapeHtml(label)}
             </div>
           `,
@@ -168,7 +165,7 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
       if (hasOrigin) {
         const originLatLng: [number, number] = [originLat!, originLng!] as [number, number];
         latLngs.push(originLatLng);
-        L.marker(originLatLng, { icon: createMarkerIcon('#3b82f6', 'O') })
+        L.marker(originLatLng, { icon: createMarkerIcon('#2f6f8f', 'O') })
           .addTo(map)
           .bindPopup(`<b>Origin:</b> ${escapeHtml(originName)}`);
       }
@@ -177,7 +174,7 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
       if (hasDest) {
         const destLatLng: [number, number] = [destLat!, destLng!] as [number, number];
         latLngs.push(destLatLng);
-        L.marker(destLatLng, { icon: createMarkerIcon('#10b981', 'D') })
+        L.marker(destLatLng, { icon: createMarkerIcon('#3f7d4e', 'D') })
           .addTo(map)
           .bindPopup(`<b>Destination:</b> ${escapeHtml(destName)}`);
       }
@@ -185,17 +182,17 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
       // Add Current Position Marker
       if (hasCurrent) {
         const curLatLng: [number, number] = [currentLat!, currentLng!] as [number, number];
-        L.marker(curLatLng, { icon: createMarkerIcon('#8b5cf6', '★') })
+        L.marker(curLatLng, { icon: createMarkerIcon('#c4532d', '★') })
           .addTo(map)
           .bindPopup(`<b>Current Location:</b> ${escapeHtml(currentLocationName)}`)
           .openPopup();
       }
 
-      // Add Depot Hub Marker (Route Optimization)
+      // Add Depot Hub Marker
       if (hasDepot) {
         const depotLatLng: [number, number] = [depotLat!, depotLng!];
         latLngs.push(depotLatLng);
-        L.marker(depotLatLng, { icon: createMarkerIcon('#0f172a', 'H') })
+        L.marker(depotLatLng, { icon: createMarkerIcon('#231c14', 'H') })
           .addTo(map)
           .bindPopup(`<b>Hub Depot:</b> ${escapeHtml(depotName)}`);
       }
@@ -204,7 +201,7 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
       if (hasDriver) {
         const driverLatLng: [number, number] = [driverLat!, driverLng!];
         latLngs.push(driverLatLng);
-        L.marker(driverLatLng, { icon: createMarkerIcon('#059669', '🚗') })
+        L.marker(driverLatLng, { icon: createMarkerIcon('#3f7d4e', '🚗') })
           .addTo(map)
           .bindPopup(
             `<b>Driver:</b> ${escapeHtml(driverName)}<br/>` +
@@ -231,16 +228,16 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
           .bindPopup(details);
       });
 
-      // Draw Route Polyline (multi-stop solid path or point-to-point dashed leg)
+      // Draw Route Polyline in Accent Terracotta
       const pathCoords: L.LatLngExpression[] =
         validPolyline.length >= 2 ? validPolyline : latLngs;
       if (pathCoords.length >= 2) {
         const isOptimizedRoute = validPolyline.length >= 2 || validStops.length > 0;
         const polyline = L.polyline(pathCoords, {
-          color: isOptimizedRoute ? '#4f46e5' : '#6366f1',
+          color: isOptimizedRoute ? '#c4532d' : '#d4c3a8',
           weight: isOptimizedRoute ? 4 : 3,
           dashArray: isOptimizedRoute ? undefined : '6, 8',
-          opacity: 0.85,
+          opacity: 0.9,
         }).addTo(map);
 
         if (typeof polyline?.getBounds === 'function') {
@@ -268,19 +265,19 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
 
   if (!hasAnyCoords) {
     return (
-      <div className={`w-full ${heightClassName} rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center justify-center text-slate-400 gap-2 p-4 text-center`}>
-        <MapPinOff className="w-8 h-8 text-slate-300" />
-        <p className="text-sm font-medium">GPS location coordinates are not available for this consignment yet</p>
-        <p className="text-xs text-slate-400">Coordinates will appear once transit checkpoints or delivery scans are recorded</p>
+      <div className={`w-full ${heightClassName} rounded-[16px] bg-[var(--color-paper-2)] border border-[var(--color-line)] flex flex-col items-center justify-center text-[var(--color-ink-3)] gap-2 p-4 text-center shadow-card`}>
+        <MapPinOff className="w-8 h-8 text-[var(--color-ink-3)]" />
+        <p className="text-sm font-medium text-[var(--color-ink-2)]">GPS location coordinates are not available for this consignment yet</p>
+        <p className="text-xs text-[var(--color-ink-3)]">Coordinates will appear once transit checkpoints or delivery scans are recorded</p>
       </div>
     );
   }
 
   return (
-    <div className={`relative w-full ${heightClassName} rounded-2xl overflow-hidden border border-slate-200 shadow-inner z-0`}>
+    <div className={`relative w-full ${heightClassName} rounded-[16px] overflow-hidden border border-[var(--color-line)] shadow-card z-0`}>
       <div ref={mapContainerRef} className="w-full h-full" />
       {isEstimatedLocal && (
-        <div className="absolute top-3 right-3 bg-amber-600/90 text-white text-xs font-semibold px-3 py-1.5 rounded-xl shadow-md z-[1000] flex items-center gap-1.5 backdrop-blur-sm pointer-events-none">
+        <div className="absolute top-3 right-3 bg-[var(--color-warning)] text-[var(--color-paper)] text-xs font-semibold px-3 py-1.5 rounded-full shadow-card z-[1000] flex items-center gap-1.5 backdrop-blur-sm pointer-events-none">
           <span>Estimated (No road geometry)</span>
         </div>
       )}

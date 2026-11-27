@@ -104,7 +104,7 @@ export const VehiclesPage: React.FC = () => {
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       <PageHeader
-        title="Fleet & Vehicle Asset Registry"
+        title="Fleet & Vehicle Management"
         subtitle="Manage transport fleet, vehicle weight/volume payload limits, hub allocations, and maintenance schedules."
         breadcrumbs={[
           { label: 'LogiFlows', path: '/dashboard' },
@@ -118,7 +118,7 @@ export const VehiclesPage: React.FC = () => {
             style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
           >
             <Plus className="w-4 h-4" />
-            <span>Register Fleet Vehicle</span>
+            <span>Register Vehicle</span>
           </button>
         }
       />

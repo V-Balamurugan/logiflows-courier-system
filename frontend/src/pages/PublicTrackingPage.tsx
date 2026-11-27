@@ -122,7 +122,7 @@ export const PublicTrackingPage: React.FC = () => {
         </div>
 
         <h1 className="text-3xl font-extrabold font-mono tracking-tight text-[var(--ink)]">
-          Public Shipment Journey
+          Shipment Live Tracker
         </h1>
         <p className="text-xs font-mono text-[var(--ink-muted)] leading-relaxed">
           Verify consignment transit progression across distribution hubs and linehaul corridors with cryptographic hash chain integrity.
@@ -212,7 +212,7 @@ export const PublicTrackingPage: React.FC = () => {
           <div>
             <div className="flex items-center justify-between mb-3 text-xs font-mono">
               <span className="font-bold uppercase tracking-wider text-[var(--ink)]">
-                Geographical Transit Route Map
+                Transit Geo-Route Map
               </span>
               <span className="text-[var(--ink-muted)]">Hub Checkpoint Coordinates</span>
             </div>
@@ -234,7 +234,7 @@ export const PublicTrackingPage: React.FC = () => {
           {/* Milestone Timeline */}
           <div>
             <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[var(--ink)] mb-4">
-              Chronological Milestone Audit Log
+              Milestone History
             </h3>
             <div className="space-y-3 relative before:absolute before:inset-0 before:left-3 before:w-0.5 before:bg-[#DDD3C5]">
               {data.milestones.map((m, idx) => (
