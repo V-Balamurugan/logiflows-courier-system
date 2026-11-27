@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Truck, Search, ShieldCheck, Clock, MapPin, Calculator, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { Search, Calculator, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { parcelApi } from '../api';
+import { IsometricHeroScene, IsometricNodeIcon } from '../design-system/components/IsometricIllustrations';
+import { StepDiagram } from '../design-system/diagrams/StepDiagram';
 
 export const LandingPage: React.FC = () => {
   const [trackingNumber, setTrackingNumber] = useState('');
@@ -42,34 +44,34 @@ export const LandingPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-24 pb-20">
-      {/* Hero Section */}
-      <section className="relative overflow-hidden pt-12 pb-20 lg:pt-20 bg-[#F4EFE7] dark:bg-[#191A18] border-b border-[#DDD3C5] dark:border-[#342F28]">
-        <div className="max-w-7xl mx-auto px-6">
+    <div className="space-y-20 pb-20">
+      {/* Hero Section: Warm Paper + Isometric Scene */}
+      <section className="relative overflow-hidden pt-8 pb-16 lg:pt-14 bg-[var(--bg)] border-b border-[var(--border)]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="text-center max-w-3xl mx-auto space-y-6">
-            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-mono font-semibold bg-[#EFE6D6] dark:bg-[#2E312B] text-[#B76E43] dark:text-[#D07A4F] border border-[#DDD3C5] dark:border-[#342F28]">
-              <span className="w-2 h-2 rounded-full bg-[#B76E43] animate-pulse"></span>
-              Next-Generation Logistics & Courier Automation Platform
+            <span className="tag-pill">
+              <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
+              INTELLIGENT COURIER OPERATIONS & ROUTE ENGINE
             </span>
 
-            <h1 className="text-4xl sm:text-6xl font-black text-[#25231F] dark:text-[#EFE6D6] tracking-tight leading-tight">
+            <h1 className="text-fluid-h1 font-heading font-semibold text-[var(--ink)] tracking-tight">
               Smarter Logistics, <br />
-              <span className="text-[#B76E43] dark:text-[#D07A4F]">
+              <span className="text-[var(--accent)]">
                 Faster Deliveries.
               </span>
             </h1>
 
-            <p className="text-base sm:text-lg text-[#777168] dark:text-[#A3998B] leading-relaxed">
-              LogiFlows empowers courier companies, regional branch hubs, and delivery agents with end-to-end parcel tracking, automated fleet routing, and QR-verified custody transfers.
+            <p className="text-base sm:text-lg text-[var(--ink-muted)] leading-relaxed mx-auto max-w-2xl">
+              LogiFlows empowers courier networks, regional branch hubs, and delivery agents with automated 2-opt route optimization, multi-branch linehaul tracking, and tamper-evident QR custody transfers.
             </p>
 
             {/* Quick Track Input Bar */}
-            <div className="pt-4 max-w-2xl mx-auto">
+            <div className="pt-2 max-w-2xl mx-auto">
               <form
                 onSubmit={handleTrackSubmit}
-                className="flex items-center p-2 rounded-2xl bg-[#FBF8F2] dark:bg-[#232521] border border-[#DDD3C5] dark:border-[#342F28] shadow-[2px_3px_0_var(--border-strong,#DDD3C5)] focus-within:border-[#B76E43] transition-all"
+                className="flex items-center p-2 rounded-full bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow)] focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)] transition-all"
               >
-                <div className="pl-3 text-[#777168] dark:text-[#A3998B]">
+                <div className="pl-3.5 text-[var(--ink-muted)]">
                   <Search className="w-5 h-5" />
                 </div>
                 <input
@@ -77,84 +79,110 @@ export const LandingPage: React.FC = () => {
                   value={trackingNumber}
                   onChange={(e) => setTrackingNumber(e.target.value)}
                   placeholder="Enter Tracking Number (e.g. LF-2026-948102)"
-                  className="w-full px-3 py-3 text-sm sm:text-base bg-transparent border-none focus:outline-none text-[#25231F] dark:text-[#EFE6D6] font-mono font-medium placeholder-stone-400"
+                  className="w-full px-3 py-3 text-sm sm:text-base bg-transparent border-none focus:outline-none text-[var(--ink)] font-mono font-medium placeholder:text-[var(--ink-subtle)]"
                 />
                 <button
                   type="submit"
-                  className="px-6 py-3.5 rounded-xl bg-[#B76E43] text-white font-bold text-sm hover:bg-[#A35D35] transition-all shadow-[1.5px_2px_0_#7C3E1D] shrink-0"
+                  className="btn-pill btn-pill-primary shrink-0"
                 >
                   Track Shipment
                 </button>
               </form>
             </div>
           </div>
+
+          {/* Isometric Hero SVG Illustration */}
+          <div className="mt-10 pt-4">
+            <IsometricHeroScene />
+          </div>
         </div>
       </section>
 
+      {/* Interactive Step-Through State Machine Section */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6">
+        <div className="text-center max-w-2xl mx-auto mb-8">
+          <span className="tag-pill mb-2">
+            HOW IT WORKS
+          </span>
+          <h2 className="text-fluid-h2 font-heading font-semibold text-[var(--ink)]">
+            Step-by-Step Logistics State Machine
+          </h2>
+          <p className="text-sm text-[var(--ink-muted)] mt-2">
+            Use the controls or arrow keys to step through each phase of parcel booking, sorting, linehaul corridor transit, and last-mile delivery.
+          </p>
+        </div>
+
+        <StepDiagram />
+      </section>
+
       {/* Instant Shipping Rate Calculator & Feature Grid */}
-      <section className="max-w-7xl mx-auto px-6">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           {/* Rate Calculator */}
-          <div className="lg:col-span-5 bg-white p-8 rounded-3xl border border-slate-200 shadow-xl">
-            <div className="flex items-center gap-3 mb-6">
-              <div className="p-3 rounded-xl bg-indigo-50 text-indigo-600">
-                <Calculator className="w-6 h-6" />
+          <div className="lg:col-span-5 card-warm">
+            <div className="flex items-center gap-3 mb-6 pb-4 border-b border-[var(--border)]">
+              <div className="p-3 rounded-full bg-[var(--accent-subtle)] text-[var(--accent)] border border-[var(--border)]">
+                <Calculator className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-xl font-bold text-slate-900">Live Rate Calculator</h3>
-                <p className="text-xs text-slate-500">Calculate charges by weight and volumetric metrics</p>
+                <h3 className="text-xl font-heading font-semibold text-[var(--ink)]">Live Rate Calculator</h3>
+                <p className="text-xs text-[var(--ink-muted)]">Calculate charges by weight and volumetric dimensions</p>
               </div>
             </div>
 
             <form onSubmit={handleCalculateQuote} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">Weight (kg)</label>
+                <label className="block text-xs font-mono font-semibold uppercase text-[var(--ink-muted)] mb-1.5">
+                  Weight (kg)
+                </label>
                 <input
                   type="number"
                   step="0.1"
                   min="0.1"
                   value={quoteWeight}
                   onChange={(e) => setQuoteWeight(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  className="w-full px-4 py-2.5 rounded-[10px] border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] text-sm focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]"
                 />
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">Length (cm)</label>
+                  <label className="block text-[11px] font-mono font-semibold uppercase text-[var(--ink-muted)] mb-1">Length (cm)</label>
                   <input
                     type="number"
                     value={quoteLength}
                     onChange={(e) => setQuoteLength(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                    className="w-full px-3 py-2 rounded-[10px] border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] text-sm focus:outline-none focus:border-[var(--accent)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">Width (cm)</label>
+                  <label className="block text-[11px] font-mono font-semibold uppercase text-[var(--ink-muted)] mb-1">Width (cm)</label>
                   <input
                     type="number"
                     value={quoteWidth}
                     onChange={(e) => setQuoteWidth(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                    className="w-full px-3 py-2 rounded-[10px] border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] text-sm focus:outline-none focus:border-[var(--accent)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">Height (cm)</label>
+                  <label className="block text-[11px] font-mono font-semibold uppercase text-[var(--ink-muted)] mb-1">Height (cm)</label>
                   <input
                     type="number"
                     value={quoteHeight}
                     onChange={(e) => setQuoteHeight(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                    className="w-full px-3 py-2 rounded-[10px] border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] text-sm focus:outline-none focus:border-[var(--accent)]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">Service Tier</label>
+                <label className="block text-xs font-mono font-semibold uppercase text-[var(--ink-muted)] mb-1.5">
+                  Service Tier
+                </label>
                 <select
                   value={quoteService}
                   onChange={(e) => setQuoteService(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm"
+                  className="w-full px-4 py-2.5 rounded-[10px] border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] text-sm focus:outline-none focus:border-[var(--accent)]"
                 >
                   <option value="STANDARD">Standard Delivery (3-5 Days)</option>
                   <option value="EXPRESS">Express Priority (2 Days)</option>
@@ -166,31 +194,31 @@ export const LandingPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={quoteLoading}
-                className="w-full py-3 rounded-xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-800 transition-all flex items-center justify-center gap-2 mt-4"
+                className="w-full btn-pill btn-pill-primary mt-2"
               >
                 {quoteLoading ? 'Calculating...' : 'Calculate Estimate'}
               </button>
             </form>
 
             {quoteResult && (
-              <div className="mt-6 p-4 rounded-2xl bg-indigo-50/70 border border-indigo-100 space-y-2 text-sm">
-                <div className="flex justify-between text-slate-600">
+              <div className="mt-6 p-4 rounded-[10px] bg-[var(--surface-2)]/80 border border-[var(--border)] space-y-2 text-sm">
+                <div className="flex justify-between text-[var(--ink-muted)]">
                   <span>Chargeable Weight:</span>
-                  <span className="font-semibold text-slate-900">{quoteResult.chargeable_weight_kg} kg</span>
+                  <span className="font-semibold text-[var(--ink)]">{quoteResult.chargeable_weight_kg} kg</span>
                 </div>
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-[var(--ink-muted)]">
                   <span>Base & Distance Rate:</span>
                   <span>₹{quoteResult.base_charge + quoteResult.weight_charge}</span>
                 </div>
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-[var(--ink-muted)]">
                   <span>GST (18%):</span>
                   <span>₹{quoteResult.tax_amount}</span>
                 </div>
-                <div className="pt-2 border-t border-indigo-200/60 flex justify-between items-center text-indigo-900 font-extrabold text-base">
+                <div className="pt-2 border-t border-[var(--border)] flex justify-between items-center text-[var(--ink)] font-bold text-base">
                   <span>Total Estimated Charge:</span>
-                  <span className="text-xl text-indigo-700">₹{quoteResult.total_charge}</span>
+                  <span className="text-xl font-heading font-semibold text-[var(--accent)]">₹{quoteResult.total_charge}</span>
                 </div>
-                <p className="text-[11px] text-slate-500 text-center pt-1">
+                <p className="text-[11px] text-[var(--ink-subtle)] text-center pt-1 font-mono">
                   Estimated transit window: {quoteResult.estimated_delivery_days} business days
                 </p>
               </div>
@@ -198,54 +226,49 @@ export const LandingPage: React.FC = () => {
           </div>
 
           {/* Platform Capabilities */}
-          <div className="lg:col-span-7 space-y-8">
+          <div className="lg:col-span-7 space-y-6">
             <div>
-              <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">
-                Enterprise Logistics Engine Built for Complete Visibility
+              <span className="tag-pill mb-2">
+                CORE CAPABILITIES
+              </span>
+              <h2 className="text-fluid-h2 font-heading font-semibold text-[var(--ink)] tracking-tight">
+                Logistics Architecture Built for End-to-End Reliability
               </h2>
-              <p className="text-slate-600 mt-2">
+              <p className="text-[var(--ink-muted)] mt-2">
                 Designed to handle complex multi-branch routing, last-mile deliveries, and physical chain-of-custody validation.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <div className="p-6 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                  <MapPin className="w-5 h-5" />
-                </div>
-                <h4 className="font-bold text-slate-900">Branch Geolocation Hubs</h4>
-                <p className="text-xs text-slate-500 leading-relaxed">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="card-warm card-warm-interactive space-y-2.5">
+                <IsometricNodeIcon type="hub" size={44} />
+                <h4 className="font-heading font-semibold text-base text-[var(--ink)]">Branch Geolocation Hubs</h4>
+                <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
                   Map-integrated physical hubs tracking inward/outward freight flow with coordinate-accurate spatial visualization.
                 </p>
               </div>
 
-              <div className="p-6 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-3">
-                <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-                  <ShieldCheck className="w-5 h-5" />
-                </div>
-                <h4 className="font-bold text-slate-900">QR Chain-of-Custody</h4>
-                <p className="text-xs text-slate-500 leading-relaxed">
+              <div className="card-warm card-warm-interactive space-y-2.5">
+                <IsometricNodeIcon type="lock" size={44} />
+                <h4 className="font-heading font-semibold text-base text-[var(--ink)]">QR Chain-of-Custody</h4>
+                <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
                   Every handoff is verified with secure QR scans, recording agent timestamp, branch coordinates, and state validation.
                 </p>
               </div>
 
-              <div className="p-6 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                  <Truck className="w-5 h-5" />
-                </div>
-                <h4 className="font-bold text-slate-900">Fleet & Vehicle Dispatch</h4>
-                <p className="text-xs text-slate-500 leading-relaxed">
+              <div className="card-warm card-warm-interactive space-y-2.5">
+                <IsometricNodeIcon type="truck" size={44} />
+                <h4 className="font-heading font-semibold text-base text-[var(--ink)]">Fleet & Vehicle Dispatch</h4>
+                <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
                   Manage trucks, vans, and bikes with payload capacity checks, driver assignments, and maintenance logs.
                 </p>
               </div>
 
-              <div className="p-6 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                  <Clock className="w-5 h-5" />
-                </div>
-                <h4 className="font-bold text-slate-900">Real-Time Milestone SLA</h4>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Full 12-stage shipment lifecycle from booking to delivery proof with automated customer notifications.
+              <div className="card-warm card-warm-interactive space-y-2.5">
+                <IsometricNodeIcon type="route" size={44} />
+                <h4 className="font-heading font-semibold text-base text-[var(--ink)]">Route Optimization</h4>
+                <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
+                  Constraint-aware TSP algorithms sequencing deliveries to minimize transit hours and vehicle fuel burn.
                 </p>
               </div>
             </div>
@@ -254,40 +277,40 @@ export const LandingPage: React.FC = () => {
       </section>
 
       {/* Role Demonstration Quick Access Card */}
-      <section className="max-w-7xl mx-auto px-6">
-        <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-3xl p-10 text-white shadow-2xl space-y-6">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6">
+        <div className="card-warm bg-[var(--surface-2)]/60 border border-[var(--border)] p-8 sm:p-10 space-y-6">
           <div className="max-w-2xl">
-            <h3 className="text-2xl font-bold">Try LogiFlows Across Any Role</h3>
-            <p className="text-sm text-slate-300 mt-2">
+            <h3 className="text-2xl font-heading font-semibold text-[var(--ink)]">Try LogiFlows Across Any Role</h3>
+            <p className="text-xs sm:text-sm text-[var(--ink-muted)] mt-1.5 leading-relaxed">
               LogiFlows comes pre-seeded with realistic operational data. Use our 1-click login buttons on the Sign In page to explore the system from any persona:
             </p>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 pt-2">
-            <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-1">
-              <span className="text-[10px] uppercase font-bold text-red-400">System Admin</span>
-              <p className="text-sm font-semibold">Super Admin</p>
-              <p className="text-xs text-slate-400">Global control & orgs</p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 pt-2">
+            <div className="p-4 rounded-[10px] bg-[var(--surface)] border border-[var(--border)] space-y-1 shadow-[var(--shadow-sm)]">
+              <span className="text-[10px] uppercase font-mono font-bold text-[var(--accent)]">System Admin</span>
+              <p className="text-sm font-semibold text-[var(--ink)]">Super Admin</p>
+              <p className="text-xs text-[var(--ink-muted)]">Global control & orgs</p>
             </div>
-            <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-1">
-              <span className="text-[10px] uppercase font-bold text-indigo-400">HQ Operations</span>
-              <p className="text-sm font-semibold">Org Admin</p>
-              <p className="text-xs text-slate-400">Branches & employees</p>
+            <div className="p-4 rounded-[10px] bg-[var(--surface)] border border-[var(--border)] space-y-1 shadow-[var(--shadow-sm)]">
+              <span className="text-[10px] uppercase font-mono font-bold text-[var(--accent)]">HQ Operations</span>
+              <p className="text-sm font-semibold text-[var(--ink)]">Org Admin</p>
+              <p className="text-xs text-[var(--ink-muted)]">Branches & employees</p>
             </div>
-            <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-1">
-              <span className="text-[10px] uppercase font-bold text-cyan-400">Hub Operations</span>
-              <p className="text-sm font-semibold">Branch Manager</p>
-              <p className="text-xs text-slate-400">Dispatches & local hub</p>
+            <div className="p-4 rounded-[10px] bg-[var(--surface)] border border-[var(--border)] space-y-1 shadow-[var(--shadow-sm)]">
+              <span className="text-[10px] uppercase font-mono font-bold text-[var(--accent-2)]">Hub Operations</span>
+              <p className="text-sm font-semibold text-[var(--ink)]">Branch Manager</p>
+              <p className="text-xs text-[var(--ink-muted)]">Dispatches & local hub</p>
             </div>
-            <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-1">
-              <span className="text-[10px] uppercase font-bold text-teal-400">Field Operations</span>
-              <p className="text-sm font-semibold">Delivery Agent</p>
-              <p className="text-xs text-slate-400">QR scans & deliveries</p>
+            <div className="p-4 rounded-[10px] bg-[var(--surface)] border border-[var(--border)] space-y-1 shadow-[var(--shadow-sm)]">
+              <span className="text-[10px] uppercase font-mono font-bold text-[var(--accent-2)]">Field Operations</span>
+              <p className="text-sm font-semibold text-[var(--ink)]">Delivery Agent</p>
+              <p className="text-xs text-[var(--ink-muted)]">QR scans & deliveries</p>
             </div>
-            <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-1">
-              <span className="text-[10px] uppercase font-bold text-slate-300">Customer</span>
-              <p className="text-sm font-semibold">Retail User</p>
-              <p className="text-xs text-slate-400">Bookings & tracking</p>
+            <div className="p-4 rounded-[10px] bg-[var(--surface)] border border-[var(--border)] space-y-1 shadow-[var(--shadow-sm)]">
+              <span className="text-[10px] uppercase font-mono font-bold text-[var(--ink-muted)]">Customer</span>
+              <p className="text-sm font-semibold text-[var(--ink)]">Retail User</p>
+              <p className="text-xs text-[var(--ink-muted)]">Bookings & tracking</p>
             </div>
           </div>
         </div>
@@ -295,4 +318,3 @@ export const LandingPage: React.FC = () => {
     </div>
   );
 };
-

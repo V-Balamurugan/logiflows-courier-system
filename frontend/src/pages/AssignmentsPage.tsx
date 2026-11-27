@@ -198,11 +198,11 @@ export const AssignmentsPage: React.FC = () => {
         />
       </div>
 
-      <div className="bg-[#FBF8F2] dark:bg-[#232521] rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] overflow-hidden">
+      <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7] dark:bg-[#1D1F1B] text-[#777168] dark:text-[#A3998B] uppercase font-mono font-bold tracking-wider">
+              <tr className="border-b border-[var(--border)] bg-[var(--bg)] text-[var(--ink-muted)] uppercase font-mono font-bold tracking-wider">
                 <th className="py-3.5 px-6">Assignment #</th>
                 <th className="py-3.5 px-4">Tracking Number</th>
                 <th className="py-3.5 px-4">Assigned Agent</th>
@@ -212,7 +212,7 @@ export const AssignmentsPage: React.FC = () => {
                 <th className="py-3.5 px-6 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#DDD3C5]/50 dark:divide-[#342F28]/50 font-medium">
+            <tbody className="divide-y divide-[#DDD3C5]/50 font-medium">
               {loading ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-stone-400 font-mono">
@@ -227,27 +227,27 @@ export const AssignmentsPage: React.FC = () => {
                 </tr>
               ) : (
                 assignments.map((a) => (
-                  <tr key={a.id} className="hover:bg-[#F4EFE7]/40 dark:hover:bg-[#1D1F1B]/40 transition-colors">
-                    <td className="py-4 px-6 font-mono font-bold text-[#25231F] dark:text-[#EFE6D6]">
+                  <tr key={a.id} className="hover:bg-[var(--bg)]/40 transition-colors">
+                    <td className="py-4 px-6 font-mono font-bold text-[var(--ink)]">
                       ASN-{a.id.toString().padStart(4, '0')}
                     </td>
-                    <td className="py-4 px-4 font-mono font-bold text-[#B76E43]">
+                    <td className="py-4 px-4 font-mono font-bold text-[var(--accent)]">
                       {a.tracking_number || `Parcel #${a.parcel_id}`}
                     </td>
-                    <td className="py-4 px-4 text-[#25231F] dark:text-[#EFE6D6] font-semibold flex items-center gap-1.5">
+                    <td className="py-4 px-4 text-[var(--ink)] font-semibold flex items-center gap-1.5">
                       <User className="w-3.5 h-3.5 text-stone-400" />
                       <span>{a.employee_name || `Agent #${a.employee_id}`}</span>
                     </td>
-                    <td className="py-4 px-4 text-stone-600 dark:text-stone-300">
+                    <td className="py-4 px-4 text-stone-600">
                       {a.vehicle_number ? (
-                        <span className="font-mono bg-[#EFE6D6] dark:bg-[#2E312B] text-[#25231F] dark:text-[#EFE6D6] px-2 py-0.5 rounded text-[11px] border border-[#DDD3C5] dark:border-[#342F28]">
+                        <span className="font-mono bg-[#EFE6D6] text-[var(--ink)] px-2 py-0.5 rounded text-[11px] border border-[var(--border)]">
                           {a.vehicle_number}
                         </span>
                       ) : (
                         <span className="text-stone-400">Self / Standard</span>
                       )}
                     </td>
-                    <td className="py-4 px-4 text-stone-600 dark:text-stone-300 font-mono">{a.assignment_type}</td>
+                    <td className="py-4 px-4 text-stone-600 font-mono">{a.assignment_type}</td>
                     <td className="py-4 px-4">
                       <Badge status={a.status} />
                     </td>
@@ -255,7 +255,7 @@ export const AssignmentsPage: React.FC = () => {
                       {a.status === 'ASSIGNED' && (
                         <button
                           onClick={() => handleUpdateStatus(a.id, 'IN_PROGRESS')}
-                          className="px-2.5 py-1 rounded-lg bg-[#EFE6D6] dark:bg-[#2E312B] hover:border-[#B76E43] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6] font-semibold text-[11px] transition-colors"
+                          className="px-2.5 py-1 rounded-lg bg-[#EFE6D6] hover:border-[var(--accent)] border border-[var(--border)] text-[var(--ink)] font-semibold text-[11px] transition-colors"
                         >
                           Start Run
                         </button>
@@ -263,7 +263,7 @@ export const AssignmentsPage: React.FC = () => {
                       {a.status === 'IN_PROGRESS' && (
                         <button
                           onClick={() => handleUpdateStatus(a.id, 'COMPLETED')}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 hover:bg-emerald-100 font-semibold text-[11px] transition-colors"
+                          className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100 font-semibold text-[11px] transition-colors"
                         >
                           Mark Delivered
                         </button>
@@ -271,7 +271,7 @@ export const AssignmentsPage: React.FC = () => {
                       {(a.status === 'ASSIGNED' || a.status === 'IN_PROGRESS') && isStaff && (
                         <button
                           onClick={() => handleOpenCancelModal(a.id)}
-                          className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 hover:bg-rose-100 font-semibold text-[11px] transition-colors inline-flex items-center gap-1"
+                          className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-300 hover:bg-rose-100 font-semibold text-[11px] transition-colors inline-flex items-center gap-1"
                         >
                           <XCircle className="w-3 h-3" />
                           <span>Cancel Run</span>

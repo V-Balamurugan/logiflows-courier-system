@@ -200,6 +200,25 @@ This document records architectural decisions, assumptions, and design patterns 
 
 ---
 
+## ADR-016: Editorial Design System, Interactive State Machines & Paper/Ink Aesthetic
+
+- **Context:** LogiFlows required a complete visual transformation from a generic dashboard aesthetic into a modern, interactive, visual-first logistics platform inspired by technical editorial platforms (such as `designed-to-scale.vercel.app`), while preserving all existing backend APIs, database schemas, role authorization, and optimistic locking contracts.
+- **Decision:**
+  - **Editorial Theme Palette:** Implemented warm eggshell paper canvas (`#F4EFE7`), deep charcoal paper (`#191A18` in dark mode), hairline tactile borders (`#DDD3C5` / `#342F28`), hard tactile offset shadows (`1.5px 2px 0 var(--border-strong)`), and technical typography using Inter for headings/body and JetBrains Mono for metrics, codes, timestamps, and status badges.
+  - **Interactive State Visualization Philosophy:**
+    - Replaced static status text with dynamic, scrubbable state machine diagrams with stage-filtering, live throughput meters, and step inspection.
+    - `LogisticsFlow.tsx`: 7-stage interactive command center diagram (`BOOKED → PICKUP → ORIGIN HUB → LINEHAUL → DESTINATION HUB → LAST-MILE → COMPLETED`).
+    - `ParcelDetailPage.tsx`: 8-stage interactive parcel lifecycle pipeline with cryptographic barcode card and SHA-256 custody chain modal.
+    - `QRScannerPage.tsx`: 6-stage physical handover checkpoint flow with laser viewfinder reticle.
+  - **Design System Component Library:**
+    - Standardized reusable building blocks in `frontend/src/design-system/`: `ThemeToggle`, `StatusBadge`, `MetricCard`, `DetailDrawer`, `TabNav`, `EmptyState`, `PageHeader`.
+    - Maintained 100% backward compatibility for existing legacy test wrappers (`Badge.tsx`, `StatCard.tsx`, `Modal.tsx`).
+    - Integrated `useInRouterContext()` in `PageHeader` to eliminate test crashes when components are tested outside `<MemoryRouter>`.
+- **Status:** Adopted & Verified (UI Platform Transformation).
+
+
+---
+
 ## ADR-015: Coordinate Provenance, Address Geocoding & Dispatch Safety Guard
 
 - **Context:** Routes dispatched with unverified or estimated coordinates risk driver confusion, inaccurate ETAs, and failed deliveries.
@@ -209,6 +228,25 @@ This document records architectural decisions, assumptions, and design patterns 
   - Implemented `GeocodingService` with in-memory TTL caching and normalized address parsing (`normalize_address`).
   - **Automatic Dispatch Guard:** Any route containing stops with low confidence ($< 0.60$) or `BRANCH_VICINITY_ESTIMATE` coordinates automatically sets `has_low_confidence_stops = True`. Dispatch is blocked with HTTP 422 unless an authorized manager provides `low_confidence_override_reason` ($\ge 10$ characters).
 - **Status:** Adopted & Verified (Phase 15 Improvements).
+
+---
+
+## ADR-016: Editorial Design System, Interactive State Machines & Paper/Ink Aesthetic
+
+- **Context:** LogiFlows required a complete visual transformation from a generic dashboard aesthetic into a modern, interactive, visual-first logistics platform inspired by technical editorial platforms (such as `designed-to-scale.vercel.app`), while preserving all existing backend APIs, database schemas, role authorization, and optimistic locking contracts.
+- **Decision:**
+  - **Editorial Theme Palette:** Implemented warm eggshell paper canvas (`#F4EFE7`), deep charcoal paper (`#191A18` in dark mode), hairline tactile borders (`#DDD3C5` / `#342F28`), hard tactile offset shadows (`1.5px 2px 0 var(--border-strong)`), and technical typography using Inter for headings/body and JetBrains Mono for metrics, codes, timestamps, and status badges.
+  - **Interactive State Visualization Philosophy:**
+    - Replaced static status text with dynamic, scrubbable state machine diagrams with stage-filtering, live throughput meters, and step inspection.
+    - `LogisticsFlow.tsx`: 7-stage interactive command center diagram (`BOOKED → PICKUP → ORIGIN HUB → LINEHAUL → DESTINATION HUB → LAST-MILE → COMPLETED`).
+    - `ParcelDetailPage.tsx`: 8-stage interactive parcel lifecycle pipeline with cryptographic barcode card and SHA-256 custody chain modal.
+    - `QRScannerPage.tsx`: 6-stage physical handover checkpoint flow with laser viewfinder reticle.
+  - **Design System Component Library:**
+    - Standardized reusable building blocks in `frontend/src/design-system/`: `ThemeToggle`, `StatusBadge`, `MetricCard`, `DetailDrawer`, `TabNav`, `EmptyState`, `PageHeader`.
+    - Maintained 100% backward compatibility for existing legacy test wrappers (`Badge.tsx`, `StatCard.tsx`, `Modal.tsx`).
+    - Integrated `useInRouterContext()` in `PageHeader` to eliminate test crashes when components are tested outside `<MemoryRouter>`.
+- **Status:** Adopted & Verified (UI Platform Transformation).
+
 
 
 

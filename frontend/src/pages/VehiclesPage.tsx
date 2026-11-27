@@ -157,17 +157,17 @@ export const VehiclesPage: React.FC = () => {
 
       {/* Filter and Search Bar */}
       <div
-        className="rounded-xl border bg-[#FBF8F2] dark:bg-[#232521] border-[#DDD3C5] dark:border-[#342F28] p-4 flex flex-col sm:flex-row items-center justify-between gap-3"
+        className="rounded-xl border bg-[var(--surface)] border-[var(--border)] p-4 flex flex-col sm:flex-row items-center justify-between gap-3"
         style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
       >
         <div className="relative w-full sm:max-w-xs">
-          <Search className="w-4 h-4 text-[#A29B90] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[var(--ink-subtle)] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search plate #, model..."
-            className="w-full pl-9 pr-4 py-1.5 bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] rounded-lg text-xs font-mono text-[#25231F] dark:text-[#EFE6D6] placeholder:text-[#A29B90] focus:outline-hidden focus:border-[#B76E43]"
+            className="w-full pl-9 pr-4 py-1.5 bg-[var(--bg)] border border-[var(--border)] rounded-lg text-xs font-mono text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus:outline-hidden focus:border-[var(--accent)]"
           />
         </div>
 
@@ -186,7 +186,7 @@ export const VehiclesPage: React.FC = () => {
       {/* Vehicles Grid / Table */}
       {loading ? (
         <div className="flex items-center justify-center h-48">
-          <div className="w-6 h-6 border-2 border-[#B76E43] border-t-transparent rounded-full animate-spin"></div>
+          <div className="w-6 h-6 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin"></div>
         </div>
       ) : filteredVehicles.length === 0 ? (
         <EmptyState
@@ -207,17 +207,17 @@ export const VehiclesPage: React.FC = () => {
             return (
               <div
                 key={vehicle.id}
-                className="rounded-2xl border bg-[#FBF8F2] dark:bg-[#232521] border-[#DDD3C5] dark:border-[#342F28] p-5 flex flex-col justify-between transition-all hover:-translate-y-0.5 text-left"
+                className="rounded-2xl border bg-[var(--surface)] border-[var(--border)] p-5 flex flex-col justify-between transition-all hover:-translate-y-0.5 text-left"
                 style={{ boxShadow: 'var(--shadow-editorial)' }}
               >
                 <div>
                   {/* Card Header */}
-                  <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#DDD3C5]/80 dark:border-[#342F28]/80">
+                  <div className="flex items-start justify-between gap-2 pb-3 border-b border-[var(--border)]/80">
                     <div>
-                      <span className="font-mono text-base font-bold tracking-tight text-[#25231F] dark:text-[#EFE6D6]">
+                      <span className="font-mono text-base font-bold tracking-tight text-[var(--ink)]">
                         {vehicle.vehicle_number}
                       </span>
-                      <p className="text-[11px] font-mono text-[#777168] dark:text-[#A3998B] mt-0.5">
+                      <p className="text-[11px] font-mono text-[var(--ink-muted)] mt-0.5">
                         {vehicle.model || `${vehicle.vehicle_type} Fleet`}
                       </p>
                     </div>
@@ -227,21 +227,21 @@ export const VehiclesPage: React.FC = () => {
 
                   {/* Technical Capacity Specs */}
                   <div className="grid grid-cols-2 gap-2 mt-4 text-xs font-mono">
-                    <div className="p-2.5 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5]/60 dark:border-[#342F28]/60">
-                      <span className="text-[10px] uppercase text-[#777168] dark:text-[#A3998B]">Payload Limit</span>
-                      <p className="font-bold text-[#25231F] dark:text-[#EFE6D6] mt-0.5">{vehicle.max_weight_kg} kg</p>
+                    <div className="p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--border)]/60">
+                      <span className="text-[10px] uppercase text-[var(--ink-muted)]">Payload Limit</span>
+                      <p className="font-bold text-[var(--ink)] mt-0.5">{vehicle.max_weight_kg} kg</p>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5]/60 dark:border-[#342F28]/60">
-                      <span className="text-[10px] uppercase text-[#777168] dark:text-[#A3998B]">Cubic Capacity</span>
-                      <p className="font-bold text-[#25231F] dark:text-[#EFE6D6] mt-0.5">
+                    <div className="p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--border)]/60">
+                      <span className="text-[10px] uppercase text-[var(--ink-muted)]">Cubic Capacity</span>
+                      <p className="font-bold text-[var(--ink)] mt-0.5">
                         {vehicle.max_volume_cbm ? `${vehicle.max_volume_cbm} cbm` : 'Standard'}
                       </p>
                     </div>
                   </div>
 
                   {/* Home Branch */}
-                  <div className="mt-3 text-xs font-mono flex items-center gap-2 text-[#777168] dark:text-[#A3998B]">
-                    <GitBranch className="w-3.5 h-3.5 text-[#B76E43] dark:text-[#D07A4F] shrink-0" />
+                  <div className="mt-3 text-xs font-mono flex items-center gap-2 text-[var(--ink-muted)]">
+                    <GitBranch className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
                     <span className="truncate">
                       {branch ? `${branch.branch_name} (${branch.branch_code})` : 'Unassigned / Regional'}
                     </span>
@@ -249,9 +249,9 @@ export const VehiclesPage: React.FC = () => {
                 </div>
 
                 {/* Card Action Footer */}
-                <div className="mt-5 pt-3.5 border-t border-[#DDD3C5]/80 dark:border-[#342F28]/80 flex items-center justify-between">
-                  <span className="text-[10px] font-mono uppercase text-[#A29B90]">
-                    Type: <strong className="text-[#25231F] dark:text-[#EFE6D6]">{vehicle.vehicle_type}</strong>
+                <div className="mt-5 pt-3.5 border-t border-[var(--border)]/80 flex items-center justify-between">
+                  <span className="text-[10px] font-mono uppercase text-[var(--ink-subtle)]">
+                    Type: <strong className="text-[var(--ink)]">{vehicle.vehicle_type}</strong>
                   </span>
 
                   <button
@@ -282,7 +282,7 @@ export const VehiclesPage: React.FC = () => {
         <form onSubmit={handleCreateVehicle} className="space-y-4 text-xs font-mono">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+              <label className="block text-[var(--ink-muted)] uppercase font-semibold mb-1">
                 License Plate / Reg # *
               </label>
               <input
@@ -291,17 +291,17 @@ export const VehiclesPage: React.FC = () => {
                 placeholder="e.g. KA-01-AB-1234"
                 value={formData.vehicle_number}
                 onChange={(e) => setFormData({ ...formData, vehicle_number: e.target.value.toUpperCase() })}
-                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6] uppercase"
+                className="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[var(--ink)] uppercase"
               />
             </div>
             <div>
-              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+              <label className="block text-[var(--ink-muted)] uppercase font-semibold mb-1">
                 Vehicle Type *
               </label>
               <select
                 value={formData.vehicle_type}
                 onChange={(e) => setFormData({ ...formData, vehicle_type: e.target.value as any })}
-                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
+                className="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[var(--ink)]"
               >
                 <option value="VAN">Cargo Van</option>
                 <option value="BIKE">Motorcycle / Scooter</option>
@@ -311,7 +311,7 @@ export const VehiclesPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+            <label className="block text-[var(--ink-muted)] uppercase font-semibold mb-1">
               Make & Model
             </label>
             <input
@@ -319,13 +319,13 @@ export const VehiclesPage: React.FC = () => {
               placeholder="e.g. Tata Ace EV / Mahindra Bolero Maxi"
               value={formData.model}
               onChange={(e) => setFormData({ ...formData, model: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
+              className="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[var(--ink)]"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+              <label className="block text-[var(--ink-muted)] uppercase font-semibold mb-1">
                 Max Payload (kg) *
               </label>
               <input
@@ -334,11 +334,11 @@ export const VehiclesPage: React.FC = () => {
                 min="10"
                 value={formData.max_weight_kg}
                 onChange={(e) => setFormData({ ...formData, max_weight_kg: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
+                className="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[var(--ink)]"
               />
             </div>
             <div>
-              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+              <label className="block text-[var(--ink-muted)] uppercase font-semibold mb-1">
                 Max Volume (cbm)
               </label>
               <input
@@ -347,19 +347,19 @@ export const VehiclesPage: React.FC = () => {
                 min="0.5"
                 value={formData.max_volume_cbm}
                 onChange={(e) => setFormData({ ...formData, max_volume_cbm: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
+                className="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[var(--ink)]"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+            <label className="block text-[var(--ink-muted)] uppercase font-semibold mb-1">
               Base Branch Allocation
             </label>
             <select
               value={formData.branch_id}
               onChange={(e) => setFormData({ ...formData, branch_id: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
+              className="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[var(--ink)]"
             >
               <option value="">None (Floating Regional Fleet)</option>
               {branches.map((b) => (
@@ -370,11 +370,11 @@ export const VehiclesPage: React.FC = () => {
             </select>
           </div>
 
-          <div className="pt-4 border-t border-[#DDD3C5] dark:border-[#342F28] flex justify-end gap-2">
+          <div className="pt-4 border-t border-[var(--border)] flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setIsModalOpen(false)}
-              className="px-4 py-2 rounded-lg border border-[#DDD3C5] dark:border-[#342F28] text-[#777168] dark:text-[#A3998B]"
+              className="px-4 py-2 rounded-lg border border-[var(--border)] text-[var(--ink-muted)]"
             >
               Cancel
             </button>

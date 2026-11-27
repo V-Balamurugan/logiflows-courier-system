@@ -22,7 +22,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
       case 'RECONCILED':
       case 'RECEIVED':
       case 'RESOLVED':
-        return 'bg-[#EDF5EE] dark:bg-[#1A261B] text-[#558A59] dark:text-[#6CA570] border-[#C4DFC6] dark:border-[#2C402E]';
+        return 'bg-[var(--accent-2-subtle)] text-[var(--accent-2)] border-[#c4dfc6]';
 
       // Dispatched / In-Transit / Linehaul / Active
       case 'IN_TRANSIT':
@@ -32,7 +32,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
       case 'EN_ROUTE':
       case 'SEALED':
       case 'ARRIVED':
-        return 'bg-[#EEF3F8] dark:bg-[#1C242C] text-[#6686A3] dark:text-[#7899B8] border-[#C2D4E4] dark:border-[#2F4050]';
+        return 'bg-[#eef3f8] text-[var(--status-info)] border-[#c2d4e4]';
 
       // Pending / Booked / Inbound
       case 'BOOKED':
@@ -43,7 +43,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
       case 'PENDING':
       case 'ON_HOLD':
       case 'MAINTENANCE':
-        return 'bg-[#FAF3E6] dark:bg-[#2B2317] text-[#C18A36] dark:text-[#D49D4A] border-[#EAD5B0] dark:border-[#4B3B24]';
+        return 'bg-[var(--status-warning-subtle)] text-[var(--status-warning)] border-[#ead5b0]';
 
       // Failed / Missing / Damaged / High severity
       case 'DELIVERY_FAILED':
@@ -54,22 +54,22 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
       case 'SEAL_BROKEN':
       case 'CRITICAL':
       case 'FAILED':
-        return 'bg-[#F9ECEB] dark:bg-[#2B1D1C] text-[#B65349] dark:text-[#C9665B] border-[#E6BCB8] dark:border-[#4B2E2C]';
+        return 'bg-[var(--accent-subtle)] text-[var(--accent)] border-[#e6bcb8]';
 
       // Roles
       case 'SUPER_ADMIN':
-        return 'bg-[#F9ECEB] dark:bg-[#2B1D1C] text-[#B65349] dark:text-[#C9665B] border-[#E6BCB8] dark:border-[#4B2E2C]';
+        return 'bg-[var(--accent-subtle)] text-[var(--accent)] border-[#e6bcb8]';
       case 'ORG_ADMIN':
-        return 'bg-[#F6EDE6] dark:bg-[#31251E] text-[#B76E43] dark:text-[#D07A4F] border-[#E5C9BA] dark:border-[#523A2B]';
+        return 'bg-[var(--accent-subtle)] text-[var(--accent)] border-[#e6bcb8]';
       case 'BRANCH_MANAGER':
-        return 'bg-[#EDF2ED] dark:bg-[#222923] text-[#687C6B] dark:text-[#7F9E83] border-[#C5D4C7] dark:border-[#38463A]';
+        return 'bg-[var(--accent-2-subtle)] text-[var(--accent-2)] border-[#c4dfc6]';
       case 'DELIVERY_AGENT':
-        return 'bg-[#EEF3F8] dark:bg-[#1C242C] text-[#6686A3] dark:text-[#7899B8] border-[#C2D4E4] dark:border-[#2F4050]';
+        return 'bg-[#eef3f8] text-[var(--status-info)] border-[#c2d4e4]';
       case 'CUSTOMER':
-        return 'bg-[#F4EFE7] dark:bg-[#232521] text-[#777168] dark:text-[#A3998B] border-[#DDD3C5] dark:border-[#342F28]';
+        return 'bg-[var(--surface-2)] text-[var(--ink-muted)] border-[var(--border)]';
 
       default:
-        return 'bg-[#F4EFE7] dark:bg-[#232521] text-[#777168] dark:text-[#A3998B] border-[#DDD3C5] dark:border-[#342F28]';
+        return 'bg-[var(--surface-2)] text-[var(--ink-muted)] border-[var(--border)]';
     }
   };
 
@@ -77,10 +77,10 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center font-mono font-semibold uppercase tracking-wider rounded-md border transition-colors ${
-        size === 'sm' ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-xs'
+      className={`inline-flex items-center font-mono font-semibold uppercase tracking-wider rounded-full border transition-colors ${
+        size === 'sm' ? 'px-2.5 py-0.5 text-[10px]' : 'px-3 py-1 text-xs'
       } ${getStyle()} ${className}`}
-      style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
+      style={{ boxShadow: 'var(--shadow-sm)' }}
     >
       <span className="w-1.5 h-1.5 mr-1.5 rounded-full bg-current opacity-80" />
       {formattedText}

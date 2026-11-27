@@ -34,59 +34,60 @@ export const MetricCard: React.FC<MetricCardProps> = ({
 }) => {
   const displayTitle = title || label || '';
   const displaySubtitle = subtitle || subtext;
+
+  // Pure light warm paper status tints
   const colorMap = {
-    rust: 'bg-[#F6EDE6] dark:bg-[#31251E] text-[#B76E43] dark:text-[#D07A4F] border-[#E5C9BA] dark:border-[#523A2B]',
-    blue: 'bg-[#EEF3F8] dark:bg-[#1C242C] text-[#6686A3] dark:text-[#7899B8] border-[#C2D4E4] dark:border-[#2F4050]',
-    emerald: 'bg-[#EDF5EE] dark:bg-[#1A261B] text-[#558A59] dark:text-[#6CA570] border-[#C4DFC6] dark:border-[#2C402E]',
-    amber: 'bg-[#FAF3E6] dark:bg-[#2B2317] text-[#C18A36] dark:text-[#D49D4A] border-[#EAD5B0] dark:border-[#4B3B24]',
-    purple: 'bg-[#F4EFE7] dark:bg-[#24201C] text-[#687C6B] dark:text-[#7F9E83] border-[#DDD3C5] dark:border-[#38463A]',
-    rose: 'bg-[#F9ECEB] dark:bg-[#2B1D1C] text-[#B65349] dark:text-[#C9665B] border-[#E6BCB8] dark:border-[#4B2E2C]',
-    indigo: 'bg-[#F6EDE6] dark:bg-[#31251E] text-[#B76E43] dark:text-[#D07A4F] border-[#E5C9BA] dark:border-[#523A2B]',
+    rust: 'bg-[var(--accent-subtle)] text-[var(--accent)] border-[#e6bcb8]',
+    blue: 'bg-[#eef3f8] text-[var(--status-info)] border-[#c2d4e4]',
+    emerald: 'bg-[var(--accent-2-subtle)] text-[var(--accent-2)] border-[#c4dfc6]',
+    amber: 'bg-[var(--status-warning-subtle)] text-[var(--status-warning)] border-[#ead5b0]',
+    purple: 'bg-[var(--surface-2)] text-[var(--ink-muted)] border-[var(--border)]',
+    rose: 'bg-[var(--accent-subtle)] text-[var(--accent)] border-[#e6bcb8]',
+    indigo: 'bg-[var(--accent-subtle)] text-[var(--accent)] border-[#e6bcb8]',
   };
 
   return (
     <div
       onClick={onClick}
-      className={`rounded-xl border transition-all p-5 text-left bg-[#FBF8F2] dark:bg-[#232521] border-[#DDD3C5] dark:border-[#342F28] ${
-        onClick ? 'cursor-pointer hover:-translate-y-0.5' : ''
+      className={`rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-6 text-left transition-all duration-200 shadow-[var(--shadow)] ${
+        onClick ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(43,33,24,0.12)]' : ''
       } ${className}`}
-      style={{ boxShadow: 'var(--shadow-editorial)' }}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[#777168] dark:text-[#A3998B] truncate">
+            <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[var(--ink-muted)] truncate">
               {displayTitle}
             </p>
             {badge && (
-              <span className="px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-[#EAE2D6] dark:bg-[#2D302A] text-[#777168] dark:text-[#A3998B]">
+              <span className="px-2 py-0.5 rounded-full font-mono text-[9px] font-bold bg-[var(--surface-2)] text-[var(--ink-muted)] border border-[var(--border)]">
                 {badge}
               </span>
             )}
           </div>
 
-          <h3 className="text-2xl font-bold font-mono tracking-tight text-[#25231F] dark:text-[#EFE6D6] mt-1.5">
+          <h3 className="text-2xl sm:text-3xl font-heading font-semibold tracking-tight text-[var(--ink)] mt-2">
             {value}
           </h3>
 
           {displaySubtitle && (
-            <p className="text-xs text-[#777168] dark:text-[#A3998B] mt-1 leading-snug truncate">
+            <p className="text-xs text-[var(--ink-muted)] mt-1.5 leading-relaxed truncate">
               {displaySubtitle}
             </p>
           )}
 
           {trend && (
-            <div className="flex items-center gap-1 mt-2 text-xs font-mono font-semibold">
-              <span className={trendPositive ? 'text-[#558A59] dark:text-[#6CA570]' : 'text-[#B65349] dark:text-[#C9665B]'}>
+            <div className="flex items-center gap-1.5 mt-2.5 text-xs font-mono font-semibold">
+              <span className={trendPositive ? 'text-[var(--accent-2)]' : 'text-[var(--accent)]'}>
                 {trendPositive ? '▲' : '▼'} {trend}
               </span>
-              <span className="text-[10px] text-[#A29B90] font-sans">vs last cycle</span>
+              <span className="text-[10px] text-[var(--ink-subtle)] font-sans">vs last cycle</span>
             </div>
           )}
         </div>
 
         {Icon && (
-          <div className={`p-2.5 rounded-lg border shrink-0 ${colorMap[color]}`}>
+          <div className={`p-3 rounded-full border shrink-0 ${colorMap[color]}`}>
             <Icon className="w-5 h-5" />
           </div>
         )}

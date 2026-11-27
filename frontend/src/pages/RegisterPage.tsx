@@ -38,28 +38,28 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-center py-12 sm:px-6 lg:px-8 bg-[#F4EFE7] dark:bg-[#191A18]">
+    <div className="min-h-screen flex flex-col justify-center py-12 sm:px-6 lg:px-8 bg-[var(--bg)]">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
         <Link to="/" className="inline-flex items-center gap-2">
           <div className="w-10 h-10 rounded-xl bg-[#B76E43] flex items-center justify-center text-white shadow-[1.5px_2px_0_#7C3E1D]">
             <Truck className="w-5 h-5" />
           </div>
-          <span className="font-extrabold text-2xl text-[#25231F] dark:text-[#EFE6D6] tracking-tight font-mono">LogiFlows</span>
+          <span className="font-extrabold text-2xl text-[var(--ink)] tracking-tight font-mono">LogiFlows</span>
         </Link>
-        <h2 className="mt-4 text-2xl font-bold tracking-tight text-[#25231F] dark:text-[#EFE6D6]">Create Customer Account</h2>
-        <p className="mt-2 text-sm text-[#777168] dark:text-[#A3998B]">
+        <h2 className="mt-4 text-2xl font-bold tracking-tight text-[var(--ink)]">Create Customer Account</h2>
+        <p className="mt-2 text-sm text-[var(--ink-muted)]">
           Already registered?{' '}
-          <Link to="/login" className="font-semibold text-[#B76E43] dark:text-[#D07A4F] hover:underline">
+          <Link to="/login" className="font-semibold text-[var(--accent)] hover:underline">
             Sign in here
           </Link>
         </p>
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-[#FBF8F2] dark:bg-[#232521] py-8 px-6 shadow-[2px_3px_0_var(--border-strong,#DDD3C5)] rounded-2xl sm:px-10 border border-[#DDD3C5] dark:border-[#342F28]">
+        <div className="bg-[var(--surface)] py-8 px-6 shadow-[2px_3px_0_var(--border-strong,#DDD3C5)] rounded-2xl sm:px-10 border border-[var(--border)]">
           {error && (
-            <div className="mb-6 p-4 rounded-xl bg-rose-50/80 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex items-center gap-3 text-sm text-rose-800 dark:text-rose-300 shadow-[1px_1px_0_#FECDD3]">
-              <AlertCircle className="w-5 h-5 shrink-0 text-rose-600 dark:text-rose-400" />
+            <div className="mb-6 p-4 rounded-xl bg-rose-50/80 border border-rose-300 flex items-center gap-3 text-sm text-rose-800 shadow-[1px_1px_0_#FECDD3]">
+              <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" />
               <span>{error}</span>
             </div>
           )}

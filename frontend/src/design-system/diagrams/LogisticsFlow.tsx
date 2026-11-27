@@ -123,23 +123,22 @@ export const LogisticsFlow: React.FC<LogisticsFlowProps> = ({
 
   return (
     <div
-      className={`rounded-2xl border bg-[#FBF8F2] dark:bg-[#232521] border-[#DDD3C5] dark:border-[#342F28] p-5 sm:p-6 transition-all ${className}`}
-      style={{ boxShadow: 'var(--shadow-editorial)' }}
+      className={`rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-6 shadow-[var(--shadow)] ${className}`}
     >
       {/* Header bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-[#DDD3C5] dark:border-[#342F28]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-[var(--border)]">
         <div>
           <div className="flex items-center gap-2">
-            <span className="font-mono text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded bg-[#EAE2D6] dark:bg-[#2D302A] text-[#777168] dark:text-[#A3998B]">
+            <span className="tag-pill">
               OPERATIONAL LIFECYCLE
             </span>
-            <span className="w-1.5 h-1.5 rounded-full bg-[#558A59] dark:bg-[#6CA570] animate-pulse" />
-            <span className="text-xs font-mono text-[#777168] dark:text-[#A3998B]">Real-Time State Machine</span>
+            <span className="w-2 h-2 rounded-full bg-[var(--accent-2)] animate-pulse" />
+            <span className="text-xs font-mono text-[var(--ink-muted)]">Real-Time State Machine</span>
           </div>
-          <h3 className="text-lg font-bold tracking-tight text-[#25231F] dark:text-[#EFE6D6] mt-1">
+          <h3 className="text-lg font-heading font-semibold tracking-tight text-[var(--ink)] mt-1.5">
             End-to-End Logistics Custody Flow
           </h3>
-          <p className="text-xs text-[#777168] dark:text-[#A3998B] mt-0.5">
+          <p className="text-xs text-[var(--ink-muted)] mt-0.5">
             Click any stage to filter active shipments or inspect custody milestones.
           </p>
         </div>
@@ -149,10 +148,9 @@ export const LogisticsFlow: React.FC<LogisticsFlowProps> = ({
             type="button"
             onClick={handleSimulateCycle}
             disabled={animatingIndex !== null}
-            className="px-3 py-1.5 rounded-lg border border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7] dark:bg-[#20221E] hover:bg-[#EAE2D6] dark:hover:bg-[#2D302A] text-xs font-mono font-semibold text-[#25231F] dark:text-[#EFE6D6] flex items-center gap-1.5 transition-colors cursor-pointer"
-            style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
+            className="btn-pill btn-pill-secondary py-1 px-3 text-xs"
           >
-            <Play className="w-3 h-3 fill-current text-[#B76E43] dark:text-[#D07A4F]" />
+            <Play className="w-3.5 h-3.5 fill-current text-[var(--accent)]" />
             <span>Trace Flow</span>
           </button>
 
@@ -160,10 +158,10 @@ export const LogisticsFlow: React.FC<LogisticsFlowProps> = ({
             <button
               type="button"
               onClick={() => onSelectStage && onSelectStage('', [])}
-              className="px-2.5 py-1.5 rounded-lg border border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7] dark:bg-[#20221E] hover:bg-[#EAE2D6] text-xs font-mono text-[#777168] dark:text-[#A3998B] flex items-center gap-1"
+              className="p-2 rounded-full border border-[var(--border)] text-[var(--ink-muted)] hover:bg-[var(--surface-2)] text-xs font-mono flex items-center gap-1 cursor-pointer min-h-[44px]"
             >
-              <RotateCcw className="w-3 h-3" />
-              <span>Reset Filter</span>
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span className="text-xs">Reset</span>
             </button>
           )}
         </div>
@@ -182,57 +180,57 @@ export const LogisticsFlow: React.FC<LogisticsFlowProps> = ({
               <div
                 key={stage.id}
                 onClick={() => onSelectStage && onSelectStage(stage.id, stage.statusKeys)}
-                className={`relative rounded-xl border p-3.5 transition-all cursor-pointer select-none text-left flex flex-col justify-between ${
+                className={`relative rounded-[12px] border p-3.5 transition-all cursor-pointer select-none text-left flex flex-col justify-between ${
                   isSelected
-                    ? 'bg-[#F6EDE6] dark:bg-[#31251E] border-[#B76E43] dark:border-[#D07A4F] ring-1 ring-[#B76E43] scale-[1.02]'
+                    ? 'bg-[var(--accent-subtle)] border-[var(--accent)] ring-2 ring-[var(--accent)] scale-[1.02]'
                     : isSimulating
-                    ? 'bg-[#EEF3F8] dark:bg-[#1C242C] border-[#6686A3] dark:border-[#7899B8] ring-2 ring-[#6686A3]'
-                    : 'bg-[#FBF8F2] dark:bg-[#252823] border-[#DDD3C5] dark:border-[#342F28] hover:border-[#B76E43] dark:hover:border-[#D07A4F] hover:bg-[#F4EFE7] dark:hover:bg-[#2A2E28]'
+                    ? 'bg-[#eef3f8] border-[var(--status-info)] ring-2 ring-[var(--status-info)]'
+                    : 'bg-[var(--surface-2)]/40 border-[var(--border)] hover:border-[var(--accent)] hover:bg-[var(--surface-2)]'
                 }`}
-                style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
+                style={{ boxShadow: 'var(--shadow-sm)' }}
               >
                 {/* Step sequence & active pill */}
                 <div className="flex items-center justify-between mb-2">
-                  <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#EAE2D6] dark:bg-[#2D302A] text-[#777168] dark:text-[#A3998B]">
+                  <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-[var(--surface-2)] text-[var(--ink-muted)] border border-[var(--border)]">
                     {stage.sequence}
                   </span>
 
                   {/* Flow Arrow indicator to next step */}
                   {idx < LOGISTICS_STAGES.length - 1 && (
-                    <ArrowRight className="w-3 h-3 text-[#A29B90] hidden lg:block" />
+                    <ArrowRight className="w-3 h-3 text-[var(--ink-subtle)] hidden lg:block" />
                   )}
                 </div>
 
                 {/* Icon & Live Count */}
                 <div className="flex items-center justify-between my-2">
-                  <div className={`p-2 rounded-lg border ${
+                  <div className={`p-2 rounded-full border ${
                     isSelected
-                      ? 'bg-[#B76E43] text-white border-[#9E5B33]'
-                      : 'bg-[#F4EFE7] dark:bg-[#2D302A] border-[#DDD3C5] dark:border-[#342F28] text-[#B76E43] dark:text-[#D07A4F]'
+                      ? 'bg-[var(--accent)] text-[#fbf6ee] border-transparent'
+                      : 'bg-[var(--surface)] border-[var(--border)] text-[var(--accent)]'
                   }`}>
                     <Icon className="w-4 h-4" />
                   </div>
 
-                  <span className="font-mono text-base font-bold text-[#25231F] dark:text-[#EFE6D6]">
+                  <span className="font-mono text-base font-bold text-[var(--ink)]">
                     {count}
                   </span>
                 </div>
 
                 {/* Stage Name & Summary */}
                 <div>
-                  <h4 className="font-bold text-xs text-[#25231F] dark:text-[#EFE6D6] tracking-tight leading-snug">
+                  <h4 className="font-heading font-semibold text-xs text-[var(--ink)] tracking-tight leading-snug">
                     {stage.name}
                   </h4>
-                  <p className="text-[10px] text-[#777168] dark:text-[#A3998B] mt-1 line-clamp-2 leading-tight">
+                  <p className="text-[10px] text-[var(--ink-muted)] mt-1 line-clamp-2 leading-tight">
                     {stage.description}
                   </p>
                 </div>
 
                 {/* Active marker dot */}
                 {count > 0 && (
-                  <div className="mt-2.5 pt-2 border-t border-[#DDD3C5]/60 dark:border-[#342F28]/60 flex items-center justify-between text-[10px] font-mono text-[#558A59] dark:text-[#6CA570] font-semibold">
+                  <div className="mt-2.5 pt-2 border-t border-[var(--border)] flex items-center justify-between text-[10px] font-mono text-[var(--accent-2)] font-semibold">
                     <span>Active Queue</span>
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#558A59] dark:bg-[#6CA570]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-2)]" />
                   </div>
                 )}
               </div>

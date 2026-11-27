@@ -170,17 +170,17 @@ export const EmployeesPage: React.FC = () => {
 
       {/* Filters Toolbar */}
       <div
-        className="rounded-xl border bg-[#FBF8F2] dark:bg-[#232521] border-[#DDD3C5] dark:border-[#342F28] p-4 flex flex-col sm:flex-row items-center justify-between gap-3"
+        className="rounded-xl border bg-[var(--surface)] border-[var(--border)] p-4 flex flex-col sm:flex-row items-center justify-between gap-3"
         style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
       >
         <div className="relative w-full sm:max-w-xs">
-          <Search className="w-4 h-4 text-[#A29B90] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[var(--ink-subtle)] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search name, email, phone..."
-            className="w-full pl-9 pr-4 py-1.5 bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] rounded-lg text-xs font-mono text-[#25231F] dark:text-[#EFE6D6] placeholder:text-[#A29B90] focus:outline-hidden focus:border-[#B76E43]"
+            className="w-full pl-9 pr-4 py-1.5 bg-[var(--bg)] border border-[var(--border)] rounded-lg text-xs font-mono text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus:outline-hidden focus:border-[var(--accent)]"
           />
         </div>
 
@@ -199,7 +199,7 @@ export const EmployeesPage: React.FC = () => {
       {/* Employee List Table */}
       {loading ? (
         <div className="flex items-center justify-center h-48">
-          <div className="w-6 h-6 border-2 border-[#B76E43] border-t-transparent rounded-full animate-spin"></div>
+          <div className="w-6 h-6 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin"></div>
         </div>
       ) : filteredEmployees.length === 0 ? (
         <EmptyState
@@ -213,13 +213,13 @@ export const EmployeesPage: React.FC = () => {
         />
       ) : (
         <div
-          className="rounded-2xl border bg-[#FBF8F2] dark:bg-[#232521] border-[#DDD3C5] dark:border-[#342F28] p-5 overflow-hidden"
+          className="rounded-2xl border bg-[var(--surface)] border-[var(--border)] p-5 overflow-hidden"
           style={{ boxShadow: 'var(--shadow-editorial)' }}
         >
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs font-mono">
               <thead>
-                <tr className="border-b border-[#DDD3C5] dark:border-[#342F28] text-[#777168] dark:text-[#A3998B] uppercase font-semibold">
+                <tr className="border-b border-[var(--border)] text-[var(--ink-muted)] uppercase font-semibold">
                   <th className="pb-3">Name & Email</th>
                   <th className="pb-3">Role</th>
                   <th className="pb-3">Assigned Branch</th>
@@ -228,32 +228,32 @@ export const EmployeesPage: React.FC = () => {
                   <th className="pb-3 text-right">Credentials</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#DDD3C5]/60 dark:divide-[#342F28]/60 font-medium">
+              <tbody className="divide-y divide-[#DDD3C5]/60 font-medium">
                 {filteredEmployees.map((emp) => {
                   const branch = branches.find((b) => b.id === emp.branch_id);
                   return (
                     <tr
                       key={emp.id}
-                      className="hover:bg-[#F4EFE7]/80 dark:hover:bg-[#2D302A]/50 transition-colors"
+                      className="hover:bg-[var(--bg)]/80 transition-colors"
                     >
                       <td className="py-3">
-                        <p className="font-bold text-[#25231F] dark:text-[#EFE6D6]">{emp.full_name}</p>
-                        <p className="text-[11px] text-[#777168] dark:text-[#A3998B]">{emp.email}</p>
+                        <p className="font-bold text-[var(--ink)]">{emp.full_name}</p>
+                        <p className="text-[11px] text-[var(--ink-muted)]">{emp.email}</p>
                       </td>
                       <td className="py-3">
                         <StatusBadge status={emp.role} variant="role" size="sm" />
                       </td>
                       <td className="py-3">
                         {branch ? (
-                          <span className="flex items-center gap-1.5 text-[#25231F] dark:text-[#EFE6D6]">
-                            <GitBranch className="w-3.5 h-3.5 text-[#B76E43] dark:text-[#D07A4F]" />
+                          <span className="flex items-center gap-1.5 text-[var(--ink)]">
+                            <GitBranch className="w-3.5 h-3.5 text-[var(--accent)]" />
                             <span>{branch.branch_name} ({branch.branch_code})</span>
                           </span>
                         ) : (
-                          <span className="text-[#A29B90]">Enterprise / Global</span>
+                          <span className="text-[var(--ink-subtle)]">Enterprise / Global</span>
                         )}
                       </td>
-                      <td className="py-3 text-[#777168] dark:text-[#A3998B]">
+                      <td className="py-3 text-[var(--ink-muted)]">
                         {emp.phone || '—'}
                       </td>
                       <td className="py-3">
@@ -263,7 +263,7 @@ export const EmployeesPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleGenerateInvite(emp.id)}
-                          className="px-2.5 py-1.5 rounded-lg border border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7] dark:bg-[#1E201C] hover:bg-[#EAE2D6] dark:hover:bg-[#2D302A] text-xs font-mono font-semibold text-[#B76E43] dark:text-[#D07A4F] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--surface-2)] text-xs font-mono font-semibold text-[var(--accent)] inline-flex items-center gap-1 transition-colors cursor-pointer"
                         >
                           <KeyRound className="w-3.5 h-3.5" />
                           <span>Generate Invite</span>
@@ -286,7 +286,7 @@ export const EmployeesPage: React.FC = () => {
       >
         <form onSubmit={handleSubmit} className="space-y-4 text-xs font-mono">
           <div>
-            <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+            <label className="block text-[var(--ink-muted)] uppercase font-semibold mb-1">
               Full Legal Name *
             </label>
             <input
@@ -294,13 +294,13 @@ export const EmployeesPage: React.FC = () => {
               required
               value={formData.full_name}
               onChange={(e) => setFormData({ ...formData, full_name: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
+              className="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[var(--ink)]"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+              <label className="block text-[var(--ink-muted)] uppercase font-semibold mb-1">
                 Corporate Email *
               </label>
               <input
@@ -308,31 +308,31 @@ export const EmployeesPage: React.FC = () => {
                 required
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
+                className="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[var(--ink)]"
               />
             </div>
             <div>
-              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+              <label className="block text-[var(--ink-muted)] uppercase font-semibold mb-1">
                 Phone Number
               </label>
               <input
                 type="tel"
                 value={formData.phone}
                 onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
+                className="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[var(--ink)]"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+              <label className="block text-[var(--ink-muted)] uppercase font-semibold mb-1">
                 Access Role *
               </label>
               <select
                 value={formData.role}
                 onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
+                className="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[var(--ink)]"
               >
                 <option value="DELIVERY_AGENT">Delivery Courier (Field Agent)</option>
                 <option value="BRANCH_MANAGER">Branch Hub Manager</option>
@@ -340,13 +340,13 @@ export const EmployeesPage: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+              <label className="block text-[var(--ink-muted)] uppercase font-semibold mb-1">
                 Assigned Branch Hub
               </label>
               <select
                 value={formData.branch_id}
                 onChange={(e) => setFormData({ ...formData, branch_id: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
+                className="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[var(--ink)]"
               >
                 <option value="">None (Global / HQ)</option>
                 {branches.map((b) => (
@@ -359,7 +359,7 @@ export const EmployeesPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+            <label className="block text-[var(--ink-muted)] uppercase font-semibold mb-1">
               Temporary Password *
             </label>
             <input
@@ -367,15 +367,15 @@ export const EmployeesPage: React.FC = () => {
               required
               value={formData.password}
               onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
+              className="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[var(--ink)]"
             />
           </div>
 
-          <div className="pt-4 border-t border-[#DDD3C5] dark:border-[#342F28] flex justify-end gap-2">
+          <div className="pt-4 border-t border-[var(--border)] flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setIsModalOpen(false)}
-              className="px-4 py-2 rounded-lg border border-[#DDD3C5] dark:border-[#342F28] text-[#777168] dark:text-[#A3998B]"
+              className="px-4 py-2 rounded-lg border border-[var(--border)] text-[var(--ink-muted)]"
             >
               Cancel
             </button>
@@ -397,16 +397,16 @@ export const EmployeesPage: React.FC = () => {
       >
         {inviteLoading ? (
           <div className="flex items-center justify-center h-40">
-            <div className="w-6 h-6 border-2 border-[#B76E43] border-t-transparent rounded-full animate-spin"></div>
+            <div className="w-6 h-6 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin"></div>
           </div>
         ) : inviteDetails ? (
           <div className="space-y-4 text-xs font-mono">
-            <p className="text-[#777168] dark:text-[#A3998B] leading-relaxed">
+            <p className="text-[var(--ink-muted)] leading-relaxed">
               Send this single-use cryptographic invitation link to the workforce member to activate their account and set their password:
             </p>
 
-            <div className="p-3 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] flex items-center justify-between gap-3">
-              <span className="truncate text-[#B76E43] dark:text-[#D07A4F] font-bold">
+            <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] flex items-center justify-between gap-3">
+              <span className="truncate text-[var(--accent)] font-bold">
                 {inviteDetails.invite_url}
               </span>
               <button
@@ -419,12 +419,12 @@ export const EmployeesPage: React.FC = () => {
               </button>
             </div>
 
-            <div className="p-3 rounded-lg bg-[#FAF3E6] dark:bg-[#2B2317] border border-[#EAD5B0] dark:border-[#4B3B24] text-[#C18A36] dark:text-[#D49D4A] text-[11px]">
+            <div className="p-3 rounded-lg bg-[var(--status-warning-subtle)] border border-[#EAD5B0] text-[var(--status-warning)] text-[11px]">
               Valid for: {inviteDetails.expires_in_hours} hours from generation
             </div>
           </div>
         ) : (
-          <p className="text-xs text-[#777168]">Failed to load invite token.</p>
+          <p className="text-xs text-[var(--ink-muted)]">Failed to load invite token.</p>
         )}
       </Modal>
     </div>

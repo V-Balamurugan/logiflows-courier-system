@@ -136,26 +136,26 @@ export const ParcelsPage: React.FC = () => {
 
       {/* Filter and Search Toolbar */}
       <div
-        className="rounded-xl border bg-[#FBF8F2] dark:bg-[#232521] border-[#DDD3C5] dark:border-[#342F28] p-4 flex flex-col sm:flex-row items-center justify-between gap-3"
+        className="rounded-xl border bg-[var(--surface)] border-[var(--border)] p-4 flex flex-col sm:flex-row items-center justify-between gap-3"
         style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
       >
         <div className="relative w-full sm:max-w-md">
-          <Search className="w-4 h-4 text-[#A29B90] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[var(--ink-subtle)] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search tracking #, sender, recipient, destination city..."
-            className="w-full pl-9 pr-4 py-1.5 bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] rounded-lg text-xs font-mono text-[#25231F] dark:text-[#EFE6D6] placeholder:text-[#A29B90] focus:outline-hidden focus:border-[#B76E43]"
+            className="w-full pl-9 pr-4 py-1.5 bg-[var(--bg)] border border-[var(--border)] rounded-lg text-xs font-mono text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus:outline-hidden focus:border-[var(--accent)]"
           />
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto">
-          <span className="text-xs font-mono text-[#777168] dark:text-[#A3998B]">Filter:</span>
+          <span className="text-xs font-mono text-[var(--ink-muted)]">Filter:</span>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-1.5 bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] rounded-lg text-xs font-mono text-[#25231F] dark:text-[#EFE6D6]"
+            className="px-3 py-1.5 bg-[var(--bg)] border border-[var(--border)] rounded-lg text-xs font-mono text-[var(--ink)]"
           >
             <option value="">All Statuses</option>
             <option value="BOOKED">Booked</option>
@@ -174,7 +174,7 @@ export const ParcelsPage: React.FC = () => {
       {/* Main Ledger Table */}
       {loading ? (
         <div className="flex items-center justify-center h-48">
-          <div className="w-6 h-6 border-2 border-[#B76E43] border-t-transparent rounded-full animate-spin"></div>
+          <div className="w-6 h-6 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin"></div>
         </div>
       ) : parcels.length === 0 ? (
         <EmptyState
@@ -188,13 +188,13 @@ export const ParcelsPage: React.FC = () => {
         />
       ) : (
         <div
-          className="rounded-2xl border bg-[#FBF8F2] dark:bg-[#232521] border-[#DDD3C5] dark:border-[#342F28] p-5 overflow-hidden"
+          className="rounded-2xl border bg-[var(--surface)] border-[var(--border)] p-5 overflow-hidden"
           style={{ boxShadow: 'var(--shadow-editorial)' }}
         >
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs font-mono">
               <thead>
-                <tr className="border-b border-[#DDD3C5] dark:border-[#342F28] text-[#777168] dark:text-[#A3998B] uppercase font-semibold">
+                <tr className="border-b border-[var(--border)] text-[var(--ink-muted)] uppercase font-semibold">
                   <th className="pb-3">Tracking #</th>
                   <th className="pb-3">Customer / Shipper</th>
                   <th className="pb-3">Destination</th>
@@ -205,36 +205,36 @@ export const ParcelsPage: React.FC = () => {
                   <th className="pb-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#DDD3C5]/60 dark:divide-[#342F28]/60 font-medium">
+              <tbody className="divide-y divide-[#DDD3C5]/60 font-medium">
                 {parcels.map((parcel) => (
                   <tr
                     key={parcel.id}
                     onClick={() => setDrawerParcel(parcel)}
-                    className="hover:bg-[#F4EFE7]/80 dark:hover:bg-[#2D302A]/50 transition-colors cursor-pointer group"
+                    className="hover:bg-[var(--bg)]/80 transition-colors cursor-pointer group"
                   >
-                    <td className="py-3 font-bold text-[#25231F] dark:text-[#EFE6D6]">
-                      <span className="text-[#B76E43] dark:text-[#D07A4F] group-hover:underline">
+                    <td className="py-3 font-bold text-[var(--ink)]">
+                      <span className="text-[var(--accent)] group-hover:underline">
                         {parcel.tracking_number}
                       </span>
                     </td>
-                    <td className="py-3 text-[#777168] dark:text-[#A3998B] truncate max-w-[150px]">
+                    <td className="py-3 text-[var(--ink-muted)] truncate max-w-[150px]">
                       {parcel.sender_name}
                     </td>
-                    <td className="py-3 text-[#25231F] dark:text-[#EFE6D6]">
+                    <td className="py-3 text-[var(--ink)]">
                       {parcel.receiver_city}
                     </td>
                     <td className="py-3">
-                      <span className="px-1.5 py-0.5 rounded text-[10px] uppercase font-bold bg-[#EAE2D6] dark:bg-[#2D302A] text-[#777168] dark:text-[#A3998B]">
+                      <span className="px-1.5 py-0.5 rounded text-[10px] uppercase font-bold bg-[var(--surface-2)] text-[var(--ink-muted)]">
                         {parcel.service_type}
                       </span>
                     </td>
                     <td className="py-3">
                       <StatusBadge status={parcel.delivery_status} size="sm" />
                     </td>
-                    <td className="py-3 text-[#777168] dark:text-[#A3998B]">
+                    <td className="py-3 text-[var(--ink-muted)]">
                       {parcel.weight_kg} kg
                     </td>
-                    <td className="py-3 text-right font-bold text-[#25231F] dark:text-[#EFE6D6]">
+                    <td className="py-3 text-right font-bold text-[var(--ink)]">
                       ₹{parcel.total_charge}
                     </td>
                     <td className="py-3 text-right">
@@ -242,7 +242,7 @@ export const ParcelsPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={(e) => handleDownloadLabel(parcel.tracking_number, e)}
-                          className="p-1 rounded text-[#777168] hover:text-[#B76E43] transition-colors"
+                          className="p-1 rounded text-[var(--ink-muted)] hover:text-[var(--accent)] transition-colors"
                           title="Download Shipping Label PDF"
                         >
                           <Download className="w-3.5 h-3.5" />
@@ -251,7 +251,7 @@ export const ParcelsPage: React.FC = () => {
                         <Link
                           to={`/parcels/${parcel.tracking_number}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="p-1 rounded text-[#777168] hover:text-[#B76E43] transition-colors"
+                          className="p-1 rounded text-[var(--ink-muted)] hover:text-[var(--accent)] transition-colors"
                           title="View Full Journey Timeline"
                         >
                           <Eye className="w-3.5 h-3.5" />
@@ -304,40 +304,40 @@ export const ParcelsPage: React.FC = () => {
         {drawerParcel && (
           <div className="space-y-6 text-xs font-mono">
             {/* Sender / Receiver Overview */}
-            <div className="grid grid-cols-2 gap-3 p-4 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28]">
+            <div className="grid grid-cols-2 gap-3 p-4 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
               <div>
-                <p className="text-[10px] uppercase font-bold text-[#777168] dark:text-[#A3998B]">Sender</p>
-                <p className="font-bold text-[#25231F] dark:text-[#EFE6D6] mt-0.5">{drawerParcel.sender_name}</p>
-                <p className="text-[#777168] dark:text-[#A3998B] mt-0.5">{drawerParcel.sender_city}, {drawerParcel.sender_pincode}</p>
-                <p className="text-[#A29B90] text-[11px] mt-0.5">{drawerParcel.sender_phone}</p>
+                <p className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Sender</p>
+                <p className="font-bold text-[var(--ink)] mt-0.5">{drawerParcel.sender_name}</p>
+                <p className="text-[var(--ink-muted)] mt-0.5">{drawerParcel.sender_city}, {drawerParcel.sender_pincode}</p>
+                <p className="text-[var(--ink-subtle)] text-[11px] mt-0.5">{drawerParcel.sender_phone}</p>
               </div>
               <div>
-                <p className="text-[10px] uppercase font-bold text-[#777168] dark:text-[#A3998B]">Recipient</p>
-                <p className="font-bold text-[#25231F] dark:text-[#EFE6D6] mt-0.5">{drawerParcel.receiver_name}</p>
-                <p className="text-[#777168] dark:text-[#A3998B] mt-0.5">{drawerParcel.receiver_city}, {drawerParcel.receiver_pincode}</p>
-                <p className="text-[#A29B90] text-[11px] mt-0.5">{drawerParcel.receiver_phone}</p>
+                <p className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Recipient</p>
+                <p className="font-bold text-[var(--ink)] mt-0.5">{drawerParcel.receiver_name}</p>
+                <p className="text-[var(--ink-muted)] mt-0.5">{drawerParcel.receiver_city}, {drawerParcel.receiver_pincode}</p>
+                <p className="text-[var(--ink-subtle)] text-[11px] mt-0.5">{drawerParcel.receiver_phone}</p>
               </div>
             </div>
 
             {/* Specifications */}
             <div className="grid grid-cols-3 gap-3">
-              <div className="p-3 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28]">
-                <p className="text-[10px] uppercase text-[#777168]">Dead Weight</p>
-                <p className="text-sm font-bold text-[#25231F] dark:text-[#EFE6D6] mt-0.5">{drawerParcel.weight_kg} kg</p>
+              <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
+                <p className="text-[10px] uppercase text-[var(--ink-muted)]">Dead Weight</p>
+                <p className="text-sm font-bold text-[var(--ink)] mt-0.5">{drawerParcel.weight_kg} kg</p>
               </div>
-              <div className="p-3 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28]">
-                <p className="text-[10px] uppercase text-[#777168]">Volumetric</p>
-                <p className="text-sm font-bold text-[#25231F] dark:text-[#EFE6D6] mt-0.5">{drawerParcel.volumetric_weight_kg} kg</p>
+              <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
+                <p className="text-[10px] uppercase text-[var(--ink-muted)]">Volumetric</p>
+                <p className="text-sm font-bold text-[var(--ink)] mt-0.5">{drawerParcel.volumetric_weight_kg} kg</p>
               </div>
-              <div className="p-3 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28]">
-                <p className="text-[10px] uppercase text-[#777168]">Fare Charged</p>
-                <p className="text-sm font-bold text-[#558A59] dark:text-[#6CA570] mt-0.5">₹{drawerParcel.total_charge}</p>
+              <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
+                <p className="text-[10px] uppercase text-[var(--ink-muted)]">Fare Charged</p>
+                <p className="text-sm font-bold text-[var(--accent-2)] mt-0.5">₹{drawerParcel.total_charge}</p>
               </div>
             </div>
 
-            <div className="p-4 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28]">
-              <p className="text-[10px] uppercase font-bold text-[#777168] dark:text-[#A3998B]">Shipping Destination Address</p>
-              <p className="text-[#25231F] dark:text-[#EFE6D6] mt-1">{drawerParcel.receiver_address}</p>
+            <div className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
+              <p className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Shipping Destination Address</p>
+              <p className="text-[var(--ink)] mt-1">{drawerParcel.receiver_address}</p>
             </div>
           </div>
         )}
@@ -350,12 +350,12 @@ export const ParcelsPage: React.FC = () => {
         title="Cancel Shipment Consignment"
       >
         <form onSubmit={handleCancelSubmit} className="space-y-4 text-xs font-mono">
-          <p className="text-[#777168] dark:text-[#A3998B]">
-            Are you sure you want to cancel consignment <strong className="text-[#25231F] dark:text-[#EFE6D6]">{selectedParcel?.tracking_number}</strong>? This action is permanent and recorded in the custody audit log.
+          <p className="text-[var(--ink-muted)]">
+            Are you sure you want to cancel consignment <strong className="text-[var(--ink)]">{selectedParcel?.tracking_number}</strong>? This action is permanent and recorded in the custody audit log.
           </p>
 
           <div>
-            <label className="block text-[#777168] dark:text-[#A3998B] uppercase font-semibold mb-1">
+            <label className="block text-[var(--ink-muted)] uppercase font-semibold mb-1">
               Cancellation Reason *
             </label>
             <textarea
@@ -364,15 +364,15 @@ export const ParcelsPage: React.FC = () => {
               value={cancellationReason}
               onChange={(e) => setCancellationReason(e.target.value)}
               placeholder="e.g. Shipper requested cancellation before dispatch / damaged packaging"
-              className="w-full px-3 py-2 rounded-lg bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6]"
+              className="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[var(--ink)]"
             />
           </div>
 
-          <div className="pt-4 border-t border-[#DDD3C5] dark:border-[#342F28] flex justify-end gap-2">
+          <div className="pt-4 border-t border-[var(--border)] flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setCancelModalOpen(false)}
-              className="px-4 py-2 rounded-lg border border-[#DDD3C5] dark:border-[#342F28] text-[#777168]"
+              className="px-4 py-2 rounded-lg border border-[var(--border)] text-[var(--ink-muted)]"
             >
               Close
             </button>

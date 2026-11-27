@@ -78,14 +78,14 @@ export const ProfilePage: React.FC = () => {
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
         {/* User Card */}
-        <div className="md:col-span-5 bg-[#FBF8F2] dark:bg-[#232521] p-6 rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-6">
+        <div className="md:col-span-5 bg-[var(--surface)] p-6 rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-6">
           <div className="flex items-center gap-4">
             <div className="w-14 h-14 rounded-2xl bg-[#B76E43] text-white font-extrabold text-xl flex items-center justify-center shadow-[1.5px_2px_0_#7C3E1D] font-mono">
               {user.full_name.charAt(0)}
             </div>
             <div>
-              <h3 className="font-bold text-[#25231F] dark:text-[#EFE6D6] text-base">{user.full_name}</h3>
-              <p className="text-xs text-[#777168] dark:text-[#A3998B] font-mono">{user.email}</p>
+              <h3 className="font-bold text-[var(--ink)] text-base">{user.full_name}</h3>
+              <p className="text-xs text-[var(--ink-muted)] font-mono">{user.email}</p>
               <div className="mt-1.5">
                 <Badge status={user.role} variant="role" />
               </div>
@@ -115,41 +115,41 @@ export const ProfilePage: React.FC = () => {
         </div>
 
         {/* Change Password Form */}
-        <div className="md:col-span-7 bg-[#FBF8F2] dark:bg-[#232521] p-6 rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-4">
-          <div className="flex items-center gap-2 pb-2 border-b border-[#DDD3C5]/60 dark:border-[#342F28]">
-            <Lock className="w-4 h-4 text-[#B76E43]" />
-            <h3 className="font-mono font-bold text-[#25231F] dark:text-[#EFE6D6] text-xs uppercase tracking-wider">Update Password</h3>
+        <div className="md:col-span-7 bg-[var(--surface)] p-6 rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-4">
+          <div className="flex items-center gap-2 pb-2 border-b border-[var(--border)]/60">
+            <Lock className="w-4 h-4 text-[var(--accent)]" />
+            <h3 className="font-mono font-bold text-[var(--ink)] text-xs uppercase tracking-wider">Update Password</h3>
           </div>
 
           {error && (
-            <div className="p-3 rounded-xl bg-rose-50/80 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex items-center gap-2 text-xs text-rose-800 dark:text-rose-300">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+            <div className="p-3 rounded-xl bg-rose-50/80 border border-rose-300 flex items-center gap-2 text-xs text-rose-800">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
               <span>{error}</span>
             </div>
           )}
 
           {success && (
-            <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-300">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-300 flex items-center gap-2 text-xs text-emerald-800">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
               <span>{success}</span>
             </div>
           )}
 
           <form onSubmit={handlePasswordSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-mono font-semibold uppercase text-[#777168] dark:text-[#A3998B] mb-1">Current Password *</label>
+              <label className="block text-xs font-mono font-semibold uppercase text-[var(--ink-muted)] mb-1">Current Password *</label>
               <input
                 type="password"
                 required
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full px-3 py-2 border border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7]/50 dark:bg-[#1D1F1B] rounded-xl text-xs font-mono text-[#25231F] dark:text-[#EFE6D6]"
+                className="w-full px-3 py-2 border border-[var(--border)] bg-[var(--bg)]/50 rounded-xl text-xs font-mono text-[var(--ink)]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-mono font-semibold uppercase text-[#777168] dark:text-[#A3998B] mb-1">New Password *</label>
+              <label className="block text-xs font-mono font-semibold uppercase text-[var(--ink-muted)] mb-1">New Password *</label>
               <input
                 type="password"
                 required
@@ -157,12 +157,12 @@ export const ProfilePage: React.FC = () => {
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="Minimum 6 characters"
-                className="w-full px-3 py-2 border border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7]/50 dark:bg-[#1D1F1B] rounded-xl text-xs font-mono text-[#25231F] dark:text-[#EFE6D6]"
+                className="w-full px-3 py-2 border border-[var(--border)] bg-[var(--bg)]/50 rounded-xl text-xs font-mono text-[var(--ink)]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-mono font-semibold uppercase text-[#777168] dark:text-[#A3998B] mb-1">Confirm New Password *</label>
+              <label className="block text-xs font-mono font-semibold uppercase text-[var(--ink-muted)] mb-1">Confirm New Password *</label>
               <input
                 type="password"
                 required
@@ -170,7 +170,7 @@ export const ProfilePage: React.FC = () => {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full px-3 py-2 border border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7]/50 dark:bg-[#1D1F1B] rounded-xl text-xs font-mono text-[#25231F] dark:text-[#EFE6D6]"
+                className="w-full px-3 py-2 border border-[var(--border)] bg-[var(--bg)]/50 rounded-xl text-xs font-mono text-[var(--ink)]"
               />
             </div>
 
@@ -186,22 +186,22 @@ export const ProfilePage: React.FC = () => {
 
         {/* Customer Address Book & Corporate Settings */}
         {user.role === 'CUSTOMER' && (
-          <div className="md:col-span-12 bg-[#FBF8F2] dark:bg-[#232521] p-6 rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-[#DDD3C5]/60 dark:border-[#342F28]">
-              <MapPin className="w-4 h-4 text-[#B76E43]" />
-              <h3 className="font-mono font-bold text-[#25231F] dark:text-[#EFE6D6] text-xs uppercase tracking-wider">Customer Address Book & Billing Profile</h3>
+          <div className="md:col-span-12 bg-[var(--surface)] p-6 rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-4">
+            <div className="flex items-center gap-2 pb-2 border-b border-[var(--border)]/60">
+              <MapPin className="w-4 h-4 text-[var(--accent)]" />
+              <h3 className="font-mono font-bold text-[var(--ink)] text-xs uppercase tracking-wider">Customer Address Book & Billing Profile</h3>
             </div>
 
             {profileError && (
-              <div className="p-3 rounded-xl bg-rose-50/80 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex items-center gap-2 text-xs text-rose-800 dark:text-rose-300">
-                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+              <div className="p-3 rounded-xl bg-rose-50/80 border border-rose-300 flex items-center gap-2 text-xs text-rose-800">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
                 <span>{profileError}</span>
               </div>
             )}
 
             {profileSuccess && (
-              <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-300">
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-300 flex items-center gap-2 text-xs text-emerald-800">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
                 <span>{profileSuccess}</span>
               </div>
             )}
@@ -209,46 +209,46 @@ export const ProfilePage: React.FC = () => {
             <form onSubmit={handleProfileSubmit} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-mono font-semibold uppercase text-[#777168] dark:text-[#A3998B] mb-1">Company / Business Name</label>
+                  <label className="block text-xs font-mono font-semibold uppercase text-[var(--ink-muted)] mb-1">Company / Business Name</label>
                   <input
                     type="text"
                     value={profileData.company_name}
                     onChange={(e) => setProfileData({ ...profileData, company_name: e.target.value })}
                     placeholder="e.g. Apex Logistical Solutions LLP"
-                    className="w-full px-3 py-2 border border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7]/50 dark:bg-[#1D1F1B] rounded-xl text-xs text-[#25231F] dark:text-[#EFE6D6]"
+                    className="w-full px-3 py-2 border border-[var(--border)] bg-[var(--bg)]/50 rounded-xl text-xs text-[var(--ink)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-mono font-semibold uppercase text-[#777168] dark:text-[#A3998B] mb-1">GST Identification Number (GSTIN)</label>
+                  <label className="block text-xs font-mono font-semibold uppercase text-[var(--ink-muted)] mb-1">GST Identification Number (GSTIN)</label>
                   <input
                     type="text"
                     value={profileData.gst_number}
                     onChange={(e) => setProfileData({ ...profileData, gst_number: e.target.value })}
                     placeholder="e.g. 27AAAAA0000A1Z5"
-                    className="w-full px-3 py-2 border border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7]/50 dark:bg-[#1D1F1B] rounded-xl text-xs font-mono uppercase text-[#25231F] dark:text-[#EFE6D6]"
+                    className="w-full px-3 py-2 border border-[var(--border)] bg-[var(--bg)]/50 rounded-xl text-xs font-mono uppercase text-[var(--ink)]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-mono font-semibold uppercase text-[#777168] dark:text-[#A3998B] mb-1">Default Pickup Address</label>
+                <label className="block text-xs font-mono font-semibold uppercase text-[var(--ink-muted)] mb-1">Default Pickup Address</label>
                 <textarea
                   rows={2}
                   value={profileData.default_pickup_address}
                   onChange={(e) => setProfileData({ ...profileData, default_pickup_address: e.target.value })}
                   placeholder="Primary warehouse or doorstep pickup address for pre-filling booking forms..."
-                  className="w-full px-3 py-2 border border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7]/50 dark:bg-[#1D1F1B] rounded-xl text-xs text-[#25231F] dark:text-[#EFE6D6]"
+                  className="w-full px-3 py-2 border border-[var(--border)] bg-[var(--bg)]/50 rounded-xl text-xs text-[var(--ink)]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-mono font-semibold uppercase text-[#777168] dark:text-[#A3998B] mb-1">Default Delivery / Return Address</label>
+                <label className="block text-xs font-mono font-semibold uppercase text-[var(--ink-muted)] mb-1">Default Delivery / Return Address</label>
                 <textarea
                   rows={2}
                   value={profileData.default_delivery_address}
                   onChange={(e) => setProfileData({ ...profileData, default_delivery_address: e.target.value })}
                   placeholder="Primary destination or return address..."
-                  className="w-full px-3 py-2 border border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7]/50 dark:bg-[#1D1F1B] rounded-xl text-xs text-[#25231F] dark:text-[#EFE6D6]"
+                  className="w-full px-3 py-2 border border-[var(--border)] bg-[var(--bg)]/50 rounded-xl text-xs text-[var(--ink)]"
                 />
               </div>
 

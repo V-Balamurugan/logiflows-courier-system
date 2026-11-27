@@ -116,27 +116,27 @@ export const PublicTrackingPage: React.FC = () => {
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12 space-y-8 animate-in fade-in duration-200">
       {/* Search Header */}
       <div className="text-center space-y-4 max-w-2xl mx-auto">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-semibold bg-[#EAE2D6] dark:bg-[#2D302A] text-[#777168] dark:text-[#A3998B] border border-[#DDD3C5] dark:border-[#342F28]">
-          <Compass className="w-3.5 h-3.5 text-[#B76E43] dark:text-[#D07A4F]" />
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-semibold bg-[var(--surface-2)] text-[var(--ink-muted)] border border-[var(--border)]">
+          <Compass className="w-3.5 h-3.5 text-[var(--accent)]" />
           <span>ZERO-PII SECURE AUDIT TRACKER</span>
         </div>
 
-        <h1 className="text-3xl font-extrabold font-mono tracking-tight text-[#25231F] dark:text-[#EFE6D6]">
+        <h1 className="text-3xl font-extrabold font-mono tracking-tight text-[var(--ink)]">
           Public Shipment Journey
         </h1>
-        <p className="text-xs font-mono text-[#777168] dark:text-[#A3998B] leading-relaxed">
+        <p className="text-xs font-mono text-[var(--ink-muted)] leading-relaxed">
           Verify consignment transit progression across distribution hubs and linehaul corridors with cryptographic hash chain integrity.
         </p>
 
         <form onSubmit={handleSearch} className="flex gap-2 max-w-lg mx-auto pt-2">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[#A29B90] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[var(--ink-subtle)] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={trackingNumber}
               onChange={(e) => setTrackingNumber(e.target.value)}
               placeholder="e.g. LF-2026-BOM001"
-              className="w-full pl-10 pr-4 py-2.5 bg-[#FBF8F2] dark:bg-[#232521] border border-[#DDD3C5] dark:border-[#342F28] rounded-xl text-xs font-mono font-bold text-[#25231F] dark:text-[#EFE6D6] placeholder:text-[#A29B90] focus:outline-hidden focus:border-[#B76E43]"
+              className="w-full pl-10 pr-4 py-2.5 bg-[var(--surface)] border border-[var(--border)] rounded-xl text-xs font-mono font-bold text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus:outline-hidden focus:border-[var(--accent)]"
               style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
             />
           </div>
@@ -152,7 +152,7 @@ export const PublicTrackingPage: React.FC = () => {
       </div>
 
       {error && (
-        <div className="p-4 rounded-xl bg-[#F9ECEB] dark:bg-[#2B1D1C] border border-[#E6BCB8] dark:border-[#4B2E2C] text-[#B65349] dark:text-[#C9665B] flex items-center gap-3 text-xs font-mono max-w-lg mx-auto">
+        <div className="p-4 rounded-xl bg-[var(--accent-subtle)] border border-[#E6BCB8] text-[var(--accent)] flex items-center gap-3 text-xs font-mono max-w-lg mx-auto">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
@@ -160,24 +160,24 @@ export const PublicTrackingPage: React.FC = () => {
 
       {data && (
         <div
-          className="rounded-3xl border bg-[#FBF8F2] dark:bg-[#232521] border-[#DDD3C5] dark:border-[#342F28] overflow-hidden space-y-6 p-6 sm:p-8"
+          className="rounded-3xl border bg-[var(--surface)] border-[var(--border)] overflow-hidden space-y-6 p-6 sm:p-8"
           style={{ boxShadow: 'var(--shadow-editorial)' }}
         >
           {/* Top Banner */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#DDD3C5] dark:border-[#342F28]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[var(--border)]">
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-mono font-bold uppercase text-[#777168] dark:text-[#A3998B] tracking-wider">
+                <span className="text-[10px] font-mono font-bold uppercase text-[var(--ink-muted)] tracking-wider">
                   Consignment Tracking Code
                 </span>
                 {isLiveActive && (
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#EDF5EE] dark:bg-[#1A261B] text-[#558A59] dark:text-[#6CA570] border border-[#C4DFC6] dark:border-[#2C402E]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#558A59] dark:bg-[#6CA570] animate-ping" />
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[var(--accent-2-subtle)] text-[var(--accent-2)] border border-[#C4DFC6]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#558A59] animate-ping" />
                     LIVE SSE GPS FEED
                   </span>
                 )}
               </div>
-              <h2 className="text-2xl font-black font-mono tracking-tight text-[#25231F] dark:text-[#EFE6D6] mt-1">
+              <h2 className="text-2xl font-black font-mono tracking-tight text-[var(--ink)] mt-1">
                 {data.tracking_number}
               </h2>
             </div>
@@ -188,21 +188,21 @@ export const PublicTrackingPage: React.FC = () => {
 
           {/* Quick Metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
-            <div className="p-3.5 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28]">
-              <span className="text-[10px] uppercase font-bold text-[#777168] dark:text-[#A3998B]">Origin Hub</span>
-              <p className="text-sm font-bold text-[#25231F] dark:text-[#EFE6D6] mt-0.5">{data.origin_city}</p>
+            <div className="p-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
+              <span className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Origin Hub</span>
+              <p className="text-sm font-bold text-[var(--ink)] mt-0.5">{data.origin_city}</p>
             </div>
-            <div className="p-3.5 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28]">
-              <span className="text-[10px] uppercase font-bold text-[#777168] dark:text-[#A3998B]">Destination Hub</span>
-              <p className="text-sm font-bold text-[#25231F] dark:text-[#EFE6D6] mt-0.5">{data.destination_city}</p>
+            <div className="p-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
+              <span className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Destination Hub</span>
+              <p className="text-sm font-bold text-[var(--ink)] mt-0.5">{data.destination_city}</p>
             </div>
-            <div className="p-3.5 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28]">
-              <span className="text-[10px] uppercase font-bold text-[#777168] dark:text-[#A3998B]">Manifested On</span>
-              <p className="text-sm font-bold text-[#25231F] dark:text-[#EFE6D6] mt-0.5">{data.booking_date.slice(0, 10)}</p>
+            <div className="p-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
+              <span className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Manifested On</span>
+              <p className="text-sm font-bold text-[var(--ink)] mt-0.5">{data.booking_date.slice(0, 10)}</p>
             </div>
-            <div className="p-3.5 rounded-xl bg-[#F4EFE7] dark:bg-[#1E201C] border border-[#DDD3C5] dark:border-[#342F28]">
-              <span className="text-[10px] uppercase font-bold text-[#777168] dark:text-[#A3998B]">Target Handover</span>
-              <p className="text-sm font-bold text-[#B76E43] dark:text-[#D07A4F] mt-0.5">
+            <div className="p-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
+              <span className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Target Handover</span>
+              <p className="text-sm font-bold text-[var(--accent)] mt-0.5">
                 {data.expected_delivery_date ? data.expected_delivery_date.slice(0, 10) : 'In Linehaul Transit'}
               </p>
             </div>
@@ -211,12 +211,12 @@ export const PublicTrackingPage: React.FC = () => {
           {/* Interactive Route Map */}
           <div>
             <div className="flex items-center justify-between mb-3 text-xs font-mono">
-              <span className="font-bold uppercase tracking-wider text-[#25231F] dark:text-[#EFE6D6]">
+              <span className="font-bold uppercase tracking-wider text-[var(--ink)]">
                 Geographical Transit Route Map
               </span>
-              <span className="text-[#777168] dark:text-[#A3998B]">Hub Checkpoint Coordinates</span>
+              <span className="text-[var(--ink-muted)]">Hub Checkpoint Coordinates</span>
             </div>
-            <div className="rounded-2xl overflow-hidden border border-[#DDD3C5] dark:border-[#342F28]">
+            <div className="rounded-2xl overflow-hidden border border-[var(--border)]">
               <LeafletMap
                 originLat={data.origin_lat}
                 originLng={data.origin_lng}
@@ -233,26 +233,26 @@ export const PublicTrackingPage: React.FC = () => {
 
           {/* Milestone Timeline */}
           <div>
-            <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#25231F] dark:text-[#EFE6D6] mb-4">
+            <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[var(--ink)] mb-4">
               Chronological Milestone Audit Log
             </h3>
-            <div className="space-y-3 relative before:absolute before:inset-0 before:left-3 before:w-0.5 before:bg-[#DDD3C5] dark:before:bg-[#342F28]">
+            <div className="space-y-3 relative before:absolute before:inset-0 before:left-3 before:w-0.5 before:bg-[#DDD3C5]">
               {data.milestones.map((m, idx) => (
                 <div key={idx} className="relative flex items-start gap-4 pl-7 text-xs font-mono">
-                  <div className="absolute left-1.5 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-[#FBF8F2] dark:bg-[#232521] border-3 border-[#B76E43] dark:border-[#D07A4F] shrink-0" />
-                  <div className="p-3.5 rounded-xl border border-[#DDD3C5]/80 dark:border-[#342F28]/80 bg-[#F4EFE7]/60 dark:bg-[#1E201C]/60 flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="absolute left-1.5 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-[var(--surface)] border-3 border-[var(--accent)] shrink-0" />
+                  <div className="p-3.5 rounded-xl border border-[var(--border)]/80 bg-[var(--bg)]/60 flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2">
                         <StatusBadge status={m.status} size="sm" />
                         {m.location && (
-                          <span className="font-bold text-[#25231F] dark:text-[#EFE6D6]">@ {m.location}</span>
+                          <span className="font-bold text-[var(--ink)]">@ {m.location}</span>
                         )}
                       </div>
                       {m.remarks && (
-                        <p className="text-[#777168] dark:text-[#A3998B] mt-1">{m.remarks}</p>
+                        <p className="text-[var(--ink-muted)] mt-1">{m.remarks}</p>
                       )}
                     </div>
-                    <div className="text-[11px] text-[#A29B90] shrink-0 font-mono">
+                    <div className="text-[11px] text-[var(--ink-subtle)] shrink-0 font-mono">
                       {new Date(m.timestamp).toLocaleString()}
                     </div>
                   </div>

@@ -372,9 +372,9 @@ export const LinehaulPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setBagModalOpen(true)}
-                className="inline-flex items-center gap-2 px-3.5 py-2 bg-[#FBF8F2] dark:bg-[#232521] border border-[#DDD3C5] dark:border-[#342F28] hover:border-[#B76E43] text-[#25231F] dark:text-[#EFE6D6] font-semibold text-xs rounded-xl shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] transition-colors"
+                className="inline-flex items-center gap-2 px-3.5 py-2 bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--accent)] text-[var(--ink)] font-semibold text-xs rounded-xl shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] transition-colors"
               >
-                <Plus className="w-4 h-4 text-[#B76E43]" />
+                <Plus className="w-4 h-4 text-[var(--accent)]" />
                 New Bag
               </button>
               <button
@@ -392,37 +392,37 @@ export const LinehaulPage: React.FC = () => {
 
       {/* Banners */}
       {bannerMsg && (
-        <div className="bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 px-4 py-3 rounded-xl text-xs flex items-center justify-between shadow-[1.5px_2px_0_#A7F3D0]">
+        <div className="bg-emerald-50/80 border border-emerald-300 text-emerald-800 px-4 py-3 rounded-xl text-xs flex items-center justify-between shadow-[1.5px_2px_0_#A7F3D0]">
           <span className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             {bannerMsg}
           </span>
-          <button onClick={() => setBannerMsg(null)} className="text-emerald-700 dark:text-emerald-300 hover:underline text-xs font-semibold">
+          <button onClick={() => setBannerMsg(null)} className="text-emerald-700 hover:underline text-xs font-semibold">
             Dismiss
           </button>
         </div>
       )}
       {errorMsg && (
-        <div className="bg-rose-50/80 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-300 px-4 py-3 rounded-xl text-xs flex items-center justify-between shadow-[1.5px_2px_0_#FECDD3]">
+        <div className="bg-rose-50/80 border border-rose-300 text-rose-800 px-4 py-3 rounded-xl text-xs flex items-center justify-between shadow-[1.5px_2px_0_#FECDD3]">
           <span className="flex items-center gap-2">
-            <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+            <XCircle className="w-4 h-4 text-rose-600" />
             {errorMsg}
           </span>
-          <button onClick={() => setErrorMsg(null)} className="text-rose-700 dark:text-rose-300 hover:underline text-xs font-semibold">
+          <button onClick={() => setErrorMsg(null)} className="text-rose-700 hover:underline text-xs font-semibold">
             Dismiss
           </button>
         </div>
       )}
 
       {/* Tabs */}
-      <div className="flex border-b border-[#DDD3C5] dark:border-[#342F28] gap-6 overflow-x-auto">
+      <div className="flex border-b border-[var(--border)] gap-6 overflow-x-auto">
         <button
           type="button"
           onClick={() => setActiveTab('manifests')}
           className={`pb-3 text-xs font-mono font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-2 ${
             activeTab === 'manifests'
-              ? 'border-[#B76E43] text-[#B76E43]'
-              : 'border-transparent text-[#777168] dark:text-[#A3998B] hover:text-[#25231F] dark:hover:text-[#EFE6D6]'
+              ? 'border-[var(--accent)] text-[var(--accent)]'
+              : 'border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]'
           }`}
         >
           <Truck className="w-4 h-4" />
@@ -435,8 +435,8 @@ export const LinehaulPage: React.FC = () => {
               onClick={() => setActiveTab('bags')}
               className={`pb-3 text-xs font-mono font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-2 ${
                 activeTab === 'bags'
-                  ? 'border-[#B76E43] text-[#B76E43]'
-                  : 'border-transparent text-[#777168] dark:text-[#A3998B] hover:text-[#25231F] dark:hover:text-[#EFE6D6]'
+                  ? 'border-[var(--accent)] text-[var(--accent)]'
+                  : 'border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]'
               }`}
             >
               <Boxes className="w-4 h-4" />
@@ -447,8 +447,8 @@ export const LinehaulPage: React.FC = () => {
               onClick={() => setActiveTab('discrepancies')}
               className={`pb-3 text-xs font-mono font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-2 ${
                 activeTab === 'discrepancies'
-                  ? 'border-[#B76E43] text-[#B76E43]'
-                  : 'border-transparent text-[#777168] dark:text-[#A3998B] hover:text-[#25231F] dark:hover:text-[#EFE6D6]'
+                  ? 'border-[var(--accent)] text-[var(--accent)]'
+                  : 'border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]'
               }`}
             >
               <AlertTriangle className="w-4 h-4" />
@@ -460,16 +460,16 @@ export const LinehaulPage: React.FC = () => {
 
       {/* Tab Content */}
       {loading ? (
-        <div className="p-4 sm:p-12 text-center bg-[#FBF8F2] dark:bg-[#232521] rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] text-stone-500 font-mono text-xs shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)]">
+        <div className="p-4 sm:p-12 text-center bg-[var(--surface)] rounded-2xl border border-[var(--border)] text-stone-500 font-mono text-xs shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)]">
           Loading linehaul operations...
         </div>
       ) : activeTab === 'manifests' ? (
-        <div className="bg-[#FBF8F2] dark:bg-[#232521] rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] overflow-hidden">
+        <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] overflow-hidden">
           {manifests.length === 0 ? (
             <div className="p-4 sm:p-12 text-center text-stone-500">
               <Truck className="w-10 h-10 text-stone-400 mx-auto mb-3" />
-              <p className="font-bold text-[#25231F] dark:text-[#EFE6D6]">No linehaul manifests found</p>
-              <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
+              <p className="font-bold text-[var(--ink)]">No linehaul manifests found</p>
+              <p className="text-xs text-stone-500 mt-1">
                 Create a branch-to-branch manifest to consolidate bags and dispatch fleet vehicles.
               </p>
             </div>
@@ -477,7 +477,7 @@ export const LinehaulPage: React.FC = () => {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-[#F4EFE7] dark:bg-[#1D1F1B] border-b border-[#DDD3C5] dark:border-[#342F28] text-xs font-mono font-bold text-[#777168] dark:text-[#A3998B] uppercase tracking-wider">
+                  <tr className="bg-[var(--bg)] border-b border-[var(--border)] text-xs font-mono font-bold text-[var(--ink-muted)] uppercase tracking-wider">
                     <th className="py-3.5 px-6">Manifest</th>
                     <th className="py-3.5 px-6">Corridor</th>
                     <th className="py-3.5 px-6">Vehicle & Seal</th>
@@ -486,9 +486,9 @@ export const LinehaulPage: React.FC = () => {
                     <th className="py-3.5 px-6 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DDD3C5]/50 dark:divide-[#342F28]/50 text-sm">
+                <tbody className="divide-y divide-[#DDD3C5]/50 text-sm">
                   {manifests.map((m) => (
-                    <tr key={m.id} className="hover:bg-[#F4EFE7]/40 dark:hover:bg-[#1D1F1B]/40 transition-colors">
+                    <tr key={m.id} className="hover:bg-[var(--bg)]/40 transition-colors">
                       <td className="py-4 px-6">
                         <p className="font-mono font-bold text-slate-900">{m.manifest_number}</p>
                         <p className="text-xs text-slate-400">
@@ -565,17 +565,17 @@ export const LinehaulPage: React.FC = () => {
           )}
         </div>
       ) : activeTab === 'bags' ? (
-        <div className="bg-[#FBF8F2] dark:bg-[#232521] rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] overflow-hidden">
+        <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] overflow-hidden">
           {bags.length === 0 ? (
             <div className="p-4 sm:p-12 text-center text-stone-500">
               <Boxes className="w-10 h-10 text-stone-400 mx-auto mb-3" />
-              <p className="font-bold text-[#25231F] dark:text-[#EFE6D6]">No consolidation bags created</p>
+              <p className="font-bold text-[var(--ink)]">No consolidation bags created</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-[#F4EFE7] dark:bg-[#1D1F1B] border-b border-[#DDD3C5] dark:border-[#342F28] text-xs font-mono font-bold text-[#777168] dark:text-[#A3998B] uppercase tracking-wider">
+                  <tr className="bg-[var(--bg)] border-b border-[var(--border)] text-xs font-mono font-bold text-[var(--ink-muted)] uppercase tracking-wider">
                     <th className="py-3.5 px-6">Bag Code</th>
                     <th className="py-3.5 px-6">Corridor</th>
                     <th className="py-3.5 px-6">Contents</th>
@@ -584,18 +584,18 @@ export const LinehaulPage: React.FC = () => {
                     <th className="py-3.5 px-6 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DDD3C5]/50 dark:divide-[#342F28]/50 text-sm">
+                <tbody className="divide-y divide-[#DDD3C5]/50 text-sm">
                   {bags.map((bag) => (
-                    <tr key={bag.id} className="hover:bg-[#F4EFE7]/40 dark:hover:bg-[#1D1F1B]/40 transition-colors">
-                      <td className="py-4 px-6 font-mono font-bold text-[#25231F] dark:text-[#EFE6D6]">{bag.bag_code}</td>
-                      <td className="py-4 px-6 text-[#25231F] dark:text-[#EFE6D6]">
+                    <tr key={bag.id} className="hover:bg-[var(--bg)]/40 transition-colors">
+                      <td className="py-4 px-6 font-mono font-bold text-[var(--ink)]">{bag.bag_code}</td>
+                      <td className="py-4 px-6 text-[var(--ink)]">
                         {bag.origin_branch_name} → {bag.dest_branch_name}
                       </td>
                       <td className="py-4 px-6">
-                        <span className="font-semibold text-[#25231F] dark:text-[#EFE6D6]">{bag.parcel_count} parcels</span>
-                        <span className="text-xs text-stone-500 dark:text-stone-400 ml-2 font-mono">({bag.total_weight_kg.toFixed(1)} kg)</span>
+                        <span className="font-semibold text-[var(--ink)]">{bag.parcel_count} parcels</span>
+                        <span className="text-xs text-stone-500 ml-2 font-mono">({bag.total_weight_kg.toFixed(1)} kg)</span>
                       </td>
-                      <td className="py-4 px-6 font-mono text-xs text-stone-600 dark:text-stone-400">{bag.seal_number || '—'}</td>
+                      <td className="py-4 px-6 font-mono text-xs text-stone-600">{bag.seal_number || '—'}</td>
                       <td className="py-4 px-6">
                         <Badge status={bag.status} />
                       </td>
@@ -608,13 +608,13 @@ export const LinehaulPage: React.FC = () => {
                                   setAttachBagTarget(bag);
                                   setSelectedBagParcelIds([]);
                                 }}
-                                className="px-3 py-1.5 rounded-lg bg-[#EFE6D6] dark:bg-[#2E312B] text-[#25231F] dark:text-[#EFE6D6] hover:border-[#B76E43] border border-[#DDD3C5] dark:border-[#342F28] text-xs font-semibold"
+                                className="px-3 py-1.5 rounded-lg bg-[#EFE6D6] text-[var(--ink)] hover:border-[var(--accent)] border border-[var(--border)] text-xs font-semibold"
                               >
                                 Add Parcels
                               </button>
                               <button
                                 onClick={() => handleSealBag(bag)}
-                                className="px-3 py-1.5 rounded-lg bg-[#F4EFE7] dark:bg-[#1D1F1B] text-[#B76E43] border border-[#DDD3C5] dark:border-[#342F28] hover:border-[#B76E43] text-xs font-bold inline-flex items-center gap-1"
+                                className="px-3 py-1.5 rounded-lg bg-[var(--bg)] text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] text-xs font-bold inline-flex items-center gap-1"
                               >
                                 <Lock className="w-3.5 h-3.5" />
                                 Seal Bag
@@ -624,7 +624,7 @@ export const LinehaulPage: React.FC = () => {
                           {bag.status === 'RECEIVED' && (
                             <button
                               onClick={() => handleDebag(bag)}
-                              className="px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 hover:bg-emerald-100 text-xs font-semibold inline-flex items-center gap-1"
+                              className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100 text-xs font-semibold inline-flex items-center gap-1"
                             >
                               <Unlock className="w-3.5 h-3.5" />
                               De-bag at Dest
@@ -650,17 +650,17 @@ export const LinehaulPage: React.FC = () => {
               Log Transfer Discrepancy
             </button>
           </div>
-          <div className="bg-[#FBF8F2] dark:bg-[#232521] rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] overflow-hidden">
+          <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] overflow-hidden">
             {discrepancies.length === 0 ? (
               <div className="p-4 sm:p-12 text-center text-stone-500">
                 <ShieldCheck className="w-10 h-10 text-emerald-500 mx-auto mb-3" />
-                <p className="font-bold text-[#25231F] dark:text-[#EFE6D6]">Zero open transfer discrepancies</p>
+                <p className="font-bold text-[var(--ink)]">Zero open transfer discrepancies</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-[#F4EFE7] dark:bg-[#1D1F1B] border-b border-[#DDD3C5] dark:border-[#342F28] text-xs font-mono font-bold text-[#777168] dark:text-[#A3998B] uppercase tracking-wider">
+                    <tr className="bg-[var(--bg)] border-b border-[var(--border)] text-xs font-mono font-bold text-[var(--ink-muted)] uppercase tracking-wider">
                       <th className="py-3.5 px-6">Manifest / Parcel</th>
                       <th className="py-3.5 px-6">Type & Severity</th>
                       <th className="py-3.5 px-6">Description</th>
@@ -668,12 +668,12 @@ export const LinehaulPage: React.FC = () => {
                       <th className="py-3.5 px-6 text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#DDD3C5]/50 dark:divide-[#342F28]/50 text-sm">
+                  <tbody className="divide-y divide-[#DDD3C5]/50 text-sm">
                     {discrepancies.map((d) => (
-                      <tr key={d.id} className="hover:bg-[#F4EFE7]/40 dark:hover:bg-[#1D1F1B]/40 transition-colors">
+                      <tr key={d.id} className="hover:bg-[var(--bg)]/40 transition-colors">
                         <td className="py-4 px-6">
-                          <p className="font-mono font-semibold text-[#25231F] dark:text-[#EFE6D6]">{d.manifest_number || `M#${d.manifest_id}`}</p>
-                          <p className="text-xs text-stone-500 dark:text-stone-400 font-mono">{d.tracking_number || 'Manifest-level'}</p>
+                          <p className="font-mono font-semibold text-[var(--ink)]">{d.manifest_number || `M#${d.manifest_id}`}</p>
+                          <p className="text-xs text-stone-500 font-mono">{d.tracking_number || 'Manifest-level'}</p>
                         </td>
                         <td className="py-4 px-6">
                           <div className="flex items-center gap-2">
@@ -681,10 +681,10 @@ export const LinehaulPage: React.FC = () => {
                             <Badge status={d.severity} />
                           </div>
                         </td>
-                        <td className="py-4 px-6 max-w-md text-[#25231F] dark:text-[#EFE6D6]">
+                        <td className="py-4 px-6 max-w-md text-[var(--ink)]">
                           <p>{d.description}</p>
                           {d.resolution_notes && (
-                            <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-1 font-mono">Resolution: {d.resolution_notes}</p>
+                            <p className="text-xs text-emerald-700 mt-1 font-mono">Resolution: {d.resolution_notes}</p>
                           )}
                         </td>
                         <td className="py-4 px-6">
@@ -701,7 +701,7 @@ export const LinehaulPage: React.FC = () => {
                                   release_parcel_to_dest: false,
                                 });
                               }}
-                              className="px-3 py-1.5 rounded-lg bg-[#EFE6D6] dark:bg-[#2E312B] hover:border-[#B76E43] border border-[#DDD3C5] dark:border-[#342F28] text-[#25231F] dark:text-[#EFE6D6] text-xs font-semibold"
+                              className="px-3 py-1.5 rounded-lg bg-[#EFE6D6] hover:border-[var(--accent)] border border-[var(--border)] text-[var(--ink)] text-xs font-semibold"
                             >
                               Resolve
                             </button>

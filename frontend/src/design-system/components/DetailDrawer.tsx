@@ -45,29 +45,29 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
     <div className="fixed inset-0 z-50 overflow-hidden">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-[#1D1B18]/40 dark:bg-black/60 backdrop-blur-xs transition-opacity"
+        className="fixed inset-0 bg-[#2b2118]/40 backdrop-blur-xs transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
 
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
         <div
-          className={`w-screen ${widthClasses[width]} bg-[#FBF8F2] dark:bg-[#232521] border-l border-[#DDD3C5] dark:border-[#342F28] shadow-2xl flex flex-col`}
-          style={{ boxShadow: 'var(--shadow-editorial)' }}
+          className={`w-screen ${widthClasses[width]} bg-[var(--surface)] border-l border-[var(--border)] shadow-2xl flex flex-col text-[var(--ink)]`}
+          style={{ boxShadow: 'var(--shadow)' }}
           role="dialog"
           aria-modal="true"
         >
           {/* Drawer Header */}
-          <div className="px-6 py-5 border-b border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7] dark:bg-[#1E201C] flex items-center justify-between gap-4">
+          <div className="px-6 py-5 border-b border-[var(--border)] bg-[var(--bg)]/70 flex items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className="text-lg font-bold font-mono tracking-tight text-[#25231F] dark:text-[#EFE6D6] truncate">
+                <h3 className="text-lg font-heading font-semibold tracking-tight text-[var(--ink)] truncate">
                   {title}
                 </h3>
                 {badge}
               </div>
               {subtitle && (
-                <p className="text-xs text-[#777168] dark:text-[#A3998B] mt-0.5 truncate">
+                <p className="text-xs text-[var(--ink-muted)] mt-1 truncate">
                   {subtitle}
                 </p>
               )}
@@ -77,7 +77,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close panel"
-              className="p-1.5 rounded-lg border border-[#DDD3C5] dark:border-[#342F28] bg-[#FBF8F2] dark:bg-[#2D302A] text-[#777168] dark:text-[#A3998B] hover:text-[#25231F] dark:hover:text-[#EFE6D6] transition-colors"
+              className="p-2 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] transition-colors min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -90,7 +90,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
 
           {/* Optional Footer */}
           {footer && (
-            <div className="p-4 px-6 border-t border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7] dark:bg-[#1E201C] flex items-center justify-end gap-3">
+            <div className="p-4 px-6 border-t border-[var(--border)] bg-[var(--bg)]/70 flex items-center justify-end gap-3">
               {footer}
             </div>
           )}

@@ -49,24 +49,24 @@ export const CustomersPage: React.FC = () => {
         subtitle="Registered corporate clients, eCommerce merchants, and retail shippers."
       />
 
-      <div className="flex items-center gap-4 bg-[#FBF8F2] dark:bg-[#232521] p-4 rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)]">
+      <div className="flex items-center gap-4 bg-[var(--surface)] p-4 rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)]">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-[#777168] dark:text-[#A3998B] absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[var(--ink-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search customer by name, email, phone..."
-            className="w-full pl-10 pr-4 py-2 bg-[#F4EFE7]/50 dark:bg-[#1D1F1B] border border-[#DDD3C5] dark:border-[#342F28] rounded-xl text-xs font-mono text-[#25231F] dark:text-[#EFE6D6] focus:outline-none focus:border-[#B76E43]"
+            className="w-full pl-10 pr-4 py-2 bg-[var(--bg)]/50 border border-[var(--border)] rounded-xl text-xs font-mono text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
           />
         </div>
       </div>
 
-      <div className="bg-[#FBF8F2] dark:bg-[#232521] rounded-2xl border border-[#DDD3C5] dark:border-[#342F28] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] overflow-hidden">
+      <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-[#DDD3C5] dark:border-[#342F28] bg-[#F4EFE7] dark:bg-[#1D1F1B] text-[#777168] dark:text-[#A3998B] uppercase font-mono font-bold tracking-wider">
+              <tr className="border-b border-[var(--border)] bg-[var(--bg)] text-[var(--ink-muted)] uppercase font-mono font-bold tracking-wider">
                 <th className="py-3.5 px-6">Customer</th>
                 <th className="py-3.5 px-4">Contact</th>
                 <th className="py-3.5 px-4">Company & GST</th>
@@ -74,7 +74,7 @@ export const CustomersPage: React.FC = () => {
                 <th className="py-3.5 px-6 text-right">Shipment History</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#DDD3C5]/50 dark:divide-[#342F28]/50 font-medium">
+            <tbody className="divide-y divide-[#DDD3C5]/50 font-medium">
               {customers.map((c) => (
                 <tr key={c.id} className="hover:bg-slate-50/80">
                   <td className="py-4 px-6">
