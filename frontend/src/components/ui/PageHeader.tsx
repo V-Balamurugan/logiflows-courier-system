@@ -1,7 +1,6 @@
 import React from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Link, useInRouterContext } from 'react-router-dom';
-import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
 export interface BreadcrumbItem {

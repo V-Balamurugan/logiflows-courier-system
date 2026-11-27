@@ -1,7 +1,8 @@
 import React from 'react';
 import { Outlet, Link } from 'react-router-dom';
-import { Truck, Search, ShieldCheck } from 'lucide-react';
+import { Truck, Search } from 'lucide-react';
 import { Button } from '../components/ui/Button';
+import { Footer } from '../components/Footer';
 
 export const PublicLayout: React.FC = () => {
   return (
@@ -48,25 +49,8 @@ export const PublicLayout: React.FC = () => {
         <Outlet />
       </main>
 
-      {/* Light Cream Footer — Zero Dark Slate */}
-      <footer className="bg-[var(--color-paper-2)] text-[var(--color-ink-2)] py-12 border-t border-[var(--color-line)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-[var(--color-accent)] flex items-center justify-center text-[var(--color-paper)]">
-              <Truck className="w-4 h-4" />
-            </div>
-            <p className="text-xs sm:text-sm font-medium text-[var(--color-ink-2)]">
-              &copy; 2026 LogiFlows Courier Systems Inc. All rights reserved.
-            </p>
-          </div>
-          <div className="flex items-center gap-6 text-xs font-mono font-medium">
-            <span className="flex items-center gap-1.5 text-[var(--color-success)]">
-              <ShieldCheck className="w-4 h-4" />
-              <span>ISO 9001 & SOC2 Certified Logistics Platform</span>
-            </span>
-          </div>
-        </div>
-      </footer>
+      {/* Rich Logistics Editorial Footer */}
+      <Footer />
     </div>
   );
 };
