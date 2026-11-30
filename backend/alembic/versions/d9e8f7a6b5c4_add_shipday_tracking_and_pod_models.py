@@ -56,7 +56,7 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column('optimization_summary', sa.Text(), nullable=True))
 
     # 3. route_stops: priority, service_minutes
-    stop_priority_enum = sa.Enum('NORMAL', 'HIGH', 'VIP', 'FRAGILE', name='stoppriority')
+    stop_priority_enum = sa.Enum('NORMAL', 'HIGH', 'VIP', 'FRAGILE', name='stoppriority', create_type=False)
     with op.batch_alter_table('route_stops', schema=None) as batch_op:
         batch_op.add_column(
             sa.Column('priority', stop_priority_enum, server_default='NORMAL', nullable=False)
@@ -125,8 +125,8 @@ def upgrade() -> None:
     op.create_index(op.f('ix_driver_locations_recorded_at'), 'driver_locations', ['recorded_at'], unique=False)
 
     # 6. route_alerts table
-    route_alert_type_enum = sa.Enum('LATE', 'OFF_ROUTE', 'STALE_GPS', 'FAILED_DELIVERY', name='routealerttype')
-    alert_severity_enum = sa.Enum('INFO', 'WARNING', 'CRITICAL', name='alertseverity')
+    route_alert_type_enum = sa.Enum('LATE', 'OFF_ROUTE', 'STALE_GPS', 'FAILED_DELIVERY', name='routealerttype', create_type=False)
+    alert_severity_enum = sa.Enum('INFO', 'WARNING', 'CRITICAL', name='alertseverity', create_type=False)
     op.create_table(
         'route_alerts',
         sa.Column('id', sa.Integer(), nullable=False),
@@ -154,9 +154,9 @@ def upgrade() -> None:
     op.create_index(op.f('ix_route_alerts_created_at'), 'route_alerts', ['created_at'], unique=False)
 
     # 7. notifications table
-    notif_channel_enum = sa.Enum('SMS', 'WHATSAPP', 'EMAIL', name='notificationchannel')
-    notif_status_enum = sa.Enum('PENDING', 'SENT', 'FAILED', name='notificationstatus')
-    notif_provider_enum = sa.Enum('CONSOLE', 'MSG91', 'GUPSHUP', 'TWILIO', name='notificationprovider')
+    notif_channel_enum = sa.Enum('SMS', 'WHATSAPP', 'EMAIL', name='notificationchannel', create_type=False)
+    notif_status_enum = sa.Enum('PENDING', 'SENT', 'FAILED', name='notificationstatus', create_type=False)
+    notif_provider_enum = sa.Enum('CONSOLE', 'MSG91', 'GUPSHUP', 'TWILIO', name='notificationprovider', create_type=False)
     op.create_table(
         'notifications',
         sa.Column('id', sa.Integer(), nullable=False),
@@ -258,3 +258,15 @@ def downgrade() -> None:
     with op.batch_alter_table('users', schema=None) as batch_op:
         batch_op.drop_column('shift_end')
         batch_op.drop_column('shift_start')
+
+    bind = op.get_bind()
+    if bind.dialect.name == 'postgresql':
+        for enum_name in [
+            'notificationprovider',
+            'notificationstatus',
+            'notificationchannel',
+            'alertseverity',
+            'routealerttype',
+            'stoppriority',
+        ]:
+            op.execute(f"DROP TYPE IF EXISTS {enum_name};")
