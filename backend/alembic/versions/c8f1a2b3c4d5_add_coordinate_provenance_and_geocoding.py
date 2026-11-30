@@ -76,7 +76,7 @@ def upgrade() -> None:
             sa.Column(
                 'has_low_confidence_stops',
                 sa.Boolean(),
-                server_default=sa.text('0'),
+                server_default=sa.false(),
                 nullable=False,
             )
         )
