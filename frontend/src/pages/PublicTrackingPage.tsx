@@ -1,6 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, AlertTriangle, Radio, Compass, MapPin, Clock, ArrowRight } from 'lucide-react';
+import {
+  Search,
+  AlertTriangle,
+  Radio,
+  Compass,
+  MapPin,
+  Clock,
+  ArrowRight,
+  Truck,
+  Bike,
+  ShieldCheck,
+  CheckCircle2,
+  PenTool,
+  Camera,
+} from 'lucide-react';
 import { trackingApi } from '../api';
 import { PublicTrackingResponse } from '../types';
 import { StatusBadge } from '../design-system/components/StatusBadge';
@@ -186,6 +200,144 @@ export const PublicTrackingPage: React.FC = () => {
             </div>
           </div>
 
+          {/* LIVE COURIER DELIVERY HUD (When Out for Delivery) */}
+          {data.status === 'OUT_FOR_DELIVERY' && (
+            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-amber-50/80 to-[var(--surface-2)] border-2 border-[var(--accent)] shadow-xs space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-[var(--accent)] text-white flex items-center justify-center shrink-0 shadow-xs">
+                    {data.vehicle_type === 'BIKE' ? (
+                      <Bike className="w-5 h-5" />
+                    ) : (
+                      <Truck className="w-5 h-5" />
+                    )}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--accent)] text-white">
+                        COURIER ON THE MOVE
+                      </span>
+                      {data.vehicle_type && (
+                        <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                          {data.vehicle_type === 'BIKE' ? 'Bike Courier' : 'Delivery Van'}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="font-heading font-bold text-base text-[var(--ink)] mt-0.5">
+                      {data.driver_first_name
+                        ? `${data.driver_first_name} is delivering your package`
+                        : 'Your delivery agent is en route'}
+                    </h3>
+                  </div>
+                </div>
+
+                {data.live_eta_minutes != null && (
+                  <div className="text-right sm:border-l sm:border-[var(--border)] sm:pl-4">
+                    <span className="text-[10px] font-mono uppercase text-[var(--ink-muted)] block">
+                      Estimated Arrival
+                    </span>
+                    <span className="text-xl font-mono font-extrabold text-[var(--accent)]">
+                      ~{data.live_eta_minutes.toFixed(0)} min
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {data.stops_away != null && (
+                <div className="p-2.5 rounded-xl bg-white/70 border border-amber-200 text-xs font-mono flex items-center justify-between text-[var(--ink)]">
+                  <span className="text-[var(--ink-muted)]">Route Sequence Status:</span>
+                  <span className="font-bold text-[var(--accent)]">
+                    {data.stops_away === 0
+                      ? '🎯 Next Stop! You are next on the courier route'
+                      : `📦 ${data.stops_away} stops away before your address`}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* PROOF OF DELIVERY (POD) RECEIPT CARD (When Delivered) */}
+          {data.status === 'DELIVERED' && data.pod_recipient_name && (
+            <div className="p-5 rounded-2xl bg-emerald-50/70 border-2 border-emerald-500 shadow-xs space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-heading font-bold text-base text-emerald-950 leading-tight">
+                      Proof of Delivery Verified
+                    </h3>
+                    <p className="font-mono text-xs text-emerald-800">
+                      Cryptographically recorded handover receipt
+                    </p>
+                  </div>
+                </div>
+
+                <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-emerald-200 text-emerald-900">
+                  DELIVERED
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
+                <div className="p-3 rounded-xl bg-white/80 border border-emerald-200">
+                  <span className="text-[10px] text-emerald-800 uppercase block font-bold">
+                    Handed Over To
+                  </span>
+                  <span className="font-bold text-emerald-950 text-sm mt-0.5 block">
+                    {data.pod_recipient_name}
+                  </span>
+                </div>
+
+                {data.pod_delivered_at && (
+                  <div className="p-3 rounded-xl bg-white/80 border border-emerald-200">
+                    <span className="text-[10px] text-emerald-800 uppercase block font-bold">
+                      Delivered Timestamp
+                    </span>
+                    <span className="font-bold text-emerald-950 text-sm mt-0.5 block">
+                      {new Date(data.pod_delivered_at).toLocaleString()}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Signature and Confirmation Photo previews */}
+              {(data.pod_signature_url || data.pod_photo_url) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  {data.pod_signature_url && (
+                    <div className="p-3 rounded-xl bg-white/90 border border-emerald-200 space-y-1.5">
+                      <span className="text-[10px] font-mono uppercase font-bold text-emerald-800 flex items-center gap-1">
+                        <PenTool className="w-3.5 h-3.5" /> Customer Signature
+                      </span>
+                      <div className="h-20 bg-stone-50 rounded-lg border border-stone-200 flex items-center justify-center overflow-hidden p-2">
+                        <img
+                          src={data.pod_signature_url}
+                          alt="Recipient Signature"
+                          className="max-h-full object-contain"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {data.pod_photo_url && (
+                    <div className="p-3 rounded-xl bg-white/90 border border-emerald-200 space-y-1.5">
+                      <span className="text-[10px] font-mono uppercase font-bold text-emerald-800 flex items-center gap-1">
+                        <Camera className="w-3.5 h-3.5" /> Handover Confirmation Photo
+                      </span>
+                      <div className="h-20 bg-stone-50 rounded-lg border border-stone-200 flex items-center justify-center overflow-hidden">
+                        <img
+                          src={data.pod_photo_url}
+                          alt="Delivery Confirmation"
+                          className="max-h-full object-cover rounded"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Quick Metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
             <div className="p-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
@@ -227,6 +379,9 @@ export const PublicTrackingPage: React.FC = () => {
                 originName={data.origin_city}
                 destName={data.destination_city}
                 currentLocationName={data.current_location || 'Transit Hub'}
+                driverLat={data.status === 'OUT_FOR_DELIVERY' ? data.current_lat : undefined}
+                driverLng={data.status === 'OUT_FOR_DELIVERY' ? data.current_lng : undefined}
+                driverName={data.driver_first_name}
               />
             </div>
           </div>

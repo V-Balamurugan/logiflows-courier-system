@@ -4,9 +4,11 @@ from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
 from app.models.parcel import Parcel
+from app.models.proof_of_delivery import ProofOfDelivery
+from app.models.route import RouteStop
 from app.models.tracking import TrackingHistory
 from app.models.user import User
-from app.models.enums import ParcelStatus, UserRole
+from app.models.enums import ParcelStatus, RouteStopStatus, UserRole
 from app.services.state_machine import ShipmentStateMachine
 from app.schemas.tracking import (
     TrackingUpdateRequest,
@@ -61,6 +63,45 @@ class TrackingService:
             parcel.origin_branch.longitude if parcel.origin_branch else None
         )
 
+        # Dynamic live route context when out for delivery
+        driver_first_name: Optional[str] = None
+        veh_type_str: Optional[str] = None
+        live_eta: Optional[float] = None
+        stops_away_count: Optional[int] = None
+
+        if parcel.delivery_status == ParcelStatus.OUT_FOR_DELIVERY:
+            route_stop = (
+                db.query(RouteStop)
+                .filter(RouteStop.parcel_id == parcel.id, RouteStop.is_active == True)
+                .first()
+            )
+            if route_stop and route_stop.route:
+                route = route_stop.route
+                if route.driver and route.driver.full_name:
+                    driver_first_name = route.driver.full_name.strip().split()[0]
+                if route.vehicle:
+                    veh_type_str = route.vehicle.vehicle_type.value
+                live_eta = route_stop.eta_minutes_from_start
+                # Calculate stops away
+                prior_pending = [
+                    s for s in route.stops
+                    if s.sequence_order < route_stop.sequence_order and s.status in (RouteStopStatus.PENDING, RouteStopStatus.EN_ROUTE)
+                ]
+                stops_away_count = len(prior_pending)
+                if route.current_latitude and route.current_longitude:
+                    current_lat = route.current_latitude
+                    current_lng = route.current_longitude
+
+        # Check for proof of delivery if delivered
+        pod_rec = None
+        if parcel.delivery_status == ParcelStatus.DELIVERED:
+            pod_rec = (
+                db.query(ProofOfDelivery)
+                .filter(ProofOfDelivery.parcel_id == parcel.id)
+                .order_by(ProofOfDelivery.delivered_at.desc())
+                .first()
+            )
+
         return PublicTrackingResponse(
             tracking_number=parcel.tracking_number,
             status=parcel.delivery_status,
@@ -76,6 +117,14 @@ class TrackingService:
             current_lat=current_lat,
             current_lng=current_lng,
             current_location=parcel.current_location,
+            driver_first_name=driver_first_name,
+            vehicle_type=veh_type_str,
+            live_eta_minutes=live_eta,
+            stops_away=stops_away_count,
+            pod_recipient_name=pod_rec.recipient_name if pod_rec else None,
+            pod_delivered_at=pod_rec.delivered_at if pod_rec else None,
+            pod_signature_url=pod_rec.signature_url if pod_rec else None,
+            pod_photo_url=pod_rec.photo_url if pod_rec else None,
             milestones=milestones
         )
 

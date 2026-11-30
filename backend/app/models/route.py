@@ -23,6 +23,7 @@ from app.models.enums import (
     RouteStatus,
     RouteStopStatus,
     RouteStopType,
+    StopPriority,
 )
 
 
@@ -74,6 +75,8 @@ class DeliveryRoute(Base):
     total_stops = Column(Integer, default=0, nullable=False)
     completed_stops = Column(Integer, default=0, nullable=False)
     route_geometry = Column(Text, nullable=True)
+    planned_polyline = Column(Text, nullable=True)
+    optimization_summary = Column(Text, nullable=True)  # JSON formatted metadata
     notes = Column(Text, nullable=True)
     version_id = Column(Integer, default=1, nullable=False)
     idempotency_key = Column(String(128), unique=True, nullable=True, index=True)
@@ -145,6 +148,7 @@ class RouteStop(Base):
     )
     sequence_order = Column(Integer, nullable=False)
     stop_type = Column(SQLEnum(RouteStopType), default=RouteStopType.DELIVERY, nullable=False)
+    priority = Column(SQLEnum(StopPriority), default=StopPriority.NORMAL, nullable=False)
     status = Column(
         SQLEnum(RouteStopStatus), default=RouteStopStatus.PENDING, nullable=False, index=True
     )
@@ -174,6 +178,7 @@ class RouteStop(Base):
     time_window_end = Column(DateTime, nullable=True)
     waiting_time_min = Column(Float, default=0.0, nullable=False)
     service_duration_min = Column(Float, default=5.0, nullable=False)
+    service_minutes = Column(Float, default=5.0, nullable=False)
     estimated_arrival_at = Column(DateTime, nullable=True)
     arrived_at = Column(DateTime, nullable=True)
     completed_at = Column(DateTime, nullable=True)

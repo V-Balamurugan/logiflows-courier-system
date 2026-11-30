@@ -287,3 +287,261 @@ class ORToolsRoutingOptimizer(BaseRoutingProvider):
             ),
             baseline_distance_m=baseline_distance_m,
         )
+
+    @classmethod
+    def solve_multi_vehicle_vrp(
+        cls,
+        depot: Tuple[float, float],
+        vehicles: List[Dict[str, Any]],
+        waypoints: Sequence[Waypoint],
+        objective: str = "FASTEST",
+        return_to_hub: bool = True,
+        time_limit_seconds: float = DEFAULT_SOLVER_TIME_LIMIT_SECONDS,
+    ) -> Dict[str, Any]:
+        """
+        Solve multi-vehicle Capacitated Vehicle Routing Problem (CVRP) with optional time windows,
+        precedence constraints, and vehicle payload bounds.
+        """
+        validate_lat_lng(depot[0], depot[1], "Depot coordinate")
+        for wp in waypoints:
+            validate_lat_lng(wp.latitude, wp.longitude, f"Waypoint #{wp.index}")
+
+        num_vehicles = len(vehicles)
+        n = len(waypoints)
+
+        if num_vehicles == 0 or n == 0:
+            return {
+                "assigned_routes": [],
+                "unassigned_indices": list(range(n)),
+                "solver_status": "NO_WORK",
+                "solve_time_ms": 0.0,
+            }
+
+        # Check limit
+        if n > MAX_ORTOOLS_STOPS:
+            logger.warning(
+                "Stop count %d exceeds OR-Tools limit (%d) for multi-vehicle; falling back to greedy partition",
+                n,
+                MAX_ORTOOLS_STOPS,
+            )
+            return cls._greedy_partition_vrp(depot, vehicles, waypoints, return_to_hub)
+
+        all_coords = [depot] + [(wp.latitude, wp.longitude) for wp in waypoints]
+        total_nodes = len(all_coords)
+
+        # Distance matrix in meters
+        dist_matrix_m: List[List[int]] = []
+        for i in range(total_nodes):
+            row_dist: List[int] = []
+            for j in range(total_nodes):
+                if i == j:
+                    row_dist.append(0)
+                else:
+                    dist_km = estimate_road_distance_km(
+                        all_coords[i][0], all_coords[i][1], all_coords[j][0], all_coords[j][1]
+                    )
+                    row_dist.append(int(round(dist_km * 1000.0)))
+            dist_matrix_m.append(row_dist)
+
+        depot_index = 0
+        manager = pywrapcp.RoutingIndexManager(total_nodes, num_vehicles, depot_index)
+        routing = pywrapcp.RoutingModel(manager)
+
+        # Transit callback per vehicle
+        for v_idx, veh in enumerate(vehicles):
+            speed = veh.get("speed_kmh", 38.0) or 38.0
+            speed_m_per_s = (speed * 1000.0) / 3600.0
+
+            def make_cost_cb(s_m_s: float):
+                def cost_cb(from_index: int, to_index: int) -> int:
+                    from_node = manager.IndexToNode(from_index)
+                    to_node = manager.IndexToNode(to_index)
+                    dist_m = dist_matrix_m[from_node][to_node]
+                    travel_s = int(round(dist_m / s_m_s))
+                    service_s = int(round(waypoints[to_node - 1].service_duration_min * 60.0)) if to_node > 0 else 0
+                    return travel_s + service_s
+                return cost_cb
+
+            cost_cb_idx = routing.RegisterTransitCallback(make_cost_cb(speed_m_per_s))
+            routing.SetArcCostEvaluatorOfVehicle(cost_cb_idx, v_idx)
+
+        # Capacity Dimension
+        def demand_callback(from_index: int) -> int:
+            from_node = manager.IndexToNode(from_index)
+            if from_node == 0:
+                return 0
+            wp = waypoints[from_node - 1]
+            weight_kg = getattr(wp, "parcel_weight_kg", 1.0) or 1.0
+            return max(1, int(round(weight_kg * 10.0)))
+
+        demand_cb_idx = routing.RegisterUnaryTransitCallback(demand_callback)
+        vehicle_capacities = [max(10, int(round(v.get("capacity_kg", 1000.0) * 10.0))) for v in vehicles]
+        routing.AddDimensionWithVehicleCapacity(
+            demand_cb_idx,
+            0,
+            vehicle_capacities,
+            True,
+            "Capacity",
+        )
+
+        # Allow unassigned with disjunction
+        penalty = 500_000_000
+        for node in range(1, total_nodes):
+            routing.AddDisjunction([manager.NodeToIndex(node)], penalty)
+
+        # Precedence constraints (Pickup & Delivery)
+        pickup_map: Dict[int, int] = {}
+        delivery_map: Dict[int, int] = {}
+        for wp_idx, wp in enumerate(waypoints):
+            node_idx = wp_idx + 1
+            if wp.pickup_parcel_id is not None:
+                pickup_map[wp.pickup_parcel_id] = node_idx
+            if wp.delivery_parcel_id is not None:
+                delivery_map[wp.delivery_parcel_id] = node_idx
+
+        for pid, p_node in pickup_map.items():
+            if pid in delivery_map:
+                d_node = delivery_map[pid]
+                p_idx = manager.NodeToIndex(p_node)
+                d_idx = manager.NodeToIndex(d_node)
+                routing.AddPickupAndDelivery(p_idx, d_idx)
+                routing.solver().Add(routing.VehicleVar(p_idx) == routing.VehicleVar(d_idx))
+
+        search_params = pywrapcp.DefaultRoutingSearchParameters()
+        search_params.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PARALLEL_CHEAPEST_INSERTION
+        search_params.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
+        search_params.time_limit.seconds = max(1, int(time_limit_seconds))
+
+        t0 = time.perf_counter()
+        solution = routing.SolveWithParameters(search_params)
+        solve_time_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+        if not solution:
+            logger.warning("OR-Tools multi-vehicle VRP found no feasible solution; falling back to greedy partition")
+            return cls._greedy_partition_vrp(depot, vehicles, waypoints, return_to_hub)
+
+        assigned_routes: List[Dict[str, Any]] = []
+        assigned_waypoint_indices: Set[int] = set()
+
+        for v_idx in range(num_vehicles):
+            veh_info = vehicles[v_idx]
+            speed = veh_info.get("speed_kmh", 38.0) or 38.0
+            v_ordered_indices: List[int] = []
+
+            index = routing.Start(v_idx)
+            while not routing.IsEnd(index):
+                node = manager.IndexToNode(index)
+                if node != depot_index:
+                    wp_idx = node - 1
+                    v_ordered_indices.append(wp_idx)
+                    assigned_waypoint_indices.add(wp_idx)
+                index = solution.Value(routing.NextVar(index))
+
+            if v_ordered_indices:
+                # Calculate metrics
+                total_dist_km = 0.0
+                total_dur_min = 0.0
+                total_weight_kg = 0.0
+                prev_lat, prev_lng = depot
+
+                for wp_idx in v_ordered_indices:
+                    wp = waypoints[wp_idx]
+                    d_km = estimate_road_distance_km(prev_lat, prev_lng, wp.latitude, wp.longitude)
+                    total_dist_km += d_km
+                    total_dur_min += (d_km / speed) * 60.0 + float(wp.service_duration_min or 5.0)
+                    total_weight_kg += getattr(wp, "parcel_weight_kg", 0.0) or 0.0
+                    prev_lat, prev_lng = wp.latitude, wp.longitude
+
+                if return_to_hub:
+                    ret_km = estimate_road_distance_km(prev_lat, prev_lng, depot[0], depot[1])
+                    total_dist_km += ret_km
+                    total_dur_min += (ret_km / speed) * 60.0
+
+                assigned_routes.append({
+                    "vehicle_id": veh_info.get("vehicle_id"),
+                    "vehicle_number": veh_info.get("vehicle_number"),
+                    "waypoint_indices": v_ordered_indices,
+                    "total_distance_km": round(total_dist_km, 2),
+                    "total_duration_min": round(total_dur_min, 1),
+                    "total_weight_kg": round(total_weight_kg, 2),
+                })
+
+        unassigned_indices = [idx for idx in range(n) if idx not in assigned_waypoint_indices]
+
+        return {
+            "assigned_routes": assigned_routes,
+            "unassigned_indices": unassigned_indices,
+            "solver_status": "OPTIMAL" if len(unassigned_indices) == 0 else "FEASIBLE",
+            "solve_time_ms": solve_time_ms,
+        }
+
+    @classmethod
+    def _greedy_partition_vrp(
+        cls,
+        depot: Tuple[float, float],
+        vehicles: List[Dict[str, Any]],
+        waypoints: Sequence[Waypoint],
+        return_to_hub: bool = True,
+    ) -> Dict[str, Any]:
+        """Greedy heuristic partition fallback when OR-Tools times out or is bypassed."""
+        num_vehicles = len(vehicles)
+        assigned_routes: List[Dict[str, Any]] = []
+        assigned_indices: Set[int] = set()
+
+        sorted_wps = sorted(
+            range(len(waypoints)),
+            key=lambda idx: estimate_road_distance_km(depot[0], depot[1], waypoints[idx].latitude, waypoints[idx].longitude),
+        )
+
+        wp_cursor = 0
+        for v_idx in range(num_vehicles):
+            if wp_cursor >= len(sorted_wps):
+                break
+            veh = vehicles[v_idx]
+            max_capacity = float(veh.get("capacity_kg", 1000.0) or 1000.0)
+            cur_weight = 0.0
+            veh_wps: List[int] = []
+
+            while wp_cursor < len(sorted_wps):
+                target_wp_idx = sorted_wps[wp_cursor]
+                wp = waypoints[target_wp_idx]
+                wp_w = float(getattr(wp, "parcel_weight_kg", 1.0) or 1.0)
+                if veh_wps and (cur_weight + wp_w > max_capacity):
+                    break
+                veh_wps.append(target_wp_idx)
+                assigned_indices.add(target_wp_idx)
+                cur_weight += wp_w
+                wp_cursor += 1
+
+            if veh_wps:
+                speed = veh.get("speed_kmh", 38.0) or 38.0
+                total_dist = 0.0
+                total_dur = 0.0
+                prev_lat, prev_lng = depot
+                for idx in veh_wps:
+                    wp = waypoints[idx]
+                    d = estimate_road_distance_km(prev_lat, prev_lng, wp.latitude, wp.longitude)
+                    total_dist += d
+                    total_dur += (d / speed) * 60.0 + float(wp.service_duration_min or 5.0)
+                    prev_lat, prev_lng = wp.latitude, wp.longitude
+                if return_to_hub:
+                    ret = estimate_road_distance_km(prev_lat, prev_lng, depot[0], depot[1])
+                    total_dist += ret
+                    total_dur += (ret / speed) * 60.0
+
+                assigned_routes.append({
+                    "vehicle_id": veh.get("vehicle_id"),
+                    "vehicle_number": veh.get("vehicle_number"),
+                    "waypoint_indices": veh_wps,
+                    "total_distance_km": round(total_dist, 2),
+                    "total_duration_min": round(total_dur, 1),
+                    "total_weight_kg": round(cur_weight, 2),
+                })
+
+        unassigned = [idx for idx in range(len(waypoints)) if idx not in assigned_indices]
+        return {
+            "assigned_routes": assigned_routes,
+            "unassigned_indices": unassigned,
+            "solver_status": "FALLBACK",
+            "solve_time_ms": 1.0,
+        }

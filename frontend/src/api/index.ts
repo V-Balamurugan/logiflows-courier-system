@@ -26,6 +26,15 @@ import {
   RouteStopInput,
   RouteStopStatus,
   DeliveryRoute,
+  RouteAlert,
+  RouteTrailResponse,
+  ProofOfDelivery,
+  ProofOfDeliveryCreateRequest,
+  RouteImportStopsRequest,
+  RouteImportStopsResponse,
+  RouteAutoAssignRequest,
+  RouteAutoAssignResponse,
+  StreamTokenResponse,
 } from '../types';
 
 export const organizationApi = {
@@ -583,5 +592,47 @@ export const routeApi = {
     const res = await api.post<DeliveryRoute>(`/routes/${id}/cancel`, { cancellation_reason });
     return res.data;
   },
+  getStreamToken: async (): Promise<StreamTokenResponse> => {
+    const res = await api.post<StreamTokenResponse>('/routes/stream-token');
+    return res.data;
+  },
+  getRouteTrail: async (routeId: number): Promise<RouteTrailResponse> => {
+    const res = await api.get<RouteTrailResponse>(`/routes/${routeId}/trail`);
+    return res.data;
+  },
+  getRouteAlerts: async (routeId: number): Promise<RouteAlert[]> => {
+    const res = await api.get<RouteAlert[]>(`/routes/${routeId}/alerts`);
+    return res.data;
+  },
+  resolveRouteAlert: async (alertId: number): Promise<RouteAlert> => {
+    const res = await api.post<RouteAlert>(`/routes/alerts/${alertId}/resolve`);
+    return res.data;
+  },
+  importStops: async (data: RouteImportStopsRequest): Promise<RouteImportStopsResponse> => {
+    const res = await api.post<RouteImportStopsResponse>('/routes/import-stops', data);
+    return res.data;
+  },
+  getImportTemplateUrl: (): string => {
+    const baseUrl = import.meta.env.VITE_API_URL || '/api/v1';
+    return `${baseUrl}/routes/import-template`;
+  },
+  autoAssign: async (data: RouteAutoAssignRequest): Promise<RouteAutoAssignResponse> => {
+    const res = await api.post<RouteAutoAssignResponse>('/routes/auto-assign', data);
+    return res.data;
+  },
+  submitPod: async (
+    routeId: number,
+    stopId: number,
+    data: ProofOfDeliveryCreateRequest
+  ): Promise<ProofOfDelivery> => {
+    const res = await api.post<ProofOfDelivery>(`/routes/${routeId}/stops/${stopId}/pod`, data);
+    return res.data;
+  },
+  getPod: async (routeId: number, stopId: number): Promise<ProofOfDelivery> => {
+    const res = await api.get<ProofOfDelivery>(`/routes/${routeId}/stops/${stopId}/pod`);
+    return res.data;
+  },
 };
+
+export const routesApi = routeApi;
 

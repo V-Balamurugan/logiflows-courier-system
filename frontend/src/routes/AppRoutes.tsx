@@ -14,6 +14,8 @@ import { ParcelsPage } from '../pages/ParcelsPage';
 import { ParcelDetailPage } from '../pages/ParcelDetailPage';
 import { AssignmentsPage } from '../pages/AssignmentsPage';
 import { RoutesPage } from '../pages/RoutesPage';
+import { FleetLiveMapPage } from '../pages/FleetLiveMapPage';
+import { DriverModePage } from '../pages/DriverModePage';
 import { LinehaulPage } from '../pages/LinehaulPage';
 import { QRScannerPage } from '../pages/QRScannerPage';
 import { BranchesPage } from '../pages/BranchesPage';
@@ -59,6 +61,7 @@ export const AppRoutes: React.FC = () => {
             }
           >
             <Route path="/assignments" element={<AssignmentsPage />} />
+            <Route path="/driver" element={<DriverModePage />} />
             <Route path="/routes" element={<RoutesPage />} />
             <Route path="/linehaul" element={<LinehaulPage />} />
             <Route path="/qr-scanner" element={<QRScannerPage />} />
@@ -68,6 +71,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER']} />}
           >
+            <Route path="/live" element={<FleetLiveMapPage />} />
             <Route path="/branches" element={<BranchesPage />} />
             <Route path="/employees" element={<EmployeesPage />} />
             <Route path="/customers" element={<CustomersPage />} />

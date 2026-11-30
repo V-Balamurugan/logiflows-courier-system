@@ -37,6 +37,21 @@ class Settings(BaseSettings):
     OSRM_BASE_URL: str = "https://router.project-osrm.org"
     ROUTING_TIMEOUT_SECONDS: float = 8.0
     ROUTING_MAX_RETRIES: int = 2
+
+    # Redis Pub/Sub & Real-Time Telemetry
+    REDIS_URL: str = ""
+    OFF_ROUTE_THRESHOLD_METERS: float = 300.0
+    ROUTE_DELAY_THRESHOLD_MINUTES: float = 15.0
+    STALE_GPS_THRESHOLD_SECONDS: float = 120.0
+    TELEMETRY_RATE_LIMIT_SECONDS: float = 3.0
+
+    # Notification & Delivery Settings
+    NOTIFICATION_PROVIDER_DEFAULT: str = "CONSOLE"
+    MSG91_AUTH_KEY: str = ""
+    GUPSHUP_API_KEY: str = ""
+    TWILIO_ACCOUNT_SID: str = ""
+    TWILIO_AUTH_TOKEN: str = ""
+    REQUIRE_POD_FOR_DELIVERY: bool = False
     
     model_config = SettingsConfigDict(
         env_file=".env",

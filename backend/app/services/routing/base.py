@@ -56,6 +56,7 @@ class Waypoint:
     time_window_start_min: Optional[float] = None
     time_window_end_min: Optional[float] = None
     service_duration_min: float = STOP_SERVICE_MINUTES
+    parcel_weight_kg: float = 0.0
 
 
 def validate_lat_lng(lat: Optional[float], lng: Optional[float], label: str = "Coordinate") -> Tuple[float, float]:

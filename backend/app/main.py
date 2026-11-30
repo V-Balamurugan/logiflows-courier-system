@@ -22,6 +22,7 @@ from app.routers import (
     analytics,
     linehaul,
     routes,
+    webhooks,
 )
 
 
@@ -72,6 +73,7 @@ app.include_router(custody.router, prefix=settings.API_V1_STR)
 app.include_router(analytics.router, prefix=settings.API_V1_STR)
 app.include_router(linehaul.router, prefix=settings.API_V1_STR)
 app.include_router(routes.router, prefix=settings.API_V1_STR)
+app.include_router(webhooks.router, prefix=settings.API_V1_STR)
 
 
 @app.get("/", tags=["Health"])

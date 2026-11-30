@@ -1,19 +1,83 @@
+"""Real-time event broadcasting service with Redis Pub/Sub backend and in-memory queue fallback.
+
+Powers Server-Sent Events (SSE) for both route-specific feeds and tenant/branch fleet streams.
+Includes secure 60-second single-use stream tokens for EventSource clients without Authorization headers.
+"""
 import asyncio
+from datetime import datetime, timezone
 import json
-from typing import Dict, Set, Any
+import logging
+import secrets
+import time
+from typing import Any, Dict, List, Optional, Set
+
+from app.core.config import settings
+
+logger = logging.getLogger(__name__)
+
+try:
+    import redis.asyncio as aioredis
+except ImportError:
+    aioredis = None
+
+# Stream Token Expiration
+STREAM_TOKEN_TTL_SECONDS = 60
+_in_memory_stream_tokens: Dict[str, Dict[str, Any]] = {}
+
+
+def create_stream_token(
+    user_id: int,
+    organization_id: int,
+    role: str,
+    branch_id: Optional[int] = None,
+) -> str:
+    """Generate a single-use cryptographically random token valid for 60 seconds."""
+    token = f"st_{secrets.token_urlsafe(32)}"
+    now = time.time()
+    payload = {
+        "user_id": user_id,
+        "organization_id": organization_id,
+        "role": role,
+        "branch_id": branch_id,
+        "expires_at": now + STREAM_TOKEN_TTL_SECONDS,
+    }
+    _in_memory_stream_tokens[token] = payload
+    return token
+
+
+def verify_and_consume_stream_token(token: str) -> Optional[Dict[str, Any]]:
+    """Validate and atomically consume single-use stream token."""
+    if not token or not token.startswith("st_"):
+        return None
+
+    # Clean expired tokens lazily
+    now = time.time()
+    for k in list(_in_memory_stream_tokens.keys()):
+        if _in_memory_stream_tokens[k].get("expires_at", 0) < now:
+            _in_memory_stream_tokens.pop(k, None)
+
+    payload = _in_memory_stream_tokens.pop(token, None)
+    if not payload:
+        return None
+
+    if payload.get("expires_at", 0) < now:
+        return None
+
+    return payload
 
 
 class MilestoneBroadcaster:
     """
-    In-memory async pub/sub broadcaster for real-time shipment milestone updates.
+    Pub/Sub broadcaster for real-time shipment milestone updates.
     Powers Server-Sent Events (SSE) streaming with multi-subscriber support per tracking number.
     """
+
     def __init__(self):
         self._subscribers: Dict[str, Set[asyncio.Queue]] = {}
 
     def subscribe(self, tracking_number: str) -> asyncio.Queue:
         clean_tn = tracking_number.strip().upper()
-        q = asyncio.Queue()
+        q: asyncio.Queue = asyncio.Queue()
         if clean_tn not in self._subscribers:
             self._subscribers[clean_tn] = set()
         self._subscribers[clean_tn].add(q)
@@ -41,59 +105,162 @@ milestone_broadcaster = MilestoneBroadcaster()
 
 class RouteEventBroadcaster:
     """
-    In-memory async pub/sub broadcaster for real-time route lifecycle domain events:
+    High-availability pub/sub broadcaster for real-time route lifecycle domain events:
     ROUTE_DISPATCHED, DRIVER_ASSIGNED, ROUTE_STARTED, STOP_COMPLETED,
-    DELIVERY_FAILED, ETA_CHANGED, ROUTE_DELAYED, ROUTE_REOPTIMIZED.
+    DELIVERY_FAILED, ETA_CHANGED, ROUTE_DELAYED, ROUTE_REOPTIMIZED, DRIVER_LOCATION, ALERT.
+
+    Supports:
+    - Route-specific subscriptions (`subscribe(route_id)`)
+    - Fleet-level subscriptions scoped by organization and optional branch (`subscribe_fleet(org_id)`)
+    - Redis Pub/Sub integration with in-memory fallback.
     """
+
     def __init__(self):
-        self._subscribers: Dict[str, Set[asyncio.Queue]] = {}
+        self._route_subscribers: Dict[str, Set[asyncio.Queue]] = {}
+        self._fleet_subscribers: Dict[int, Set[asyncio.Queue]] = {}
         self._all_events_subscribers: Set[asyncio.Queue] = set()
+        self._redis: Optional[Any] = None
+
+    async def get_redis_client(self):
+        if self._redis is None and settings.REDIS_URL and aioredis:
+            try:
+                self._redis = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+            except Exception as e:
+                logger.warning("Failed to connect to Redis URL %s: %s", settings.REDIS_URL, e)
+                self._redis = None
+        return self._redis
 
     def subscribe(self, route_id_or_code: str) -> asyncio.Queue:
         key = str(route_id_or_code).strip().upper()
-        q = asyncio.Queue()
-        if key not in self._subscribers:
-            self._subscribers[key] = set()
-        self._subscribers[key].add(q)
+        q: asyncio.Queue = asyncio.Queue()
+        if key not in self._route_subscribers:
+            self._route_subscribers[key] = set()
+        self._route_subscribers[key].add(q)
         return q
 
     def unsubscribe(self, route_id_or_code: str, q: asyncio.Queue) -> None:
         key = str(route_id_or_code).strip().upper()
-        if key in self._subscribers:
-            self._subscribers[key].discard(q)
-            if not self._subscribers[key]:
-                del self._subscribers[key]
+        if key in self._route_subscribers:
+            self._route_subscribers[key].discard(q)
+            if not self._route_subscribers[key]:
+                del self._route_subscribers[key]
+
+    def subscribe_fleet(self, organization_id: int) -> asyncio.Queue:
+        q: asyncio.Queue = asyncio.Queue()
+        if organization_id not in self._fleet_subscribers:
+            self._fleet_subscribers[organization_id] = set()
+        self._fleet_subscribers[organization_id].add(q)
+        return q
+
+    def unsubscribe_fleet(self, organization_id: int, q: asyncio.Queue) -> None:
+        if organization_id in self._fleet_subscribers:
+            self._fleet_subscribers[organization_id].discard(q)
+            if not self._fleet_subscribers[organization_id]:
+                del self._fleet_subscribers[organization_id]
 
     def subscribe_all(self) -> asyncio.Queue:
-        q = asyncio.Queue()
+        q: asyncio.Queue = asyncio.Queue()
         self._all_events_subscribers.add(q)
         return q
 
     def unsubscribe_all(self, q: asyncio.Queue) -> None:
         self._all_events_subscribers.discard(q)
 
-    def broadcast(self, route_id_or_code: str, event_type: str, data: Dict[str, Any]) -> None:
+    def broadcast(
+        self,
+        route_id_or_code: str,
+        event_type: str,
+        data: Dict[str, Any],
+        organization_id: Optional[int] = None,
+    ) -> None:
+        """Broadcast route event locally and across Redis channel post-commit."""
         key = str(route_id_or_code).strip().upper()
         payload = {
             "event_type": event_type,
             "route_id": data.get("route_id"),
             "route_code": data.get("route_code"),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
             "data": data,
         }
-        # Route-specific subscribers
-        if key in self._subscribers:
-            for q in list(self._subscribers[key]):
+
+        # 1. Route-specific local subscribers
+        if key in self._route_subscribers:
+            for q in list(self._route_subscribers[key]):
                 try:
                     q.put_nowait(payload)
                 except Exception:
                     pass
-        # Broadcasters to global subscribers (e.g. testing or monitoring)
+
+        # 2. Fleet-level local subscribers
+        org_id = organization_id or data.get("organization_id")
+        if org_id and org_id in self._fleet_subscribers:
+            for q in list(self._fleet_subscribers[org_id]):
+                try:
+                    q.put_nowait(payload)
+                except Exception:
+                    pass
+
+        # 3. Global debug / monitor subscribers
         for q in list(self._all_events_subscribers):
             try:
                 q.put_nowait(payload)
             except Exception:
                 pass
 
+        # 4. Asynchronously broadcast to Redis if connected
+        if settings.REDIS_URL:
+            try:
+                loop = asyncio.get_event_loop()
+                if loop.is_running():
+                    loop.create_task(self._publish_redis(org_id, key, payload))
+            except Exception:
+                pass
+
+    def broadcast_fleet(self, organization_id: int, event_type: str, data: Dict[str, Any]) -> None:
+        """Broadcast an organization-scoped fleet event (e.g. driver GPS, alert)."""
+        payload = {
+            "event_type": event_type,
+            "organization_id": organization_id,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "data": data,
+        }
+        if organization_id in self._fleet_subscribers:
+            for q in list(self._fleet_subscribers[organization_id]):
+                try:
+                    q.put_nowait(payload)
+                except Exception:
+                    pass
+
+        for q in list(self._all_events_subscribers):
+            try:
+                q.put_nowait(payload)
+            except Exception:
+                pass
+
+        if settings.REDIS_URL:
+            try:
+                loop = asyncio.get_event_loop()
+                if loop.is_running():
+                    loop.create_task(self._publish_redis(organization_id, None, payload))
+            except Exception:
+                pass
+
+    async def _publish_redis(self, org_id: Optional[int], route_key: Optional[str], payload: Dict[str, Any]):
+        try:
+            r = await self.get_redis_client()
+            if r:
+                msg = json.dumps(payload)
+                if org_id:
+                    await r.publish(f"logiflows:events:fleet:{org_id}", msg)
+                if route_key:
+                    await r.publish(f"logiflows:events:route:{route_key}", msg)
+        except Exception as e:
+            logger.debug("Redis publish failed: %s", e)
+
 
 route_event_broadcaster = RouteEventBroadcaster()
 
+
+def broadcast_fleet(organization_id: int, event_type: str, data: Dict[str, Any]) -> None:
+    """Convenience helper to broadcast fleet events across organization."""
+    route_event_broadcaster.broadcast_fleet(organization_id, event_type, data)

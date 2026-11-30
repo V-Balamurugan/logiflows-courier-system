@@ -20,6 +20,12 @@ from app.models.enums import (
     RouteStopType,
     RouteStopStatus,
     RouteObjective,
+    StopPriority,
+    RouteAlertType,
+    AlertSeverity,
+    NotificationChannel,
+    NotificationStatus,
+    NotificationProvider,
 )
 from app.models.organization import Organization
 from app.models.branch import Branch
@@ -38,6 +44,10 @@ from app.models.linehaul import (
     TransferDiscrepancy,
 )
 from app.models.route import DeliveryRoute, RouteStop
+from app.models.proof_of_delivery import ProofOfDelivery
+from app.models.telemetry import DriverLocation, RouteAlert
+from app.models.notification import NotificationRecord
+from app.models.webhook import ApiKey, WebhookEndpoint, WebhookDelivery
 
 __all__ = [
     "Base",
@@ -61,6 +71,12 @@ __all__ = [
     "RouteStopType",
     "RouteStopStatus",
     "RouteObjective",
+    "StopPriority",
+    "RouteAlertType",
+    "AlertSeverity",
+    "NotificationChannel",
+    "NotificationStatus",
+    "NotificationProvider",
     "Organization",
     "Branch",
     "User",
@@ -78,5 +94,12 @@ __all__ = [
     "TransferDiscrepancy",
     "DeliveryRoute",
     "RouteStop",
+    "ProofOfDelivery",
+    "DriverLocation",
+    "RouteAlert",
+    "NotificationRecord",
+    "ApiKey",
+    "WebhookEndpoint",
+    "WebhookDelivery",
 ]
 

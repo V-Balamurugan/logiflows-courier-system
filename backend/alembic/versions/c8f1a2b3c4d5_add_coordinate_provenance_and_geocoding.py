@@ -51,6 +51,21 @@ new_objective_enum = sa.Enum(
 
 
 def upgrade() -> None:
+    bind = op.get_bind()
+    if bind.dialect.name == 'postgresql':
+        op.execute(
+            "DO $$ BEGIN CREATE TYPE coordinatesource AS ENUM "
+            "('VERIFIED_GPS', 'VERIFIED_GEOCODING', 'MANUAL', 'BRANCH_VICINITY_ESTIMATE'); "
+            "EXCEPTION WHEN duplicate_object THEN null; END $$;"
+        )
+        op.execute(
+            "DO $$ BEGIN CREATE TYPE coordinateverificationstatus AS ENUM "
+            "('VERIFIED', 'UNVERIFIED', 'FAILED'); "
+            "EXCEPTION WHEN duplicate_object THEN null; END $$;"
+        )
+        op.execute("ALTER TYPE routeobjective ADD VALUE IF NOT EXISTS 'SHORTEST_DISTANCE';")
+        op.execute("ALTER TYPE routeobjective ADD VALUE IF NOT EXISTS 'PRIORITY_FIRST';")
+
     # 1. DeliveryRoutes modifications
     with op.batch_alter_table('delivery_routes', schema=None) as batch_op:
         batch_op.alter_column(
@@ -184,19 +199,19 @@ def upgrade() -> None:
     conn.execute(
         sa.text(
             "UPDATE route_stops SET coordinate_source = 'BRANCH_VICINITY_ESTIMATE' "
-            "WHERE coordinate_source IS NULL OR coordinate_source = ''"
+            "WHERE coordinate_source IS NULL"
         )
     )
     conn.execute(
         sa.text(
             "UPDATE parcels SET origin_coordinate_source = 'BRANCH_VICINITY_ESTIMATE' "
-            "WHERE origin_coordinate_source IS NULL OR origin_coordinate_source = ''"
+            "WHERE origin_coordinate_source IS NULL"
         )
     )
     conn.execute(
         sa.text(
             "UPDATE parcels SET dest_coordinate_source = 'BRANCH_VICINITY_ESTIMATE' "
-            "WHERE dest_coordinate_source IS NULL OR dest_coordinate_source = ''"
+            "WHERE dest_coordinate_source IS NULL"
         )
     )
 

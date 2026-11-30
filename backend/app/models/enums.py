@@ -175,4 +175,48 @@ class CoordinateVerificationStatus(str, Enum):
     FAILED = "FAILED"
 
 
+class StopPriority(str, Enum):
+    """Priority classifications for route stops with optimization weights."""
+
+    NORMAL = "NORMAL"
+    HIGH = "HIGH"
+    VIP = "VIP"
+    FRAGILE = "FRAGILE"
+
+
+class RouteAlertType(str, Enum):
+    """System and telemetry alert events on active routes."""
+
+    LATE = "LATE"
+    OFF_ROUTE = "OFF_ROUTE"
+    STALE_GPS = "STALE_GPS"
+    FAILED_DELIVERY = "FAILED_DELIVERY"
+
+
+class AlertSeverity(str, Enum):
+    INFO = "INFO"
+    WARNING = "WARNING"
+    CRITICAL = "CRITICAL"
+
+
+class NotificationChannel(str, Enum):
+    SMS = "SMS"
+    WHATSAPP = "WHATSAPP"
+    EMAIL = "EMAIL"
+
+
+class NotificationStatus(str, Enum):
+    PENDING = "PENDING"
+    SENT = "SENT"
+    FAILED = "FAILED"
+
+
+class NotificationProvider(str, Enum):
+    CONSOLE = "CONSOLE"
+    MSG91 = "MSG91"
+    GUPSHUP = "GUPSHUP"
+    TWILIO = "TWILIO"
+
+
+
 

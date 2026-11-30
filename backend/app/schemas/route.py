@@ -1,16 +1,19 @@
 """Pydantic v2 request and response schemas for Phase 15 route optimization & execution."""
 from datetime import datetime
 import math
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.enums import (
+    AlertSeverity,
     CoordinateSource,
     CoordinateVerificationStatus,
+    RouteAlertType,
     RouteObjective,
     RouteStatus,
     RouteStopStatus,
     RouteStopType,
+    StopPriority,
 )
 
 
@@ -27,6 +30,10 @@ class RouteStopInput(BaseModel):
 
     parcel_id: Optional[int] = None
     stop_type: RouteStopType = RouteStopType.DELIVERY
+    priority: StopPriority = StopPriority.NORMAL
+    service_minutes: float = Field(5.0, ge=0.0, le=120.0)
+    time_window_start: Optional[datetime] = None
+    time_window_end: Optional[datetime] = None
     location_name: Optional[str] = Field(None, min_length=2, max_length=255)
     address: Optional[str] = Field(None, max_length=500)
     latitude: Optional[float] = Field(None, ge=-90.0, le=90.0)
@@ -163,6 +170,10 @@ class RoutePreviewStop(BaseModel):
     parcel_id: Optional[int] = None
     tracking_number: Optional[str] = None
     stop_type: RouteStopType
+    priority: StopPriority = StopPriority.NORMAL
+    service_minutes: float = 5.0
+    time_window_start: Optional[datetime] = None
+    time_window_end: Optional[datetime] = None
     location_name: str
     address: Optional[str] = None
     latitude: float
@@ -219,6 +230,10 @@ class RouteStopResponse(BaseModel):
     assignment_id: Optional[int] = None
     sequence_order: int
     stop_type: RouteStopType
+    priority: StopPriority = StopPriority.NORMAL
+    service_minutes: float = 5.0
+    time_window_start: Optional[datetime] = None
+    time_window_end: Optional[datetime] = None
     status: RouteStopStatus
     is_active: bool
     location_name: str
@@ -275,6 +290,13 @@ class DeliveryRouteResponse(BaseModel):
     total_stops: int
     completed_stops: int
     geometry_points: List[List[float]] = []
+    planned_polyline: Optional[str] = None
+    optimization_summary: Optional[str] = None
+    current_latitude: Optional[float] = None
+    current_longitude: Optional[float] = None
+    last_telemetry_at: Optional[datetime] = None
+    eta_source: Optional[str] = None
+    eta_calculated_at: Optional[datetime] = None
     notes: Optional[str] = None
     version_id: int
     idempotency_key: Optional[str] = None
@@ -358,3 +380,135 @@ class DriverTelemetryResponse(BaseModel):
     remaining_duration_min: float
     eta_source: str = "GPS_ADJUSTED"
     recalculated_at: datetime
+
+
+class StreamTokenResponse(BaseModel):
+    """Short-lived single-use authentication token for Server-Sent Events (SSE)."""
+
+    token: str
+    expires_in_seconds: int = 60
+    stream_url: str
+
+
+class RouteAlertResponse(BaseModel):
+    """Operational alert raised on an active delivery route."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    organization_id: int
+    route_id: int
+    driver_id: Optional[int] = None
+    alert_type: RouteAlertType
+    severity: AlertSeverity
+    message: str
+    metadata_json: Optional[str] = None
+    is_resolved: bool
+    resolved_at: Optional[datetime] = None
+    created_at: datetime
+
+
+class DriverLocationResponse(BaseModel):
+    """Driver location breadcrumb representation."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    organization_id: int
+    driver_id: int
+    route_id: Optional[int] = None
+    latitude: float
+    longitude: float
+    speed_kmh: float = 0.0
+    heading: float = 0.0
+    accuracy_m: Optional[float] = None
+    battery_pct: Optional[float] = None
+    is_charging: bool = False
+    recorded_at: datetime
+
+
+class RouteTrailResponse(BaseModel):
+    """Historical GPS telemetry breadcrumb trail for a route."""
+
+    route_id: int
+    points: List[DriverLocationResponse]
+    total_points: int
+
+
+class ProofOfDeliveryCreateRequest(BaseModel):
+    """Proof of delivery submission from delivery agent."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    recipient_name: str = Field(..., min_length=2, max_length=255)
+    signature_url: Optional[str] = None
+    photo_url: Optional[str] = None
+    notes: Optional[str] = Field(None, max_length=1000)
+    latitude: Optional[float] = Field(None, ge=-90.0, le=90.0)
+    longitude: Optional[float] = Field(None, ge=-180.0, le=180.0)
+    otp: Optional[str] = Field(None, min_length=4, max_length=10)
+
+
+class ProofOfDeliveryResponse(BaseModel):
+    """Proof of delivery receipt."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    organization_id: int
+    parcel_id: int
+    route_stop_id: Optional[int] = None
+    route_id: Optional[int] = None
+    driver_id: Optional[int] = None
+    recipient_name: str
+    signature_url: Optional[str] = None
+    photo_url: Optional[str] = None
+    notes: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    otp_verified: bool
+    delivered_at: datetime
+    created_at: datetime
+
+
+class RouteAutoAssignRequest(BaseModel):
+    """Request multi-vehicle fleet optimization and assignment."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    branch_id: int
+    parcel_ids: Optional[List[int]] = Field(None, min_length=1, max_length=200)
+    vehicle_ids: Optional[List[int]] = None
+    driver_ids: Optional[List[int]] = None
+    objective: RouteObjective = RouteObjective.FASTEST
+    return_to_hub: bool = True
+    time_limit_seconds: float = Field(5.0, ge=1.0, le=30.0)
+
+
+class RouteAutoAssignResponse(BaseModel):
+    """Multi-vehicle optimization outcome."""
+
+    branch_id: int
+    routes_created: List[DeliveryRouteResponse]
+    unassigned_parcel_ids: List[int] = []
+    total_vehicles_used: int
+    total_parcels_assigned: int
+    total_distance_km: float
+    total_estimated_duration_min: float
+    optimization_summary: Optional[str] = None
+
+
+class RouteImportStopsRequest(BaseModel):
+    """Bulk import stops with CSV/JSON payload."""
+
+    branch_id: int
+    stops_data: List[Dict[str, Any]] = Field(..., min_length=1, max_length=200)
+
+
+class RouteImportStopsResponse(BaseModel):
+    """Parsed and geocoded stops ready for route planning."""
+
+    branch_id: int
+    imported_stops: List[RouteStopInput]
+    geocoded_count: int
+    warnings: List[str] = []

@@ -304,6 +304,14 @@ export interface PublicTrackingResponse {
   current_lat?: number;
   current_lng?: number;
   current_location?: string;
+  driver_first_name?: string;
+  vehicle_type?: string;
+  live_eta_minutes?: number;
+  stops_away?: number;
+  pod_recipient_name?: string;
+  pod_delivered_at?: string;
+  pod_signature_url?: string;
+  pod_photo_url?: string;
   milestones: {
     status: ParcelStatus;
     location?: string;
@@ -603,4 +611,123 @@ export interface RouteAllocationRecommendationResponse {
   estimated_duration_min: number;
   recommended_drivers: DriverAllocationCandidate[];
   recommended_vehicles: VehicleAllocationCandidate[];
+}
+
+export type StopPriority = 'LOW' | 'STANDARD' | 'HIGH' | 'CRITICAL';
+export type RouteAlertType = 'OFF_ROUTE' | 'LATE' | 'STOP_OVERDUE' | 'BATTERY_LOW' | 'IDLE_TIMEOUT';
+export type AlertSeverity = 'INFO' | 'WARNING' | 'CRITICAL';
+
+export interface RouteAlert {
+  id: number;
+  route_id: number;
+  driver_id?: number;
+  alert_type: RouteAlertType;
+  severity: AlertSeverity;
+  message: string;
+  metadata_json?: string;
+  is_resolved: boolean;
+  resolved_at?: string;
+  created_at: string;
+}
+
+export interface DriverBreadcrumb {
+  latitude: number;
+  longitude: number;
+  speed_kmh?: number;
+  heading?: number;
+  accuracy_m?: number;
+  recorded_at: string;
+}
+
+export interface RouteTrailResponse {
+  route_id: number;
+  total_points: number;
+  breadcrumbs: DriverBreadcrumb[];
+}
+
+export interface ProofOfDelivery {
+  id: number;
+  route_stop_id: number;
+  route_id: number;
+  parcel_id: number;
+  recipient_name: string;
+  signature_url?: string;
+  photo_url?: string;
+  notes?: string;
+  otp_verified: boolean;
+  delivered_at: string;
+}
+
+export interface ProofOfDeliveryCreateRequest {
+  recipient_name: string;
+  signature_url?: string;
+  photo_url?: string;
+  notes?: string;
+  otp_code?: string;
+}
+
+export interface RouteImportStopItem {
+  location_name: string;
+  address?: string;
+  pincode: string;
+  latitude?: number;
+  longitude?: number;
+  priority?: StopPriority;
+  service_minutes?: number;
+  parcel_id?: number;
+  notes?: string;
+}
+
+export interface RouteImportStopsRequest {
+  branch_id: number;
+  stops_data: RouteImportStopItem[];
+}
+
+export interface RouteImportStopsResponse {
+  total_submitted: number;
+  valid_stops_count: number;
+  geocoded_count: number;
+  rejected_count: number;
+  stops: RouteStopInput[];
+  rejection_errors: string[];
+}
+
+export interface RouteAutoAssignRequest {
+  branch_id: number;
+  parcel_ids: number[];
+  vehicle_ids?: number[];
+  objective?: RouteObjective;
+  return_to_hub?: boolean;
+  time_limit_seconds?: number;
+}
+
+export interface AutoAssignedRoutePlan {
+  vehicle_id?: number;
+  vehicle_number?: string;
+  total_distance_km: number;
+  total_duration_min: number;
+  total_weight_kg: number;
+  parcel_ids: number[];
+  stops_count: number;
+  created_route_id?: number;
+  created_route_code?: string;
+}
+
+export interface RouteAutoAssignResponse {
+  branch_id: number;
+  total_parcels: number;
+  assigned_parcels: number;
+  unassigned_parcels: number;
+  unassigned_parcel_ids: number[];
+  solver_status: string;
+  solve_time_ms: number;
+  total_distance_km: number;
+  total_estimated_duration_min: number;
+  routes: AutoAssignedRoutePlan[];
+}
+
+export interface StreamTokenResponse {
+  token: string;
+  expires_at: string;
+  stream_url: string;
 }

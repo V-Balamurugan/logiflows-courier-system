@@ -19,35 +19,48 @@ from app.dependencies.auth_deps import (
 from app.models.assignment import DeliveryAssignment
 from app.models.branch import Branch
 from app.models.enums import (
+    AlertSeverity,
     AssignmentStatus,
     AssignmentType,
     CoordinateSource,
     CoordinateVerificationStatus,
     ManifestStatus,
     ParcelStatus,
+    RouteAlertType,
     RouteObjective,
     RouteStatus,
     RouteStopStatus,
     RouteStopType,
     ServiceType,
+    StopPriority,
     UserRole,
     VehicleStatus,
     VehicleType,
 )
 from app.models.linehaul import BagItem, LinehaulManifest, LinehaulManifestItem
 from app.models.parcel import Parcel
+from app.models.proof_of_delivery import ProofOfDelivery
 from app.models.route import DeliveryRoute, RouteStop
+from app.models.telemetry import DriverLocation, RouteAlert
 from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.schemas.route import (
     DeliveryRouteResponse,
     DriverAllocationCandidate,
+    DriverLocationResponse,
     DriverTelemetryInput,
     DriverTelemetryResponse,
+    ProofOfDeliveryCreateRequest,
+    ProofOfDeliveryResponse,
+    RouteAlertResponse,
     RouteAllocationRecommendationResponse,
+    RouteAutoAssignRequest,
+    RouteAutoAssignResponse,
     RouteCancelRequest,
     RouteCreateRequest,
     RouteDispatchRequest,
+    RouteImportStopsRequest,
+    RouteImportStopsResponse,
     RoutePreviewRequest,
     RoutePreviewResponse,
     RoutePreviewStop,
@@ -55,11 +68,13 @@ from app.schemas.route import (
     RouteStopInput,
     RouteStopResponse,
     RouteStopUpdateRequest,
+    RouteTrailResponse,
     VehicleAllocationCandidate,
 )
-from app.services.broadcaster import route_event_broadcaster
+from app.services.broadcaster import broadcast_fleet, route_event_broadcaster
 from app.services.geocoding_service import GeocodingService, normalize_address
 from app.services.routing.base import validate_lat_lng
+from app.services.routing.ortools_optimizer import ORToolsRoutingOptimizer
 from app.services.routing_providers import (
     VEHICLE_SPEED_KMH,
     RouteComputationResult,
@@ -120,6 +135,10 @@ class _ResolvedStopInput:
     confidence: Optional[float] = None
     verification_status: CoordinateVerificationStatus = CoordinateVerificationStatus.UNVERIFIED
     normalized_address: Optional[str] = None
+    stop_priority: StopPriority = StopPriority.NORMAL
+    service_minutes: float = 5.0
+    time_window_start: Optional[datetime] = None
+    time_window_end: Optional[datetime] = None
 
 
 class RouteService:
@@ -424,6 +443,10 @@ class RouteService:
                         confidence=0.85,
                         verification_status=CoordinateVerificationStatus.VERIFIED,
                         normalized_address=normalize_address(item.address or ""),
+                        stop_priority=getattr(item, "priority", StopPriority.NORMAL) or StopPriority.NORMAL,
+                        service_minutes=float(getattr(item, "service_minutes", 5.0) or 5.0),
+                        time_window_start=getattr(item, "time_window_start", None),
+                        time_window_end=getattr(item, "time_window_end", None),
                     )
                 )
                 continue
@@ -515,6 +538,10 @@ class RouteService:
                     confidence=conf,
                     verification_status=v_stat,
                     normalized_address=norm_addr,
+                    stop_priority=getattr(item, "priority", StopPriority.NORMAL) or (StopPriority.HIGH if parcel.service_type in PRIORITY_SERVICES else StopPriority.NORMAL),
+                    service_minutes=float(getattr(item, "service_minutes", 5.0) or 5.0),
+                    time_window_start=getattr(item, "time_window_start", None),
+                    time_window_end=getattr(item, "time_window_end", None),
                 )
             )
         return resolved
@@ -587,6 +614,10 @@ class RouteService:
                 assignment_id=s.assignment_id,
                 sequence_order=s.sequence_order,
                 stop_type=s.stop_type,
+                priority=getattr(s, "priority", StopPriority.NORMAL) or StopPriority.NORMAL,
+                service_minutes=float(getattr(s, "service_minutes", 5.0) or 5.0),
+                time_window_start=s.time_window_start,
+                time_window_end=s.time_window_end,
                 status=s.status,
                 is_active=s.is_active,
                 location_name=s.location_name,
@@ -640,6 +671,13 @@ class RouteService:
             total_stops=route.total_stops,
             completed_stops=route.completed_stops,
             geometry_points=RouteService._parse_geometry(route.route_geometry),
+            planned_polyline=route.planned_polyline,
+            optimization_summary=route.optimization_summary,
+            current_latitude=route.current_latitude,
+            current_longitude=route.current_longitude,
+            last_telemetry_at=route.last_telemetry_at,
+            eta_source=route.eta_source,
+            eta_calculated_at=route.eta_calculated_at,
             notes=route.notes,
             version_id=route.version_id,
             idempotency_key=route.idempotency_key,
@@ -867,6 +905,11 @@ class RouteService:
                         parcel_id=s.parcel.id if s.parcel else None,
                         sequence_order=seq_pos + 1,
                         stop_type=s.stop_type,
+                        priority=s.stop_priority,
+                        service_minutes=s.service_minutes,
+                        service_duration_min=s.service_minutes,
+                        time_window_start=s.time_window_start,
+                        time_window_end=s.time_window_end,
                         status=RouteStopStatus.PENDING,
                         is_active=(s.parcel is not None),
                         location_name=s.location_name,
@@ -2029,20 +2072,42 @@ class RouteService:
         if reported_ts.tzinfo is None:
             reported_ts = reported_ts.replace(tzinfo=timezone.utc)
 
-        # Reject out-of-order or stale telemetry older than last recorded telemetry
+        # Reject out-of-order telemetry older than last recorded telemetry
         if route.last_telemetry_at:
             prev_ts = route.last_telemetry_at
             if prev_ts.tzinfo is None:
                 prev_ts = prev_ts.replace(tzinfo=timezone.utc)
-            if reported_ts <= prev_ts:
+            if reported_ts < prev_ts:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail=f"Stale telemetry: timestamp {reported_ts.isoformat()} is older than or equal to last recorded telemetry ({prev_ts.isoformat()})",
+                    detail=f"Stale telemetry: timestamp {reported_ts.isoformat()} is older than last recorded telemetry ({prev_ts.isoformat()})",
+                )
+
+            # Rate limit check (minimum 1.0s between telemetry pings)
+            delta = (now - prev_ts).total_seconds()
+            if delta < 1.0:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Telemetry rate limit exceeded. Minimum interval between pings is 1.0s.",
                 )
 
         # Compute freshness
         age_seconds = max(0.0, (now - reported_ts).total_seconds())
         is_stale = age_seconds > 900.0  # 15 minutes freshness window
+
+        # Store DriverLocation breadcrumb
+        loc_record = DriverLocation(
+            organization_id=route.organization_id,
+            driver_id=current_user.id if current_user.role == UserRole.DELIVERY_AGENT else (route.driver_id or current_user.id),
+            route_id=route.id,
+            latitude=telemetry.latitude,
+            longitude=telemetry.longitude,
+            speed_kmh=float(telemetry.speed_kmh or 0.0),
+            heading=float(telemetry.heading_deg or 0.0),
+            accuracy_m=telemetry.accuracy_m,
+            recorded_at=reported_ts,
+        )
+        db.add(loc_record)
 
         # Calculate remaining stops
         mutable_stops = [
@@ -2079,10 +2144,74 @@ class RouteService:
 
             remaining_duration_min = round(cum_minutes, 1)
 
+        # Check off-route cross-track distance against planned route geometry or corridor points
+        geom_points = RouteService._parse_geometry(route.route_geometry)
+        if not geom_points or len(geom_points) < 2:
+            hub_pt = [float(route.branch.latitude), float(route.branch.longitude)] if route.branch and route.branch.latitude else None
+            stop_pts = [[float(s.latitude), float(s.longitude)] for s in route.stops if s.latitude is not None and s.longitude is not None]
+            geom_points = ([hub_pt] if hub_pt else []) + stop_pts
+
+        if geom_points and len(geom_points) >= 1:
+            min_dist_km = min(
+                estimate_road_distance_km(telemetry.latitude, telemetry.longitude, pt[0], pt[1])
+                for pt in geom_points
+            )
+            if min_dist_km > 0.3:  # > 300 meters off route
+                existing_off = (
+                    db.query(RouteAlert)
+                    .filter(
+                        RouteAlert.route_id == route.id,
+                        RouteAlert.alert_type == RouteAlertType.OFF_ROUTE,
+                        RouteAlert.is_resolved == False,
+                    )
+                    .first()
+                )
+                if not existing_off:
+                    off_alert = RouteAlert(
+                        organization_id=route.organization_id,
+                        route_id=route.id,
+                        driver_id=route.driver_id,
+                        alert_type=RouteAlertType.OFF_ROUTE,
+                        severity=AlertSeverity.WARNING,
+                        message=f"Driver is off planned route by {int(round(min_dist_km * 1000.0))}m",
+                        metadata_json=json.dumps({"distance_m": int(round(min_dist_km * 1000.0))}),
+                    )
+                    db.add(off_alert)
+                    route_event_broadcaster.broadcast(
+                        str(route.id),
+                        "ALERT_OFF_ROUTE",
+                        {"route_id": route.id, "distance_m": int(round(min_dist_km * 1000.0))},
+                        organization_id=route.organization_id,
+                    )
+
+        # Check for late alert (> 15 minutes delayed)
+        if remaining_duration_min > (float(route.estimated_duration_min or 0.0) + 15.0):
+            existing_late = (
+                db.query(RouteAlert)
+                .filter(
+                    RouteAlert.route_id == route.id,
+                    RouteAlert.alert_type == RouteAlertType.LATE,
+                    RouteAlert.is_resolved == False,
+                )
+                .first()
+            )
+            if not existing_late:
+                delay_m = round(remaining_duration_min - float(route.estimated_duration_min or 0.0), 1)
+                late_alert = RouteAlert(
+                    organization_id=route.organization_id,
+                    route_id=route.id,
+                    driver_id=route.driver_id,
+                    alert_type=RouteAlertType.LATE,
+                    severity=AlertSeverity.WARNING,
+                    message=f"Route is delayed by {delay_m} minutes",
+                    metadata_json=json.dumps({"delay_minutes": delay_m}),
+                )
+                db.add(late_alert)
+
         # Update route telemetry state
         route.current_latitude = telemetry.latitude
         route.current_longitude = telemetry.longitude
-        route.last_telemetry_at = now
+        route.last_telemetry_at = reported_ts
         route.eta_source = "GPS_ADJUSTED"
         route.eta_calculated_at = now
         route.updated_at = now
@@ -2099,17 +2228,26 @@ class RouteService:
                 "remaining_distance_km": round(remaining_dist_km, 2),
                 "remaining_duration_min": remaining_duration_min,
             },
+            organization_id=route.organization_id,
         )
-        if remaining_duration_min > (float(route.estimated_duration_min or 0.0) + 15.0):
-            route_event_broadcaster.broadcast(
-                str(route.id),
-                "ROUTE_DELAYED",
-                {
-                    "route_id": route.id,
-                    "route_code": route.route_code,
-                    "delay_minutes": round(remaining_duration_min - float(route.estimated_duration_min or 0.0), 1),
-                },
-            )
+
+        broadcast_fleet(
+            route.organization_id,
+            "FLEET_LOCATION_UPDATED",
+            {
+                "route_id": route.id,
+                "route_code": route.route_code,
+                "driver_id": route.driver_id,
+                "driver_name": route.driver.full_name if route.driver else None,
+                "latitude": telemetry.latitude,
+                "longitude": telemetry.longitude,
+                "heading": telemetry.heading_deg or 0.0,
+                "speed_kmh": telemetry.speed_kmh or 0.0,
+                "remaining_stops": remaining_count,
+                "status": route.status.value,
+                "timestamp": now.isoformat(),
+            },
+        )
 
         return DriverTelemetryResponse(
             route_id=route.id,
@@ -2124,4 +2262,380 @@ class RouteService:
             remaining_duration_min=remaining_duration_min,
             eta_source="GPS_ADJUSTED",
             recalculated_at=now,
+        )
+
+    @staticmethod
+    def get_trail(db: Session, current_user: User, route_id: int) -> RouteTrailResponse:
+        """Retrieve chronological breadcrumb GPS coordinates recorded for route."""
+        route = RouteService._get_route_scoped(db, current_user, route_id)
+        points = (
+            db.query(DriverLocation)
+            .filter(DriverLocation.route_id == route.id)
+            .order_by(DriverLocation.recorded_at.asc())
+            .all()
+        )
+        return RouteTrailResponse(
+            route_id=route.id,
+            points=[DriverLocationResponse.model_validate(p) for p in points],
+            total_points=len(points),
+        )
+
+    @staticmethod
+    def get_alerts(db: Session, current_user: User, route_id: int) -> List[RouteAlertResponse]:
+        """Retrieve operational alerts for an active or past route."""
+        route = RouteService._get_route_scoped(db, current_user, route_id)
+        alerts = (
+            db.query(RouteAlert)
+            .filter(RouteAlert.route_id == route.id)
+            .order_by(RouteAlert.created_at.desc())
+            .all()
+        )
+        return [RouteAlertResponse.model_validate(a) for a in alerts]
+
+    @staticmethod
+    def resolve_alert(db: Session, current_user: User, alert_id: int) -> RouteAlertResponse:
+        """Mark an operational alert as resolved."""
+        RouteService._ensure_manager(current_user)
+        alert = db.query(RouteAlert).filter(RouteAlert.id == alert_id).first()
+        if not alert:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
+        if current_user.role != UserRole.SUPER_ADMIN and alert.organization_id != current_user.organization_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
+
+        alert.is_resolved = True
+        alert.resolved_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(alert)
+        return RouteAlertResponse.model_validate(alert)
+
+    @staticmethod
+    def auto_assign(
+        db: Session, current_user: User, req: RouteAutoAssignRequest
+    ) -> RouteAutoAssignResponse:
+        """
+        Multi-vehicle fleet optimization: distribute unassigned parcels across available vehicles,
+        respecting capacities, shifts, and precedence constraints.
+        """
+        RouteService._ensure_manager(current_user)
+        branch = RouteService._validate_branch(db, current_user, req.branch_id)
+
+        # 1. Fetch eligible parcels
+        if req.parcel_ids:
+            parcels = (
+                db.query(Parcel)
+                .filter(
+                    Parcel.id.in_(req.parcel_ids),
+                    (Parcel.dest_branch_id == branch.id) | (Parcel.origin_branch_id == branch.id),
+                )
+                .all()
+            )
+        else:
+            active_pids = [
+                r[0]
+                for r in db.query(RouteStop.parcel_id)
+                .filter(RouteStop.parcel_id.isnot(None), RouteStop.is_active == True)
+                .all()
+            ]
+            parcels = (
+                db.query(Parcel)
+                .filter(
+                    Parcel.dest_branch_id == branch.id,
+                    Parcel.delivery_status.in_(DELIVERY_ELIGIBLE_STATUSES),
+                    ~Parcel.id.in_(active_pids) if active_pids else True,
+                )
+                .limit(100)
+                .all()
+            )
+
+        # 2. Fetch eligible vehicles
+        if req.vehicle_ids:
+            vehicles = (
+                db.query(Vehicle)
+                .filter(
+                    Vehicle.id.in_(req.vehicle_ids),
+                    Vehicle.organization_id == branch.organization_id,
+                )
+                .all()
+            )
+        else:
+            vehicles = (
+                db.query(Vehicle)
+                .filter(
+                    Vehicle.organization_id == branch.organization_id,
+                    Vehicle.branch_id == branch.id,
+                    Vehicle.status == VehicleStatus.AVAILABLE,
+                    Vehicle.is_active == True,
+                )
+                .all()
+            )
+
+        # 3. Fetch eligible drivers
+        if req.driver_ids:
+            drivers = (
+                db.query(User)
+                .filter(
+                    User.id.in_(req.driver_ids),
+                    User.organization_id == branch.organization_id,
+                )
+                .all()
+            )
+        else:
+            drivers = (
+                db.query(User)
+                .filter(
+                    User.organization_id == branch.organization_id,
+                    User.branch_id == branch.id,
+                    User.role == UserRole.DELIVERY_AGENT,
+                    User.is_active == True,
+                )
+                .all()
+            )
+
+        if not parcels or not vehicles:
+            return RouteAutoAssignResponse(
+                branch_id=branch.id,
+                routes_created=[],
+                unassigned_parcel_ids=[p.id for p in parcels],
+                total_vehicles_used=0,
+                total_parcels_assigned=0,
+                total_distance_km=0.0,
+                total_estimated_duration_min=0.0,
+                optimization_summary="No available parcels or vehicles to optimize",
+            )
+
+        # 4. Resolve stops
+        resolved_stops = RouteService._resolve_stops(
+            db=db,
+            current_user=current_user,
+            branch=branch,
+            stops_input=None,
+            parcel_ids_input=[p.id for p in parcels],
+            strict_lock_check=True,
+        )
+
+        waypoints = [
+            Waypoint(
+                index=idx,
+                latitude=s.latitude,
+                longitude=s.longitude,
+                label=s.location_name,
+                priority=s.priority,
+                service_duration_min=s.service_minutes,
+                parcel_weight_kg=getattr(s, "parcel_weight_kg", 0.0),
+            )
+            for idx, s in enumerate(resolved_stops)
+        ]
+
+        veh_specs = [
+            {
+                "vehicle_id": v.id,
+                "vehicle_number": v.vehicle_number,
+                "capacity_kg": float(v.max_weight_kg or 1000.0),
+                "speed_kmh": VEHICLE_SPEED_KMH.get(v.vehicle_type, 38.0),
+            }
+            for v in vehicles
+        ]
+
+        vrp_result = ORToolsRoutingOptimizer.solve_multi_vehicle_vrp(
+            depot=(float(branch.latitude), float(branch.longitude)),
+            vehicles=veh_specs,
+            waypoints=waypoints,
+            objective=req.objective.value,
+            return_to_hub=req.return_to_hub,
+            time_limit_seconds=req.time_limit_seconds,
+        )
+
+        created_routes: List[DeliveryRouteResponse] = []
+        now = datetime.now(timezone.utc)
+        driver_idx = 0
+
+        for assigned in vrp_result.get("assigned_routes", []):
+            wp_indices = assigned.get("waypoint_indices", [])
+            if not wp_indices:
+                continue
+
+            v_id = assigned.get("vehicle_id")
+            matched_vehicle = next((v for v in vehicles if v.id == v_id), None)
+            matched_driver = drivers[driver_idx] if driver_idx < len(drivers) else None
+            driver_idx += 1
+
+            sub_stops = [resolved_stops[idx] for idx in wp_indices]
+            sub_weight = round(sum(s.parcel_weight_kg for s in sub_stops), 2)
+
+            route_obj = DeliveryRoute(
+                route_code=RouteService._generate_route_code(db, branch),
+                organization_id=branch.organization_id,
+                branch_id=branch.id,
+                vehicle_id=matched_vehicle.id if matched_vehicle else None,
+                driver_id=matched_driver.id if matched_driver else None,
+                status=RouteStatus.PLANNED,
+                is_active_dispatch=False,
+                optimization_objective=req.objective,
+                provider_used="ortools_multi_vehicle",
+                is_fallback=vrp_result.get("solver_status") == "FALLBACK",
+                fallback_reason=None if vrp_result.get("solver_status") != "FALLBACK" else "Greedy partition used",
+                return_to_hub=req.return_to_hub,
+                start_latitude=float(branch.latitude),
+                start_longitude=float(branch.longitude),
+                total_distance_km=float(assigned.get("total_distance_km", 0.0)),
+                baseline_distance_km=float(assigned.get("total_distance_km", 0.0)),
+                distance_saved_km=0.0,
+                estimated_duration_min=float(assigned.get("total_duration_min", 0.0)),
+                total_weight_kg=sub_weight,
+                total_stops=len(sub_stops),
+                completed_stops=0,
+                notes=f"Auto-assigned multi-vehicle fleet optimization ({vrp_result.get('solver_status')})",
+                created_by_id=current_user.id,
+            )
+            db.add(route_obj)
+            db.flush()
+
+            cum_eta = 0.0
+            prev_lat, prev_lng = float(branch.latitude), float(branch.longitude)
+            speed = matched_vehicle.vehicle_type if matched_vehicle else VehicleType.VAN
+            speed_val = VEHICLE_SPEED_KMH.get(speed, 38.0)
+
+            geom_pts: List[List[float]] = [[prev_lat, prev_lng]]
+            for seq_pos, s in enumerate(sub_stops):
+                leg_km = estimate_road_distance_km(prev_lat, prev_lng, s.latitude, s.longitude)
+                leg_dur = (leg_km / speed_val) * 60.0 + float(s.service_minutes or 5.0)
+                cum_eta = round(cum_eta + leg_dur, 1)
+
+                db.add(
+                    RouteStop(
+                        route_id=route_obj.id,
+                        parcel_id=s.parcel.id if s.parcel else None,
+                        sequence_order=seq_pos + 1,
+                        stop_type=s.stop_type,
+                        priority=s.stop_priority,
+                        service_minutes=s.service_minutes,
+                        service_duration_min=s.service_minutes,
+                        time_window_start=s.time_window_start,
+                        time_window_end=s.time_window_end,
+                        status=RouteStopStatus.PENDING,
+                        is_active=(s.parcel is not None),
+                        location_name=s.location_name,
+                        address=s.address,
+                        latitude=s.latitude,
+                        longitude=s.longitude,
+                        coords_source=s.coords_source,
+                        coordinate_source=s.coordinate_source,
+                        confidence=s.confidence,
+                        verification_status=s.verification_status,
+                        normalized_address=s.normalized_address,
+                        last_verified_at=now,
+                        distance_from_prev_km=round(leg_km, 3),
+                        eta_minutes_from_start=cum_eta,
+                        estimated_arrival_at=now + timedelta(minutes=cum_eta),
+                        notes=s.notes,
+                    )
+                )
+                prev_lat, prev_lng = s.latitude, s.longitude
+                geom_pts.append([prev_lat, prev_lng])
+
+            if req.return_to_hub:
+                geom_pts.append([float(branch.latitude), float(branch.longitude)])
+
+            route_obj.route_geometry = json.dumps(geom_pts)
+            db.commit()
+            created_routes.append(RouteService.get_route(db, current_user, route_obj.id))
+
+        unassigned_pids = [
+            resolved_stops[u_idx].parcel.id
+            for u_idx in vrp_result.get("unassigned_indices", [])
+            if resolved_stops[u_idx].parcel
+        ]
+
+        total_dist = sum(r.total_distance_km for r in created_routes)
+        total_dur = sum(r.estimated_duration_min for r in created_routes)
+        total_parcels = sum(len(r.stops) for r in created_routes)
+
+        return RouteAutoAssignResponse(
+            branch_id=branch.id,
+            routes_created=created_routes,
+            unassigned_parcel_ids=unassigned_pids,
+            total_vehicles_used=len(created_routes),
+            total_parcels_assigned=total_parcels,
+            total_distance_km=round(total_dist, 2),
+            total_estimated_duration_min=round(total_dur, 1),
+            optimization_summary=f"Solver: {vrp_result.get('solver_status')}, solve_time: {vrp_result.get('solve_time_ms')}ms",
+        )
+
+    @staticmethod
+    def import_stops(
+        db: Session, current_user: User, req: RouteImportStopsRequest
+    ) -> RouteImportStopsResponse:
+        """
+        Bulk import stops from parsed tabular data with address normalization,
+        6-digit Indian PIN code validation, and geocoding.
+        """
+        import re
+
+        RouteService._ensure_manager(current_user)
+        branch = RouteService._validate_branch(db, current_user, req.branch_id)
+
+        imported_stops: List[RouteStopInput] = []
+        geocoded_count = 0
+        warnings: List[str] = []
+
+        for row_idx, row in enumerate(req.stops_data):
+            loc_name = str(row.get("location_name") or f"Stop #{row_idx + 1}").strip()
+            raw_addr = str(row.get("address") or "").strip()
+            pincode = str(row.get("pincode") or "").strip()
+
+            if pincode and not re.match(r"^[1-9][0-9]{5}$", pincode):
+                warnings.append(f"Row {row_idx + 1}: Invalid Indian PIN code '{pincode}'")
+
+            full_addr = f"{raw_addr}, {pincode}" if pincode and pincode not in raw_addr else raw_addr
+
+            lat = row.get("latitude")
+            lng = row.get("longitude")
+
+            if lat is not None and lng is not None:
+                try:
+                    f_lat, f_lng = float(lat), float(lng)
+                    validate_lat_lng(f_lat, f_lng, f"Row {row_idx + 1}")
+                except Exception:
+                    f_lat, f_lng = None, None
+            else:
+                f_lat, f_lng = None, None
+
+            if f_lat is None or f_lng is None:
+                if full_addr:
+                    geo = GeocodingService.geocode_address(full_addr)
+                    if geo and geo.get("latitude") is not None and geo.get("longitude") is not None:
+                        f_lat = float(geo["latitude"])
+                        f_lng = float(geo["longitude"])
+                        geocoded_count += 1
+
+            if f_lat is None or f_lng is None:
+                # Fallback to branch vicinity
+                v_lat, v_lng = derive_branch_vicinity_coords(float(branch.latitude), float(branch.longitude))
+                f_lat, f_lng = v_lat, v_lng
+                warnings.append(f"Row {row_idx + 1}: Could not verify coordinates for '{loc_name}', using depot vicinity")
+
+            raw_prio = str(row.get("priority") or "NORMAL").strip().upper()
+            prio = StopPriority.NORMAL
+            if raw_prio in StopPriority.__members__:
+                prio = StopPriority[raw_prio]
+
+            srv_min = float(row.get("service_minutes") or 5.0)
+
+            imported_stops.append(
+                RouteStopInput(
+                    location_name=loc_name,
+                    address=full_addr,
+                    latitude=round(f_lat, 6),
+                    longitude=round(f_lng, 6),
+                    notes=str(row.get("notes") or "").strip() or None,
+                    priority=prio,
+                    service_minutes=srv_min,
+                )
+            )
+
+        return RouteImportStopsResponse(
+            branch_id=branch.id,
+            imported_stops=imported_stops,
+            geocoded_count=geocoded_count,
+            warnings=warnings,
         )

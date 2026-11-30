@@ -3,28 +3,42 @@ import asyncio
 from datetime import datetime, timezone
 import json
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
 from app.dependencies.auth_deps import require_branch_manager_or_higher, require_staff, get_current_user
-from app.models.enums import RouteStatus
+from app.models.enums import RouteStatus, UserRole
 from app.models.user import User
 from app.schemas.route import (
     DeliveryRouteResponse,
     DriverTelemetryInput,
     DriverTelemetryResponse,
+    ProofOfDeliveryCreateRequest,
+    ProofOfDeliveryResponse,
+    RouteAlertResponse,
     RouteAllocationRecommendationResponse,
+    RouteAutoAssignRequest,
+    RouteAutoAssignResponse,
     RouteCancelRequest,
     RouteCreateRequest,
     RouteDispatchRequest,
+    RouteImportStopsRequest,
+    RouteImportStopsResponse,
     RoutePreviewRequest,
     RoutePreviewResponse,
     RouteReoptimizeRequest,
     RouteStopUpdateRequest,
+    RouteTrailResponse,
+    StreamTokenResponse,
 )
-from app.services.broadcaster import route_event_broadcaster
+from app.services.broadcaster import (
+    create_stream_token,
+    route_event_broadcaster,
+    verify_and_consume_stream_token,
+)
+from app.services.pod_service import PodService
 from app.services.route_service import RouteService
 from app.services.routing_providers import RoutingEngine
 
@@ -83,6 +97,134 @@ def list_routes(
     )
 
 
+@router.post("/auto-assign", response_model=RouteAutoAssignResponse)
+def auto_assign_routes(
+    req: RouteAutoAssignRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_branch_manager_or_higher),
+):
+    """Multi-vehicle fleet optimization: distribute unassigned parcels across available vehicles."""
+    return RouteService.auto_assign(db, current_user, req)
+
+
+@router.post("/import-stops", response_model=RouteImportStopsResponse)
+def import_stops(
+    req: RouteImportStopsRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_branch_manager_or_higher),
+):
+    """Bulk import stops from parsed tabular data with address normalization, Indian PIN validation, and geocoding."""
+    return RouteService.import_stops(db, current_user, req)
+
+
+@router.get("/import-template")
+def get_import_template(
+    current_user: User = Depends(require_branch_manager_or_higher),
+):
+    """Return standard CSV format for bulk importing delivery stops."""
+    csv_content = (
+        "location_name,address,pincode,latitude,longitude,notes,priority,service_minutes\n"
+        "Customer Stop 1,\"123 MG Road, Indiranagar, Bengaluru\",560038,12.9783,77.6408,\"Deliver before 5 PM\",HIGH,5.0\n"
+        "Customer Stop 2,\"456 Brigade Road, Ashok Nagar, Bengaluru\",560025,,,Call upon arrival,NORMAL,5.0\n"
+    )
+    return Response(
+        content=csv_content,
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=logiflows_stops_template.csv"},
+    )
+
+
+@router.post("/stream-token", response_model=StreamTokenResponse)
+def get_stream_token(
+    current_user: User = Depends(require_staff),
+):
+    """Generate a single-use 60s stream token for authenticating SSE EventSource connections."""
+    token = create_stream_token(
+        user_id=current_user.id,
+        organization_id=current_user.organization_id or 0,
+        role=current_user.role.value,
+        branch_id=current_user.branch_id,
+    )
+    return StreamTokenResponse(
+        token=token,
+        expires_in_seconds=60,
+        stream_url=f"/api/v1/routes/live/fleet?token={token}",
+    )
+
+
+@router.get("/live/fleet")
+async def stream_live_fleet(
+    request: Request,
+    token: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    """
+    Server-Sent Events (SSE) streaming endpoint for tenant-wide live fleet tracking.
+    Authenticates via either session header or short-lived single-use stream token (?token=st_...).
+    """
+    org_id: Optional[int] = None
+    if token:
+        payload = verify_and_consume_stream_token(token)
+        if not payload:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired stream token")
+        org_id = payload.get("organization_id")
+    else:
+        auth_header = request.headers.get("Authorization")
+        if not auth_header:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
+        # Validate through dependency equivalent
+        from app.dependencies.auth_deps import get_current_user_from_token
+        user = await get_current_user_from_token(auth_header, db)
+        if user.role not in (UserRole.SUPER_ADMIN, UserRole.ORG_ADMIN, UserRole.BRANCH_MANAGER):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient privileges for fleet live stream")
+        org_id = user.organization_id
+
+    if not org_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tenant organization context required")
+
+    queue = route_event_broadcaster.subscribe_fleet(org_id)
+
+    async def event_generator():
+        initial_data = {
+            "type": "FLEET_STREAM_CONNECTED",
+            "organization_id": org_id,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+        yield f"data: {json.dumps(initial_data)}\n\n"
+
+        try:
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    event_data = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    yield f"data: {json.dumps(event_data)}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": keep-alive\n\n"
+        finally:
+            route_event_broadcaster.unsubscribe_fleet(org_id, queue)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/alerts/{alert_id}/resolve", response_model=RouteAlertResponse)
+def resolve_route_alert(
+    alert_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_branch_manager_or_higher),
+):
+    """Mark an operational alert as resolved."""
+    return RouteService.resolve_alert(db, current_user, alert_id)
+
+
 @router.get("/{route_id}", response_model=DeliveryRouteResponse)
 def get_route(
     route_id: int,
@@ -137,6 +279,35 @@ def update_route_stop(
     return RouteService.update_stop_status(db, current_user, route_id, stop_id, req)
 
 
+@router.post("/{route_id}/stops/{stop_id}/pod", response_model=ProofOfDeliveryResponse)
+def submit_proof_of_delivery(
+    route_id: int,
+    stop_id: int,
+    req: ProofOfDeliveryCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Submit proof of delivery (recipient name, signature, photo, OTP) and complete stop."""
+    return PodService.submit_pod(db, current_user, route_id, stop_id, req)
+
+
+@router.get("/{route_id}/stops/{stop_id}/pod", response_model=ProofOfDeliveryResponse)
+def get_proof_of_delivery(
+    route_id: int,
+    stop_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Retrieve proof of delivery details for a completed stop."""
+    from app.models.proof_of_delivery import ProofOfDelivery
+    pod = db.query(ProofOfDelivery).filter(ProofOfDelivery.route_stop_id == stop_id, ProofOfDelivery.route_id == route_id).first()
+    if not pod:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proof of delivery not found for this stop")
+    if current_user.role != UserRole.SUPER_ADMIN and pod.organization_id != current_user.organization_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+    return ProofOfDeliveryResponse.model_validate(pod)
+
+
 @router.post("/{route_id}/cancel", response_model=DeliveryRouteResponse)
 def cancel_route(
     route_id: int,
@@ -167,6 +338,26 @@ def ingest_driver_telemetry(
 ):
     """Ingest driver GPS stream, check freshness, and recalculate dynamic remaining ETAs."""
     return RouteService.ingest_driver_telemetry(db, current_user, route_id, req)
+
+
+@router.get("/{route_id}/trail", response_model=RouteTrailResponse)
+def get_route_trail(
+    route_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Retrieve historical recorded GPS breadcrumbs for route replay."""
+    return RouteService.get_trail(db, current_user, route_id)
+
+
+@router.get("/{route_id}/alerts", response_model=List[RouteAlertResponse])
+def get_route_alerts(
+    route_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Retrieve operational alerts (e.g. off-route, delay) for route."""
+    return RouteService.get_alerts(db, current_user, route_id)
 
 
 @router.get("/{route_id}/events")
