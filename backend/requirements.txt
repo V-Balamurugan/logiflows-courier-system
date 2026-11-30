@@ -19,4 +19,5 @@ python-dotenv>=1.0.1
 email-validator>=2.1.1
 dnspython>=2.9.2
 redis>=5.0.0
+ortools>=9.8.0; python_version < '3.14'
 

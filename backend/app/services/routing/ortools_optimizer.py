@@ -5,8 +5,14 @@ import math
 import time
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-import ortools
-from ortools.constraint_solver import pywrapcp, routing_enums_pb2
+try:
+    import ortools
+    from ortools.constraint_solver import pywrapcp, routing_enums_pb2
+    HAS_ORTOOLS = True
+except ImportError:
+    HAS_ORTOOLS = False
+    pywrapcp = None
+    routing_enums_pb2 = None
 
 from app.models.enums import VehicleType
 from app.schemas.route_plan import (
@@ -64,6 +70,12 @@ class ORToolsRoutingOptimizer(BaseRoutingProvider):
         n = len(waypoints)
         if n == 0:
             return LocalHaversineOptimizer.compute_route(start, waypoints, vehicle_type, objective, return_to_hub)
+
+        if not HAS_ORTOOLS or pywrapcp is None:
+            logger.warning("OR-Tools is not installed or available; falling back to 2-opt heuristic")
+            res = LocalHaversineOptimizer.compute_route(start, waypoints, vehicle_type, objective, return_to_hub)
+            res.warnings.append("OR-Tools dependency not available; fallback heuristic used.")
+            return res
 
         if n > MAX_ORTOOLS_STOPS:
             logger.warning("Stop count %d exceeds OR-Tools limit (%d); falling back to 2-opt heuristic", n, MAX_ORTOOLS_STOPS)
