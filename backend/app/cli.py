@@ -111,8 +111,11 @@ def seed_demo_command() -> int:
     print(f"Seeding demo data for environment: {settings.ENVIRONMENT}...")
     db = SessionLocal()
     try:
+        from app.services.demo_seed_service import seed_tamil_nadu_demo_network
+
         init_db(db)
-        print("Demo data successfully seeded.")
+        tn_stats = seed_tamil_nadu_demo_network(db)
+        print(f"Demo data successfully seeded (Tamil Nadu network: {tn_stats}).")
         return 0
     except Exception as e:
         print(f"ERROR: Failed to seed demo data: {e}", file=sys.stderr)
@@ -153,11 +156,56 @@ def import_tn_companies_command(csv_path: str | None = None) -> int:
         db.close()
 
 
+def seed_demo_tn_command(
+    companies: int = 4,
+    branches: int = 2,
+    hubs: int = 1,
+    employees: int = 2,
+    vehicles: int = 2,
+    shipments: int = 8,
+) -> int:
+    """Seed configurable Tamil Nadu courier companies, hubs, branches, fleet, and shipments."""
+    env = (settings.ENVIRONMENT or "").strip().lower()
+    if env == "production":
+        print("ERROR: Demo data seeding is strictly prohibited in PRODUCTION environment.", file=sys.stderr)
+        return 1
+    from app.services.demo_seed_service import seed_tamil_nadu_demo_network
+
+    db = SessionLocal()
+    try:
+        stats = seed_tamil_nadu_demo_network(
+            db,
+            companies_count=companies,
+            branches_per_company=branches,
+            hubs_per_company=hubs,
+            employees_per_branch=employees,
+            vehicles_per_branch=vehicles,
+            shipments_count=shipments,
+        )
+        print(f"Tamil Nadu demo network seeded: {stats}")
+        return 0
+    except Exception as e:
+        print(f"ERROR: Failed to seed Tamil Nadu demo network: {e}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="LogiFlows Courier Management CLI")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     subparsers.add_parser("seed-demo", help="Seed demo and baseline data (non-production only)")
+    tn_demo_parser = subparsers.add_parser(
+        "seed-demo-tn",
+        help="Seed configurable Tamil Nadu courier network (non-production only)",
+    )
+    tn_demo_parser.add_argument("--companies", type=int, default=4)
+    tn_demo_parser.add_argument("--branches", type=int, default=2)
+    tn_demo_parser.add_argument("--hubs", type=int, default=1)
+    tn_demo_parser.add_argument("--employees", type=int, default=2)
+    tn_demo_parser.add_argument("--vehicles", type=int, default=2)
+    tn_demo_parser.add_argument("--shipments", type=int, default=8)
     subparsers.add_parser("check-db", help="Verify database connectivity")
 
     tn_parser = subparsers.add_parser("import-tn-companies", help="Import Tamil Nadu logistics CSV into database")
@@ -172,6 +220,17 @@ def main() -> None:
 
     if args.command == "seed-demo":
         sys.exit(seed_demo_command())
+    elif args.command == "seed-demo-tn":
+        sys.exit(
+            seed_demo_tn_command(
+                companies=args.companies,
+                branches=args.branches,
+                hubs=args.hubs,
+                employees=args.employees,
+                vehicles=args.vehicles,
+                shipments=args.shipments,
+            )
+        )
     elif args.command == "check-db":
         sys.exit(check_db_command())
     elif args.command == "import-tn-companies":

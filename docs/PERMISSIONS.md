@@ -102,3 +102,17 @@ This document defines the Role-Based Access Control (RBAC) and Multi-Tenant Isol
 | **POST** | `/api/v1/routes/{id}/start` | Staff (scoped) | Assigned driver or branch manager+ on DISPATCHED route | `404 Not Found` / `409` |
 | **POST** | `/api/v1/routes/{id}/stops/{stop_id}/update` | Staff (scoped) | Assigned driver or BM+; GPS bounds & state machine sync | `404` / `409` / `422` |
 | **POST** | `/api/v1/routes/{id}/cancel` | Branch Manager, Org Admin, Super Admin | Org/branch match; reverts vehicle, stops, assignments | `404 Not Found` / `409` |
+| **GET** | `/api/v1/organizations/authorized` | Authenticated Staff / Super Admin | Super Admin sees all active organizations; tenant staff sees only own company | Empty / `403` |
+| **GET** | `/api/v1/branches/hubs` | Authenticated Staff | Scoped via `resolve_scoped_org_id` (`X-Organization-Id` honored for `SUPER_ADMIN` only) | `403` / empty |
+| **GET** | `/api/v1/branches/{id}/details` | Authenticated Staff | Must belong to active company scope | `404 Not Found` |
+| **POST** | `/api/v1/branches/{id}/assign-hub` | Org Admin, Super Admin | Branch and target hub must belong to same company scope | `404` / `409` / `422` |
+| **GET** | `/api/v1/branches/{id}/suggest-hub` | Org Admin, Super Admin | Candidate hubs within company scope scored by OSRM road travel + capacity | `404 Not Found` |
+| **POST** | `/api/v1/vehicles/{id}/assign-driver` | Branch Manager, Org Admin, Super Admin | Vehicle and driver must belong to same company; rejects conflicts/maintenance/unavailable | `404` / `409` |
+
+---
+
+## 4. Header-Based Company Context Rules (`X-Organization-Id`)
+
+- **`SUPER_ADMIN` Context Switching:** When `SUPER_ADMIN` includes `X-Organization-Id: <org_id>`, `resolve_scoped_org_id` (`backend/app/dependencies/auth_deps.py`) scopes analytics, branches, hubs, employees, vehicles, parcels, and routes to `<org_id>`.
+- **Non-Super-Admin Lockout (`403`):** Any non-super-admin staff member passing an `X-Organization-Id` header referencing a different organization immediately receives **`HTTP 403 Forbidden`**.
+

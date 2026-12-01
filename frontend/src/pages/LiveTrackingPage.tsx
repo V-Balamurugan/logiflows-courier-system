@@ -12,6 +12,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { geographyApi, routeApi, tnCompaniesApi } from '../api';
+import { useCompany } from '../contexts/CompanyContext';
 import { ActiveVehiclePosition, TamilNaduMap } from '../components/TamilNaduMap';
 import {
   DeliveryRoute,
@@ -28,6 +29,7 @@ type TrackingStatusLabel =
   | 'Route completed';
 
 export const LiveTrackingPage: React.FC = () => {
+  const { contextVersion, selectedBranchId } = useCompany();
   const [searchParams] = useSearchParams();
   const [boundaryGeoJson, setBoundaryGeoJson] = useState<any>(null);
   const [activeRoutes, setActiveRoutes] = useState<DeliveryRoute[]>([]);
@@ -65,17 +67,26 @@ export const LiveTrackingPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    setActiveRoutes([]);
+    setSelectedRouteId(null);
     geographyApi.getTamilNaduBoundary?.().then(setBoundaryGeoJson).catch(() => {});
     routeApi
       .listActive()
       .then((routes) => {
-        setActiveRoutes(routes);
-        if (routes.length > 0 && selectedRouteId === null) {
-          setSelectedRouteId(routes[0].id);
+        const scoped =
+          selectedBranchId !== 'ALL'
+            ? routes.filter((r) => r.branch_id === selectedBranchId)
+            : routes;
+        setActiveRoutes(scoped);
+        const paramRouteId = Number(searchParams.get('routeId'));
+        if (paramRouteId && scoped.some((r) => r.id === paramRouteId)) {
+          setSelectedRouteId(paramRouteId);
+        } else if (scoped.length > 0) {
+          setSelectedRouteId(scoped[0].id);
         }
       })
       .catch(() => {});
-  }, [selectedRouteId]);
+  }, [contextVersion, selectedBranchId, searchParams]);
 
   useEffect(() => {
     const onOn = () => setIsOffline(false);

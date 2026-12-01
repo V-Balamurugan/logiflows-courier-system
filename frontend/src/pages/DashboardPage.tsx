@@ -5,21 +5,26 @@ import {
   CheckCircle2,
   Clock,
   ExternalLink,
+  GitBranch,
   Navigation,
   Package,
   PackagePlus,
   Radio,
   RefreshCw,
   Truck,
+  Users,
+  Warehouse,
 } from 'lucide-react';
 import { analyticsApi, geographyApi, parcelApi, routeApi, tnCompaniesApi } from '../api';
 import { StatusBadge } from '../design-system/components/StatusBadge';
 import { ActiveVehiclePosition, TamilNaduMap } from '../components/TamilNaduMap';
 import { useAuth } from '../contexts/AuthContext';
+import { useCompany } from '../contexts/CompanyContext';
 import { DashboardStats, DeliveryRoute, LogisticsCompany, Parcel } from '../types';
 
 export const DashboardPage: React.FC = () => {
   const { user } = useAuth();
+  const { activeCompany, branches, contextVersion, selectedBranchId, switching } = useCompany();
   const role = user?.role;
   const isStaff = role !== 'CUSTOMER';
   const isDispatcherOrAdmin =
@@ -43,19 +48,32 @@ export const DashboardPage: React.FC = () => {
       else setLoading(true);
       setError(null);
 
+      // Clear stale previous-company state immediately before re-fetching (§5)
+      if (!isManual) {
+        setParcels([]);
+        setActiveRoutes([]);
+        setSelectedRouteId(null);
+      }
+
       try {
+        const branchParam = selectedBranchId !== 'ALL' ? selectedBranchId : undefined;
         const [statsRes, parcelsRes, routesRes, boundaryRes] = await Promise.all([
           analyticsApi.getDashboard().catch(() => null),
-          parcelApi.list({ search: '' }).catch(() => []),
+          parcelApi.list({ search: '', branch_id: branchParam }).catch(() => []),
           isStaff ? routeApi.listActive().catch(() => []) : Promise.resolve([]),
           geographyApi.getTamilNaduBoundary?.().catch(() => null) ?? Promise.resolve(null),
         ]);
 
         setStats(statsRes);
         setParcels(parcelsRes);
-        setActiveRoutes(routesRes);
-        if (routesRes.length > 0 && selectedRouteId === null) {
-          setSelectedRouteId(routesRes[0].id);
+        const filteredRoutes = branchParam
+          ? routesRes.filter((r) => r.branch_id === branchParam)
+          : routesRes;
+        setActiveRoutes(filteredRoutes);
+        if (filteredRoutes.length > 0) {
+          setSelectedRouteId((prev) =>
+            filteredRoutes.some((r) => r.id === prev) ? prev : filteredRoutes[0].id,
+          );
         }
         if (boundaryRes) setBoundaryGeoJson(boundaryRes);
       } catch {
@@ -65,14 +83,13 @@ export const DashboardPage: React.FC = () => {
         setRefreshing(false);
       }
     },
-    [isStaff, selectedRouteId]
+    [isStaff, contextVersion, selectedBranchId],
   );
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
-  // Only load clustered company sample when explicitly toggled on Overview map
   useEffect(() => {
     if (!showCompaniesOnMap || sampleCompanies.length > 0) return;
     tnCompaniesApi
@@ -84,37 +101,73 @@ export const DashboardPage: React.FC = () => {
   const activeShipmentsCount = useMemo(
     () =>
       parcels.filter((p) =>
-        ['BOOKED', 'PICKUP_SCHEDULED', 'PICKED_UP', 'AT_ORIGIN_BRANCH', 'IN_TRANSIT', 'AT_DESTINATION_BRANCH', 'OUT_FOR_DELIVERY'].includes(
-          p.delivery_status
-        )
+        [
+          'BOOKED',
+          'PICKUP_SCHEDULED',
+          'PICKED_UP',
+          'AT_ORIGIN_BRANCH',
+          'IN_TRANSIT',
+          'AT_DESTINATION_BRANCH',
+          'OUT_FOR_DELIVERY',
+        ].includes(p.delivery_status),
       ).length,
-    [parcels]
+    [parcels],
+  );
+
+  const pendingDeliveriesCount = useMemo(
+    () =>
+      parcels.filter((p) =>
+        ['BOOKED', 'PICKUP_SCHEDULED', 'AT_ORIGIN_BRANCH', 'OUT_FOR_DELIVERY'].includes(
+          p.delivery_status,
+        ),
+      ).length,
+    [parcels],
   );
 
   const deliveredTodayCount = useMemo(() => {
     const todayStr = new Date().toISOString().slice(0, 10);
     const todayMatches = parcels.filter(
-      (p) => p.delivery_status === 'DELIVERED' && (p.actual_delivery_date || p.booking_date || '').startsWith(todayStr)
+      (p) =>
+        p.delivery_status === 'DELIVERED' &&
+        (p.actual_delivery_date || p.booking_date || '').startsWith(todayStr),
     ).length;
     return todayMatches || stats?.delivered_parcels || 0;
   }, [parcels, stats?.delivered_parcels]);
 
   const vehiclesOnRouteCount = useMemo(
     () => activeRoutes.filter((r) => r.status === 'IN_PROGRESS' || r.status === 'DISPATCHED').length,
-    [activeRoutes]
+    [activeRoutes],
   );
 
   const selectedRoute = useMemo(
     () => activeRoutes.find((r) => r.id === selectedRouteId) || activeRoutes[0] || null,
-    [activeRoutes, selectedRouteId]
+    [activeRoutes, selectedRouteId],
   );
 
-  const selectedRouteGeometry = useMemo(() => {
-    return selectedRoute?.geometry_points || [];
-  }, [selectedRoute]);
+  const selectedRouteGeometry = useMemo(
+    () => selectedRoute?.geometry_points || [],
+    [selectedRoute],
+  );
+
+  const validFacilityStops = useMemo(() => {
+    return branches
+      .filter((b) => b.latitude != null && b.longitude != null)
+      .map((b, i) => ({
+        sequence: i + 1,
+        role: b.is_hub ? 'ORIGIN' : 'WAYPOINT',
+        label: `${b.is_hub ? 'HUB' : 'Branch'}: ${b.branch_name}`,
+        sublabel: `${b.city}${b.is_demo ? ' · Demo' : ''}`,
+        latitude: Number(b.latitude),
+        longitude: Number(b.longitude),
+      }));
+  }, [branches]);
 
   const activeVehicleMarker: ActiveVehiclePosition | null = useMemo(() => {
-    if (!selectedRoute || selectedRoute.current_latitude == null || selectedRoute.current_longitude == null) {
+    if (
+      !selectedRoute ||
+      selectedRoute.current_latitude == null ||
+      selectedRoute.current_longitude == null
+    ) {
       return null;
     }
     return {
@@ -126,27 +179,33 @@ export const DashboardPage: React.FC = () => {
     };
   }, [selectedRoute]);
 
-  if (loading) {
+  const companyBranchesCount = stats?.total_branches ?? branches.filter((b) => !b.is_hub).length;
+  const companyHubsCount = stats?.total_hubs ?? branches.filter((b) => b.is_hub).length;
+  const companyEmployeesCount = stats?.active_employees ?? 0;
+  const companyVehiclesCount = stats?.total_vehicles ?? stats?.available_vehicles ?? 0;
+
+  if (loading || switching) {
     return (
-      <div className="flex flex-col items-center justify-center h-64 space-y-3">
-        <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs font-mono text-slate-500">Loading Operations Overview…</p>
+      <div className="space-y-6">
+        <div className="h-24 rounded-xl border border-slate-200 lf-skeleton" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((idx) => (
+            <div key={idx} className="h-24 rounded-xl border border-slate-200 lf-skeleton" />
+          ))}
+        </div>
+        <div className="h-80 rounded-xl border border-slate-200 lf-skeleton" />
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {/* Section A — Clean Overview Header */}
+    <div className="space-y-6 lf-panel-enter">
+      {/* Section A — Page Header + Selected Company Information (§7) */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">
-            Operations Overview
-          </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            {user?.organization_id
-              ? `Organization #${user.organization_id}${user.branch_id ? ` · Branch #${user.branch_id}` : ''} · Tamil Nadu Operations`
-              : 'Tamil Nadu Courier & Route Operations'}
+          <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">Operations Overview</h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+            {activeCompany ? activeCompany.name : `Organization #${user?.organization_id || 1}`} · Tamil Nadu Courier Operations
           </p>
         </div>
 
@@ -154,131 +213,171 @@ export const DashboardPage: React.FC = () => {
           type="button"
           onClick={() => loadData(true)}
           disabled={refreshing}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer self-start sm:self-auto"
+          className="self-start sm:self-auto px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-blue-600' : ''}`} />
-          Refresh
+          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+          <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
         </button>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="p-3.5 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs flex items-center justify-between"
-        >
-          <span>{error}</span>
-          <button type="button" onClick={() => loadData(true)} className="font-semibold underline cursor-pointer">
-            Retry
-          </button>
+      {/* Selected Company Context Banner & Compact Company Resources (§7) */}
+      {(activeCompany || isStaff) && (
+        <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <Building2 className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm font-semibold text-slate-900 truncate">
+                  {activeCompany?.logistics_company?.company_name || activeCompany?.name || 'Authorized Company'}
+                </span>
+                {activeCompany?.company_cin && (
+                  <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                    CIN {activeCompany.company_cin}
+                  </span>
+                )}
+                {activeCompany?.is_demo && (
+                  <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold">
+                    DEMO DATASET COMPANY
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5 truncate">
+                {activeCompany?.logistics_company
+                  ? `${activeCompany.logistics_company.service_category} · ${activeCompany.logistics_company.demo_city} (PIN ${activeCompany.logistics_company.pincode}) · ${activeCompany.logistics_company.gps_label}`
+                  : activeCompany?.address || 'Authorized Logistics Operator'}
+              </p>
+            </div>
+          </div>
+
+          {isStaff && (
+            <div className="flex flex-wrap items-center gap-3 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100 text-xs shrink-0">
+              <Link to="/branches" className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 hover:border-blue-300">
+                <GitBranch className="w-3.5 h-3.5 text-blue-600" />
+                <span className="font-semibold text-slate-900">{companyBranchesCount}</span> Branches
+              </Link>
+              <Link to="/branch-hubs" className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 hover:border-blue-300">
+                <Warehouse className="w-3.5 h-3.5 text-blue-600" />
+                <span className="font-semibold text-slate-900">{companyHubsCount}</span> Hubs
+              </Link>
+              <Link to="/employees" className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 hover:border-blue-300">
+                <Users className="w-3.5 h-3.5 text-blue-600" />
+                <span className="font-semibold text-slate-900">{companyEmployeesCount}</span> Staff
+              </Link>
+              <Link to="/vehicles" className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 hover:border-blue-300">
+                <Truck className="w-3.5 h-3.5 text-blue-600" />
+                <span className="font-semibold text-slate-900">{companyVehiclesCount}</span> Vehicles
+              </Link>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Section B — Strictly 4 Operational Metric Cards (No Fake Percentage Trends) */}
+      {error && (
+        <div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
+          {error}
+        </div>
+      )}
+
+      {/* Section B — 4 Primary Operational Metric Cards (§7 Max 4 cards) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-            <span>Active Shipments</span>
+        <div className="bg-white border border-slate-200 rounded-xl p-4 transition-shadow hover:shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500">Active Shipments</span>
             <Package className="w-4 h-4 text-blue-600" />
           </div>
-          <p className="text-2xl font-semibold text-slate-900 mt-2">{activeShipmentsCount}</p>
+          <p className="text-2xl font-bold text-slate-900 mt-2">{activeShipmentsCount}</p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-            <span>Vehicles on Route</span>
+        <div className="bg-white border border-slate-200 rounded-xl p-4 transition-shadow hover:shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500">Vehicles on Route</span>
             <Truck className="w-4 h-4 text-blue-600" />
           </div>
-          <p className="text-2xl font-semibold text-slate-900 mt-2">
-            {isStaff ? vehiclesOnRouteCount : '—'}
-          </p>
+          <p className="text-2xl font-bold text-slate-900 mt-2">{vehiclesOnRouteCount}</p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-            <span>Pending Deliveries</span>
+        <div className="bg-white border border-slate-200 rounded-xl p-4 transition-shadow hover:shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500">Pending Deliveries</span>
             <Clock className="w-4 h-4 text-amber-600" />
           </div>
-          <p className="text-2xl font-semibold text-slate-900 mt-2">
-            {stats?.pending_deliveries ?? activeShipmentsCount}
-          </p>
+          <p className="text-2xl font-bold text-slate-900 mt-2">{pendingDeliveriesCount}</p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-            <span>Delivered Today</span>
+        <div className="bg-white border border-slate-200 rounded-xl p-4 transition-shadow hover:shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500">Delivered Today</span>
             <CheckCircle2 className="w-4 h-4 text-green-600" />
           </div>
-          <p className="text-2xl font-semibold text-slate-900 mt-2">{deliveredTodayCount}</p>
+          <p className="text-2xl font-bold text-slate-900 mt-2">{deliveredTodayCount}</p>
         </div>
       </div>
 
-      {/* Section C — Primary Live Tamil Nadu Fleet Map (Staff) or Track Hint (Customer) */}
-      {isStaff && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">
-                Live Tamil Nadu Fleet Map
-              </h2>
-              <p className="text-xs text-slate-500">
-                {selectedRoute
-                  ? `Showing ${selectedRoute.route_code} (${selectedRoute.status})`
-                  : 'No active vehicles are currently on route.'}
-              </p>
-            </div>
+      {/* Section C — Primary Map Widget */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Live Tamil Nadu Fleet Map</h2>
+            <p className="text-xs text-slate-500">
+              {activeRoutes.length > 0
+                ? `${activeRoutes.length} active route(s) · ${validFacilityStops.length} mapped facility pins`
+                : `${validFacilityStops.length} mapped branches/hubs · Toggle company hubs if needed`}
+            </p>
+          </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {activeRoutes.length > 0 && (
-                <select
-                  aria-label="Select active route"
-                  value={selectedRoute?.id ?? ''}
-                  onChange={(e) => setSelectedRouteId(Number(e.target.value))}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700"
-                >
-                  {activeRoutes.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.route_code} ({r.status})
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50">
-                <input
-                  type="checkbox"
-                  checked={showCompaniesOnMap}
-                  onChange={(e) => setShowCompaniesOnMap(e.target.checked)}
-                  className="accent-blue-600"
-                />
-                Show Company Hubs
-              </label>
-
+          <div className="flex flex-wrap items-center gap-2">
+            {activeRoutes.length > 1 && (
+              <select
+                aria-label="Select active vehicle on map"
+                value={selectedRoute?.id ?? ''}
+                onChange={(e) => setSelectedRouteId(Number(e.target.value))}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+              >
+                {activeRoutes.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.route_code} ({r.vehicle_number || r.status})
+                  </option>
+                ))}
+              </select>
+            )}
+            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showCompaniesOnMap}
+                onChange={(e) => setShowCompaniesOnMap(e.target.checked)}
+              />
+              <span>Show Company Hubs</span>
+            </label>
+            {isStaff && (
               <Link
                 to="/live-tracking"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium"
+                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1"
               >
                 <Radio className="w-3.5 h-3.5" />
                 Open Live Tracking
               </Link>
-            </div>
+            )}
           </div>
-
-          <TamilNaduMap
-            boundaryGeoJson={boundaryGeoJson}
-            companies={showCompaniesOnMap ? sampleCompanies : []}
-            primaryGeometry={selectedRouteGeometry}
-            activeVehicle={activeVehicleMarker}
-            heightClassName="h-[360px]"
-          />
         </div>
-      )}
 
-      {/* Section D — Strictly 4 Quick Actions */}
+        <TamilNaduMap
+          boundaryGeoJson={boundaryGeoJson}
+          companies={showCompaniesOnMap ? sampleCompanies : []}
+          routeGeometry={selectedRouteGeometry}
+          stops={validFacilityStops}
+          activeVehicle={activeVehicleMarker}
+          heightClass="h-[340px] lg:h-[400px]"
+        />
+      </div>
+
+      {/* Section D — Quick Actions */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {isDispatcherOrAdmin ? (
+        {isDispatcherOrAdmin && (
           <Link
             to="/route-planner"
-            className="flex items-center justify-between p-4 rounded-xl border border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
+            className="bg-white border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 rounded-xl p-4 flex items-center justify-between transition-all duration-150"
           >
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -291,18 +390,20 @@ export const DashboardPage: React.FC = () => {
             </div>
             <ExternalLink className="w-4 h-4 text-slate-400" />
           </Link>
-        ) : (
+        )}
+
+        {isStaff && (
           <Link
-            to="/parcels"
-            className="flex items-center justify-between p-4 rounded-xl border border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
+            to="/live-tracking"
+            className="bg-white border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 rounded-xl p-4 flex items-center justify-between transition-all duration-150"
           >
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-                <Package className="w-4 h-4" />
+              <div className="w-9 h-9 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
+                <Radio className="w-4 h-4" />
               </div>
               <div>
-                <p className="text-sm font-semibold text-slate-900">View Shipments</p>
-                <p className="text-xs text-slate-500">Assigned parcels</p>
+                <p className="text-sm font-semibold text-slate-900">Track Vehicle</p>
+                <p className="text-xs text-slate-500">Live GPS &amp; ETA</p>
               </div>
             </div>
             <ExternalLink className="w-4 h-4 text-slate-400" />
@@ -310,45 +411,25 @@ export const DashboardPage: React.FC = () => {
         )}
 
         <Link
-          to={isStaff ? '/live-tracking' : '/tracking'}
-          className="flex items-center justify-between p-4 rounded-xl border border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
+          to="/book-parcel"
+          className="bg-white border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 rounded-xl p-4 flex items-center justify-between transition-all duration-150"
         >
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
-              <Radio className="w-4 h-4" />
+            <div className="w-9 h-9 rounded-lg bg-green-50 text-green-600 flex items-center justify-center">
+              <PackagePlus className="w-4 h-4" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-slate-900">
-                {isStaff ? 'Track Vehicle' : 'Track Shipment'}
-              </p>
-              <p className="text-xs text-slate-500">Live GPS &amp; ETA</p>
+              <p className="text-sm font-semibold text-slate-900">Book Parcel</p>
+              <p className="text-xs text-slate-500">New consignment</p>
             </div>
           </div>
           <ExternalLink className="w-4 h-4 text-slate-400" />
         </Link>
 
-        {role !== 'DELIVERY_AGENT' && (
-          <Link
-            to="/book-parcel"
-            className="flex items-center justify-between p-4 rounded-xl border border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-green-50 text-green-600 flex items-center justify-center">
-                <PackagePlus className="w-4 h-4" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-slate-900">Book Parcel</p>
-                <p className="text-xs text-slate-500">New consignment</p>
-              </div>
-            </div>
-            <ExternalLink className="w-4 h-4 text-slate-400" />
-          </Link>
-        )}
-
         {isDispatcherOrAdmin && (
           <Link
             to="/logistics-companies"
-            className="flex items-center justify-between p-4 rounded-xl border border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
+            className="bg-white border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 rounded-xl p-4 flex items-center justify-between transition-all duration-150"
           >
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
@@ -364,7 +445,7 @@ export const DashboardPage: React.FC = () => {
         )}
       </div>
 
-      {/* Section E — Compact Active Deliveries Table (Max 5 rows + View All) */}
+      {/* Section E — Active Deliveries */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-900">Active Deliveries</h2>

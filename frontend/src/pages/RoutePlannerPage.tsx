@@ -11,15 +11,19 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { geographyApi, tnCompaniesApi } from '../api';
+import { geographyApi, tnCompaniesApi, vehicleApi } from '../api';
+import { useCompany } from '../contexts/CompanyContext';
 import { TamilNaduMap } from '../components/TamilNaduMap';
-import { CompanyRouteResponse, LogisticsCompany, VehicleType } from '../types';
+import { CompanyRouteResponse, LogisticsCompany, Vehicle, VehicleType } from '../types';
 
 export const RoutePlannerPage: React.FC = () => {
+  const { contextVersion, activeCompany } = useCompany();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
   const [boundaryGeoJson, setBoundaryGeoJson] = useState<any>(null);
+  const [companyVehicles, setCompanyVehicles] = useState<Vehicle[]>([]);
+  const [selectedFleetVehicleId, setSelectedFleetVehicleId] = useState<string>('');
   const [originQuery, setOriginQuery] = useState('');
   const [originResults, setOriginResults] = useState<LogisticsCompany[]>([]);
   const [destQuery, setDestQuery] = useState('');
@@ -45,6 +49,18 @@ export const RoutePlannerPage: React.FC = () => {
       .then((b) => setBoundaryGeoJson(b))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    setCompanyVehicles([]);
+    setSelectedFleetVehicleId('');
+    vehicleApi
+      ?.list?.()
+      .then((vs) => {
+        const usable = vs.filter((v) => v.status !== 'MAINTENANCE' && v.status !== 'RETIRED');
+        setCompanyVehicles(usable);
+      })
+      .catch(() => {});
+  }, [contextVersion]);
 
   // Hydrate companies if navigated from Logistics Companies page (?originCin=...&destCin=...&stopCins=...)
   useEffect(() => {
@@ -228,11 +244,18 @@ export const RoutePlannerPage: React.FC = () => {
       {/* 30% Left Planning Panel / 70% Right Tamil Nadu Map Workspace (§5) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <div className="lg:col-span-4 space-y-4 bg-white border border-slate-200 rounded-xl p-4">
-          <div className="flex items-center justify-between">
-            <h1 className="text-base font-semibold text-slate-900 flex items-center gap-2">
-              <Route className="w-4 h-4 text-blue-600" />
-              Route Planner
-            </h1>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h1 className="text-base font-semibold text-slate-900 flex items-center gap-2">
+                <Route className="w-4 h-4 text-blue-600" />
+                Route Planner
+              </h1>
+              {activeCompany && (
+                <p className="text-[11px] text-slate-500 truncate max-w-[210px]">
+                  {activeCompany.name}
+                </p>
+              )}
+            </div>
             {(originCompany || destCompany || intermediateStops.length > 0) && (
               <button
                 type="button"
@@ -429,6 +452,36 @@ export const RoutePlannerPage: React.FC = () => {
             )}
           </div>
 
+          {/* Company Fleet Unit (optional company allocation) */}
+          {companyVehicles.length > 0 && (
+            <div className="text-xs">
+              <label className="block font-medium text-slate-700 mb-1">
+                Company Fleet Unit (Optional)
+              </label>
+              <select
+                aria-label="Company fleet unit"
+                value={selectedFleetVehicleId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setSelectedFleetVehicleId(id);
+                  const found = companyVehicles.find((v) => String(v.id) === id);
+                  if (found) {
+                    setVehicleType(found.vehicle_type);
+                  }
+                }}
+                className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white"
+              >
+                <option value="">Any Vehicle Category</option>
+                {companyVehicles.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.vehicle_number} · {v.vehicle_type}
+                    {v.assigned_driver_name ? ` (${v.assigned_driver_name})` : ' (Unassigned)'}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {/* Vehicle & Fastest/Shortest Objective */}
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div>
@@ -440,6 +493,10 @@ export const RoutePlannerPage: React.FC = () => {
                 className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white"
               >
                 <option value="BIKE">Two-Wheeler</option>
+                <option value="MOTORCYCLE">Motorcycle</option>
+                <option value="SCOOTER">Scooter</option>
+                <option value="THREE_WHEELER">Three-Wheeler</option>
+                <option value="MINI_TRUCK">Mini Truck</option>
                 <option value="VAN">Delivery Van</option>
                 <option value="TRUCK">Truck</option>
               </select>
@@ -469,6 +526,12 @@ export const RoutePlannerPage: React.FC = () => {
             <Navigation className="w-4 h-4" />
             {optimizing ? 'Optimizing Route…' : 'Optimize Route'}
           </button>
+
+          {optimizing && (
+            <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden" role="progressbar" aria-label="Calculating route">
+              <div className="h-full w-2/3 bg-blue-600 rounded-full lf-skeleton" />
+            </div>
+          )}
 
           {/* Compact Route Comparison + Alternatives + Start Trip */}
           {routeResult && (

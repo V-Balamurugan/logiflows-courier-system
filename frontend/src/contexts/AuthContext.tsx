@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, UserRole, AuthResponse } from '../types';
 import { authApi } from '../api';
+import { setSelectedOrgHeaderStorage } from '../api/client';
 
 interface AuthContextType {
   user: User | null;
@@ -54,6 +55,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = () => {
     localStorage.removeItem('logiflows_token');
     localStorage.removeItem('logiflows_refresh_token');
+    setSelectedOrgHeaderStorage(null);
     setUser(null);
     setToken(null);
   };

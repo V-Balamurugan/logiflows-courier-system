@@ -21,7 +21,14 @@ export type ParcelStatus =
 
 export type ServiceType = 'STANDARD' | 'EXPRESS' | 'SAME_DAY' | 'OVERNIGHT';
 export type PaymentStatus = 'PENDING' | 'PAID' | 'REFUNDED';
-export type VehicleType = 'BIKE' | 'VAN' | 'TRUCK';
+export type VehicleType =
+  | 'BIKE'
+  | 'MOTORCYCLE'
+  | 'SCOOTER'
+  | 'THREE_WHEELER'
+  | 'VAN'
+  | 'MINI_TRUCK'
+  | 'TRUCK';
 export type VehicleStatus = 'AVAILABLE' | 'ASSIGNED' | 'IN_TRANSIT' | 'MAINTENANCE' | 'RETIRED';
 export type AssignmentType = 'PICKUP' | 'TRANSFER' | 'LAST_MILE';
 export type AssignmentStatus = 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
@@ -33,14 +40,32 @@ export type ScanType =
   | 'OUT_FOR_DELIVERY' 
   | 'DELIVERY_CONFIRMATION';
 
+export interface LinkedCompanySummary {
+  cin: string;
+  company_name: string;
+  service_category: string;
+  demo_city: string;
+  pincode: string;
+  registered_address: string;
+  location_verification: string;
+  gps_label: string;
+  is_demo: boolean;
+}
+
 export interface Organization {
   id: number;
   name: string;
   code: string;
+  company_cin?: string | null;
+  logistics_company?: LinkedCompanySummary | null;
   contact_email: string;
   contact_phone?: string;
   address?: string;
   is_active: boolean;
+  source_type?: string;
+  source_reference?: string | null;
+  verification_status?: string;
+  is_demo?: boolean;
   created_at: string;
   updated_at?: string;
 }
@@ -54,6 +79,15 @@ export interface User {
   is_active: boolean;
   organization_id?: number;
   branch_id?: number;
+  employee_code?: string | null;
+  designation?: string | null;
+  department?: string | null;
+  availability_status?: string;
+  shift_start?: string | null;
+  shift_end?: string | null;
+  source_type?: string;
+  verification_status?: string;
+  is_demo?: boolean;
   customer_profile?: {
     company_name?: string;
     gst_number?: string;
@@ -80,9 +114,17 @@ export interface Branch {
   organization_id: number;
   branch_code: string;
   branch_name: string;
+  is_hub?: boolean;
+  hub_type?: string | null;
+  parent_hub_id?: number | null;
+  parent_hub_name?: string | null;
+  manager_id?: number | null;
+  manager_name?: string | null;
+  handling_capacity_kg?: number | null;
   address: string;
   pincode: string;
   city: string;
+  district?: string | null;
   state: string;
   country: string;
   contact_email: string;
@@ -91,13 +133,84 @@ export interface Branch {
   longitude?: number;
   operating_status: 'ACTIVE' | 'INACTIVE' | 'UNDER_MAINTENANCE';
   is_active: boolean;
+  employee_count?: number;
+  vehicle_count?: number;
+  active_shipment_count?: number;
+  connected_branches_count?: number;
+  source_type?: string;
+  source_reference?: string | null;
+  verification_status?: string;
+  is_demo?: boolean;
   created_at: string;
+}
+
+export interface HubSuggestionItem {
+  hub_id: number;
+  hub_code: string;
+  hub_name: string;
+  hub_type?: string | null;
+  city: string;
+  road_distance_km: number;
+  duration_min: number;
+  distance_source: string;
+  handling_capacity_kg?: number | null;
+  connected_branches_count: number;
+  score: number;
+  reason: string;
+}
+
+export interface BranchDetailResponse {
+  branch: Branch;
+  connected_hub?: Branch | null;
+  connected_branches: Branch[];
+  employees: {
+    id: number;
+    employee_code?: string | null;
+    full_name: string;
+    designation: string;
+    role: string;
+    availability_status: string;
+    is_active: boolean;
+    is_demo: boolean;
+  }[];
+  vehicles: {
+    id: number;
+    vehicle_number: string;
+    vehicle_type: string;
+    model?: string | null;
+    max_weight_kg: number;
+    status: string;
+    assigned_employee_id?: number | null;
+    is_demo: boolean;
+  }[];
+  shipments: {
+    id: number;
+    tracking_number: string;
+    delivery_status: string;
+    service_type: string;
+    direction: string;
+    receiver_city: string;
+    weight_kg: number;
+    is_demo: boolean;
+  }[];
+  active_transfers: {
+    id: number;
+    manifest_number: string;
+    origin_branch_id: number;
+    dest_branch_id: number;
+    origin_branch_name?: string | null;
+    dest_branch_name?: string | null;
+    status: string;
+    expected_parcel_count: number;
+    total_weight_kg: number;
+  }[];
 }
 
 export interface Vehicle {
   id: number;
   organization_id: number;
   branch_id?: number;
+  branch_name?: string | null;
   vehicle_number: string;
   vehicle_type: VehicleType;
   model?: string;
@@ -105,7 +218,17 @@ export interface Vehicle {
   max_volume_cbm?: number;
   status: VehicleStatus;
   assigned_employee_id?: number;
+  assigned_driver_name?: string | null;
+  active_route_id?: number | null;
+  active_route_code?: string | null;
+  current_latitude?: number | null;
+  current_longitude?: number | null;
+  last_telemetry_at?: string | null;
   is_active: boolean;
+  source_type?: string;
+  source_reference?: string | null;
+  verification_status?: string;
+  is_demo?: boolean;
   created_at: string;
 }
 
@@ -429,12 +552,17 @@ export interface ManifestReconciliationResult {
 
 export interface DashboardStats {
   role: string;
+  organization_id?: number | null;
   total_parcels: number;
   pending_deliveries: number;
   delivered_parcels: number;
   failed_deliveries: number;
   active_employees: number;
   available_vehicles: number;
+  total_branches?: number;
+  total_hubs?: number;
+  total_vehicles?: number;
+  active_routes?: number;
   delivery_success_rate: number;
   status_breakdown: { status: string; count: number }[];
   branch_performance: {

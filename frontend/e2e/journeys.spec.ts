@@ -45,13 +45,13 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
 
     // Visit branches
     await page.goto('/branches');
-    await expect(page.locator('text=Branch Management')).toBeVisible();
-    await expect(page.locator('text=Add New Branch')).toBeVisible();
+    await expect(page.locator('h1:has-text("Branches")')).toBeVisible();
+    await expect(page.locator('button:has-text("Add Branch")')).toBeVisible();
 
     // Visit employees
     await page.goto('/employees');
-    await expect(page.locator('text=Staff & Employee Roster')).toBeVisible();
-    await expect(page.locator('text=Onboard Employee')).toBeVisible();
+    await expect(page.locator('h1:has-text("Employees")')).toBeVisible();
+    await expect(page.locator('button:has-text("Add Employee")')).toBeVisible();
   });
 
   test('Journey 4: Branch Manager dispatch assignments interface', async ({ page }) => {
@@ -62,7 +62,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
 
     await expect(page).toHaveURL(/.*dashboard/);
     await page.goto('/assignments');
-    await expect(page.locator('text=Delivery Assignments')).toBeVisible();
+    await expect(page.locator('h1:has-text("Delivery Assignments")')).toBeVisible();
     await expect(page.locator('button:has-text("Create Assignment")')).toBeVisible();
   });
 
@@ -74,7 +74,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
 
     await expect(page).toHaveURL(/.*dashboard/);
     await page.goto('/assignments');
-    await expect(page.locator('text=Delivery Assignments')).toBeVisible();
+    await expect(page.locator('h1:has-text("Delivery Assignments")')).toBeVisible();
   });
 
   test('Journey 6: Custody QR Scanner interface and verification', async ({ page }) => {
@@ -164,7 +164,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     await expect(page).toHaveURL(/.*dashboard/);
 
     await page.goto('/assignments');
-    await expect(page.locator('text=Delivery Assignments')).toBeVisible();
+    await expect(page.locator('h1:has-text("Delivery Assignments")')).toBeVisible();
 
     // Open create assignment modal
     const createBtn = page.locator('button:has-text("Create Assignment")');
@@ -304,12 +304,12 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     const citySelect = page.getByLabel('Filter by Tamil Nadu City');
     await expect(citySelect.locator('option[value="Madurai"]')).toBeAttached({ timeout: 10000 });
     await citySelect.selectOption('Madurai');
-    await expect(page.locator('tbody')).toContainText('Madurai', { timeout: 10000 });
+    await expect(page.locator('tbody tr').first()).toContainText('Madurai', { timeout: 10000 });
     await page.locator('tbody button:has-text("Source")').first().click();
 
     await expect(citySelect.locator('option[value="Coimbatore"]')).toBeAttached({ timeout: 10000 });
     await citySelect.selectOption('Coimbatore');
-    await expect(page.locator('tbody')).toContainText('Coimbatore', { timeout: 10000 });
+    await expect(page.locator('tbody tr').first()).toContainText('Coimbatore', { timeout: 10000 });
     await page.locator('tbody button:has-text("Dest")').first().click();
 
     await page.getByLabel('Routing Engine').selectOption('local');
@@ -356,6 +356,69 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
 
     await page.goto('/route-history');
     await expect(page.locator('h1:has-text("Route History")')).toBeVisible();
+  });
+
+  test('Journey 20: Tamil Nadu Company-Based Operations, Branch Hubs Network, Shipment Lifecycle & Controls', async ({ page }) => {
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill('superadmin@logiflows.com');
+    await page.locator('input[type="password"]').fill('SuperAdmin@LogiFlows2026!');
+    await page.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/.*dashboard/);
+
+    // Switch company context via header selector to a Tamil Nadu seeded company
+    const companySelect = page.getByLabel('Authorized company selector');
+    await expect(companySelect).toBeVisible({ timeout: 10000 });
+    const tnDemoOption = companySelect.locator('option').filter({ hasText: /PARCEL|LOGISTICS|COURIER/i }).nth(1);
+    if ((await tnDemoOption.count()) > 0) {
+      const val = await tnDemoOption.getAttribute('value');
+      if (val) {
+        await companySelect.selectOption(val);
+      }
+    }
+
+    // Visit Branch Hubs & Sorting Network (both Network and Map views)
+    await page.goto('/branch-hubs');
+    await expect(page.locator('h1:has-text("Branch Hubs & Sorting Network")')).toBeVisible();
+    await page.locator('button:has-text("Tamil Nadu Map")').click();
+    await expect(page.locator('.leaflet-container').first()).toBeVisible({ timeout: 10000 });
+    await page.locator('button:has-text("Network View")').click();
+
+    // Visit Branches 5-tab detail drawer
+    await page.goto('/branches');
+    await expect(page.locator('h1:has-text("Branches")')).toBeVisible();
+    const detailBtn = page.locator('button:has-text("View Details")').first();
+    if (await detailBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+      await detailBtn.click();
+      await expect(page.getByRole('button', { name: 'Overview' })).toBeVisible();
+      await expect(page.getByRole('button', { name: /Connected Hub/i })).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
+
+    // Visit Employees designation filter
+    await page.goto('/employees');
+    await expect(page.locator('h1:has-text("Employees")')).toBeVisible();
+    await expect(page.getByLabel('Filter by designation')).toBeVisible();
+
+    // Visit Vehicles & verify Assign Driver modal
+    await page.goto('/vehicles');
+    await expect(page.locator('h1:has-text("Vehicles")')).toBeVisible();
+    const assignBtn = page.locator('button:has-text("Assign Driver")').first();
+    if (await assignBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+      await assignBtn.click();
+      await expect(page.locator('text=Select an authorized driver')).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
+
+    // Verify ShipmentLifecycle timeline on seeded demo consignment
+    await page.goto('/parcels/LF-TN-DEMO-003');
+    await expect(page.locator('text=LF-TN-DEMO-003')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('text=Origin Branch').first()).toBeVisible();
+    await expect(page.locator('text=In Transit').first()).toBeVisible();
+
+    // Verify Live Tracking HUD & TN active route availability
+    await page.goto('/live-tracking');
+    await expect(page.locator('button:has-text("Switch to Demo Mode")')).toBeVisible();
+    await expect(page.locator('button:has-text("Start Authorized GPS Tracking")')).toBeVisible();
   });
 
 });

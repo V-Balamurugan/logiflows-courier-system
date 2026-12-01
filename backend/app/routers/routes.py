@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
-from app.dependencies.auth_deps import require_branch_manager_or_higher, require_staff, get_current_user
+from app.dependencies.auth_deps import require_branch_manager_or_higher, require_staff, get_current_user, resolve_scoped_org_id
 from app.models.enums import RouteStatus, UserRole
 from app.models.user import User
 from app.schemas.route import (
@@ -106,13 +106,24 @@ def list_active_routes(
     branch_id: Optional[int] = Query(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_staff),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
 ):
-    """List currently DISPATCHED or IN_PROGRESS routes scoped by tenant/branch/driver."""
+    """List currently DISPATCHED or IN_PROGRESS routes scoped by company/branch/driver."""
     dispatched = RouteService.list_routes(
-        db=db, current_user=current_user, branch_id=branch_id, status_filter=RouteStatus.DISPATCHED, limit=100
+        db=db,
+        current_user=current_user,
+        branch_id=branch_id,
+        status_filter=RouteStatus.DISPATCHED,
+        limit=100,
+        scoped_org_id=scoped_org_id,
     )
     in_prog = RouteService.list_routes(
-        db=db, current_user=current_user, branch_id=branch_id, status_filter=RouteStatus.IN_PROGRESS, limit=100
+        db=db,
+        current_user=current_user,
+        branch_id=branch_id,
+        status_filter=RouteStatus.IN_PROGRESS,
+        limit=100,
+        scoped_org_id=scoped_org_id,
     )
     return in_prog + dispatched
 
@@ -122,13 +133,24 @@ def list_history_routes(
     branch_id: Optional[int] = Query(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_staff),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
 ):
     """List completed and cancelled route plans for Route History screen."""
     completed = RouteService.list_routes(
-        db=db, current_user=current_user, branch_id=branch_id, status_filter=RouteStatus.COMPLETED, limit=100
+        db=db,
+        current_user=current_user,
+        branch_id=branch_id,
+        status_filter=RouteStatus.COMPLETED,
+        limit=100,
+        scoped_org_id=scoped_org_id,
     )
     cancelled = RouteService.list_routes(
-        db=db, current_user=current_user, branch_id=branch_id, status_filter=RouteStatus.CANCELLED, limit=100
+        db=db,
+        current_user=current_user,
+        branch_id=branch_id,
+        status_filter=RouteStatus.CANCELLED,
+        limit=100,
+        scoped_org_id=scoped_org_id,
     )
     return completed + cancelled
 
@@ -163,8 +185,9 @@ def list_routes(
     limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_staff),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
 ):
-    """List tenant/branch/agent-scoped route plans."""
+    """List tenant/company/branch/agent-scoped route plans."""
     return RouteService.list_routes(
         db=db,
         current_user=current_user,
@@ -174,6 +197,7 @@ def list_routes(
         driver_id=driver_id,
         skip=skip,
         limit=limit,
+        scoped_org_id=scoped_org_id,
     )
 
 

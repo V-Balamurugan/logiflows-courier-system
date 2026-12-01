@@ -22,6 +22,10 @@ class VehicleBase(BaseModel):
     branch_id: Optional[int] = None
     assigned_employee_id: Optional[int] = None
     is_active: bool = True
+    source_type: str = "VERIFIED_OPERATIONAL"
+    source_reference: Optional[str] = None
+    verification_status: str = "VERIFIED"
+    is_demo: bool = False
 
     @field_validator("vehicle_number")
     @classmethod
@@ -42,6 +46,7 @@ class VehicleUpdate(BaseModel):
     branch_id: Optional[int] = None
     assigned_employee_id: Optional[int] = None
     is_active: Optional[bool] = None
+    verification_status: Optional[str] = None
 
 
 class VehicleMaintenanceRequest(BaseModel):
@@ -49,9 +54,20 @@ class VehicleMaintenanceRequest(BaseModel):
     notes: Optional[str] = Field(None, max_length=500, description="Reason for maintenance or service work performed")
 
 
+class AssignDriverRequest(BaseModel):
+    employee_id: Optional[int] = Field(None, description="Driver/employee ID to assign or null to unassign")
+
+
 class VehicleResponse(VehicleBase):
     id: int
     organization_id: int
+    current_latitude: Optional[float] = None
+    current_longitude: Optional[float] = None
+    last_telemetry_at: Optional[datetime] = None
+    assigned_driver_name: Optional[str] = None
+    branch_name: Optional[str] = None
+    active_route_id: Optional[int] = None
+    active_route_code: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 

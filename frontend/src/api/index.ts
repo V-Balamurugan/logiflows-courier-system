@@ -3,6 +3,8 @@ import {
   User,
   AuthResponse,
   Branch,
+  BranchDetailResponse,
+  HubSuggestionItem,
   Vehicle,
   Parcel,
   DeliveryAssignment,
@@ -68,6 +70,10 @@ export const organizationApi = {
     const res = await api.get<Organization[]>('/organizations');
     return res.data;
   },
+  listAuthorized: async (): Promise<Organization[]> => {
+    const res = await api.get<Organization[]>('/organizations/authorized');
+    return res.data;
+  },
   getMyOrg: async (): Promise<Organization> => {
     const res = await api.get<Organization>('/organizations/my-org');
     return res.data;
@@ -114,8 +120,29 @@ export const authApi = {
 };
 
 export const branchApi = {
-  list: async (params?: { search?: string; city?: string; is_active?: boolean }): Promise<Branch[]> => {
+  list: async (params?: {
+    search?: string;
+    city?: string;
+    is_active?: boolean;
+    is_hub?: boolean;
+  }): Promise<Branch[]> => {
     const res = await api.get<Branch[]>('/branches', { params });
+    return res.data;
+  },
+  listHubs: async (params?: { search?: string }): Promise<Branch[]> => {
+    const res = await api.get<Branch[]>('/branches/hubs', { params });
+    return res.data;
+  },
+  getDetails: async (id: number): Promise<BranchDetailResponse> => {
+    const res = await api.get<BranchDetailResponse>(`/branches/${id}/details`);
+    return res.data;
+  },
+  assignHub: async (id: number, parent_hub_id: number | null): Promise<Branch> => {
+    const res = await api.post<Branch>(`/branches/${id}/assign-hub`, { parent_hub_id });
+    return res.data;
+  },
+  suggestHubs: async (id: number): Promise<HubSuggestionItem[]> => {
+    const res = await api.get<HubSuggestionItem[]>(`/branches/${id}/suggest-hub`);
     return res.data;
   },
   create: async (data: Partial<Branch>): Promise<Branch> => {
@@ -137,7 +164,14 @@ export const branchApi = {
 };
 
 export const employeeApi = {
-  list: async (params?: { branch_id?: number; role?: string; is_active?: boolean }): Promise<User[]> => {
+  list: async (params?: {
+    branch_id?: number;
+    role?: string;
+    is_active?: boolean;
+    search?: string;
+    designation?: string;
+    availability_status?: string;
+  }): Promise<User[]> => {
     const res = await api.get<User[]>('/employees', { params });
     return res.data;
   },
@@ -286,8 +320,12 @@ export const vehicleApi = {
     const res = await api.put<Vehicle>(`/vehicles/${id}`, data);
     return res.data;
   },
-  setMaintenance: async (id: number, in_maintenance: boolean, reason?: string): Promise<Vehicle> => {
-    const res = await api.patch<Vehicle>(`/vehicles/${id}/maintenance`, { in_maintenance, reason });
+  assignDriver: async (id: number, employee_id: number | null): Promise<Vehicle> => {
+    const res = await api.post<Vehicle>(`/vehicles/${id}/assign-driver`, { employee_id });
+    return res.data;
+  },
+  setMaintenance: async (id: number, is_in_maintenance: boolean, notes?: string): Promise<Vehicle> => {
+    const res = await api.patch<Vehicle>(`/vehicles/${id}/maintenance`, { is_in_maintenance, notes });
     return res.data;
   },
 };

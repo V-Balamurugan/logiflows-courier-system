@@ -7,11 +7,32 @@ const api = axios.create({
   },
 });
 
-// Interceptor for attaching Access Token
+const SELECTED_ORG_STORAGE_KEY = 'logiflows_selected_org_id';
+
+export function setSelectedOrgHeaderStorage(orgId: number | null): void {
+  if (orgId != null && Number.isFinite(orgId)) {
+    localStorage.setItem(SELECTED_ORG_STORAGE_KEY, String(orgId));
+  } else {
+    localStorage.removeItem(SELECTED_ORG_STORAGE_KEY);
+  }
+}
+
+export function getSelectedOrgHeaderStorage(): number | null {
+  const raw = localStorage.getItem(SELECTED_ORG_STORAGE_KEY);
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+// Interceptor for attaching Access Token & authorized active company header
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('logiflows_token');
   if (token && config.headers) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  const orgId = localStorage.getItem(SELECTED_ORG_STORAGE_KEY);
+  if (orgId && config.headers) {
+    config.headers['X-Organization-Id'] = orgId;
   }
   return config;
 });

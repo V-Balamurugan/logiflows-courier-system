@@ -953,6 +953,7 @@ class RouteService:
         driver_id: Optional[int] = None,
         skip: int = 0,
         limit: int = 50,
+        scoped_org_id: Optional[int] = None,
     ) -> List[DeliveryRouteResponse]:
         if current_user.role == UserRole.CUSTOMER:
             raise HTTPException(
@@ -967,7 +968,10 @@ class RouteService:
             joinedload(DeliveryRoute.stops).joinedload(RouteStop.parcel),
         )
 
-        if current_user.role != UserRole.SUPER_ADMIN:
+        if current_user.role == UserRole.SUPER_ADMIN:
+            if scoped_org_id:
+                q = q.filter(DeliveryRoute.organization_id == scoped_org_id)
+        else:
             if not current_user.organization_id:
                 return []
             q = q.filter(DeliveryRoute.organization_id == current_user.organization_id)

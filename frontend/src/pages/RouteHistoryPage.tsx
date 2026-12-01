@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { History, X } from 'lucide-react';
 import { geographyApi, routeApi } from '../api';
+import { useCompany } from '../contexts/CompanyContext';
 import { StatusBadge } from '../design-system/components/StatusBadge';
 import { TamilNaduMap } from '../components/TamilNaduMap';
 import { DeliveryRoute, RouteHistoryDetailResponse } from '../types';
 
 export const RouteHistoryPage: React.FC = () => {
+  const { contextVersion } = useCompany();
   const [routes, setRoutes] = useState<DeliveryRoute[]>([]);
   const [selectedRoute, setSelectedRoute] = useState<DeliveryRoute | null>(null);
   const [detail, setDetail] = useState<RouteHistoryDetailResponse | null>(null);
@@ -15,6 +17,9 @@ export const RouteHistoryPage: React.FC = () => {
 
   useEffect(() => {
     setLoading(true);
+    setRoutes([]);
+    setSelectedRoute(null);
+    setDetail(null);
     Promise.all([
       routeApi.listHistory(),
       geographyApi.getTamilNaduBoundary?.().catch(() => null) ?? Promise.resolve(null),
@@ -25,7 +30,7 @@ export const RouteHistoryPage: React.FC = () => {
       })
       .catch(() => setErrorMsg('Failed to load completed & cancelled route history.'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [contextVersion]);
 
   const handleInspect = async (r: DeliveryRoute) => {
     setSelectedRoute(r);

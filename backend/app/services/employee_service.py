@@ -32,7 +32,12 @@ ROLE_RANK = {
 
 class EmployeeService:
     @staticmethod
-    def create_employee(db: Session, current_user: User, data: EmployeeCreate) -> User:
+    def create_employee(
+        db: Session,
+        current_user: User,
+        data: EmployeeCreate,
+        scoped_org_id: Optional[int] = None,
+    ) -> User:
         caller_rank = ROLE_RANK.get(current_user.role, 0)
         target_rank = ROLE_RANK.get(data.role, 0)
 
@@ -43,7 +48,11 @@ class EmployeeService:
                 detail=f"Privilege ceiling violation: Role '{current_user.role.value}' cannot assign role '{data.role.value}'"
             )
 
-        org_id = current_user.organization_id if current_user.role != UserRole.SUPER_ADMIN else (data.organization_id or 1)
+        org_id = (
+            (scoped_org_id or data.organization_id or 1)
+            if current_user.role == UserRole.SUPER_ADMIN
+            else current_user.organization_id
+        )
 
         # Branch managers can only add delivery agents to their own branch
         if current_user.role == UserRole.BRANCH_MANAGER:
@@ -70,9 +79,18 @@ class EmployeeService:
             full_name=data.full_name.strip(),
             phone=data.phone.strip() if data.phone else None,
             role=data.role,
+            employee_code=data.employee_code.strip().upper() if data.employee_code else None,
+            designation=data.designation.strip() if data.designation else data.role.value.replace("_", " ").title(),
+            department=data.department.strip() if data.department else None,
+            availability_status=data.availability_status or "AVAILABLE",
+            shift_start=data.shift_start,
+            shift_end=data.shift_end,
             organization_id=org_id,
             branch_id=data.branch_id,
-            is_active=True
+            is_active=True,
+            source_type=data.source_type,
+            verification_status=data.verification_status,
+            is_demo=data.is_demo,
         )
         db.add(new_emp)
         db.commit()
@@ -85,13 +103,20 @@ class EmployeeService:
         current_user: User,
         branch_id: Optional[int] = None,
         role: Optional[UserRole] = None,
-        is_active: Optional[bool] = None
+        is_active: Optional[bool] = None,
+        search: Optional[str] = None,
+        designation: Optional[str] = None,
+        availability_status: Optional[str] = None,
+        scoped_org_id: Optional[int] = None,
     ) -> List[User]:
         query = db.query(User).filter(
             User.role.in_([UserRole.ORG_ADMIN, UserRole.BRANCH_MANAGER, UserRole.DELIVERY_AGENT])
         )
 
-        if current_user.role != UserRole.SUPER_ADMIN:
+        if current_user.role == UserRole.SUPER_ADMIN:
+            if scoped_org_id:
+                query = query.filter(User.organization_id == scoped_org_id)
+        else:
             query = query.filter(User.organization_id == current_user.organization_id)
 
         if current_user.role == UserRole.BRANCH_MANAGER:
@@ -103,6 +128,18 @@ class EmployeeService:
             query = query.filter(User.role == role)
         if is_active is not None:
             query = query.filter(User.is_active == is_active)
+        if designation:
+            query = query.filter(User.designation.ilike(f"%{designation.strip()}%"))
+        if availability_status:
+            query = query.filter(User.availability_status == availability_status.strip().upper())
+        if search:
+            pat = f"%{search.strip()}%"
+            query = query.filter(
+                (User.full_name.ilike(pat))
+                | (User.email.ilike(pat))
+                | (User.employee_code.ilike(pat))
+                | (User.designation.ilike(pat))
+            )
 
         return query.order_by(User.full_name.asc()).all()
 

@@ -1,29 +1,47 @@
-# Phase 15 Final-Year Project Demonstration Guide
+# Phase 15 Demonstration & Walkthrough Guide
 
-## Setup Verification
-1. Backend (Windows PowerShell):
+This guide describes how to set up, seed, demonstrate, and verify the complete Tamil Nadu Company-Based Logistics & Route Optimization workflow.
+
+---
+
+## 1. Environment Preparation & Seeding
+
+1. Apply database migrations and verify zero schema drift:
    ```powershell
    cd backend
    .\venv\Scripts\alembic.exe upgrade head
-   .\venv\Scripts\python.exe -m app.cli seed-demo
-   .\venv\Scripts\python.exe -m app.cli import-tn-companies
-   .\venv\Scripts\uvicorn.exe app.main:app --reload
+   .\venv\Scripts\alembic.exe check
    ```
-   (On Ubuntu/Linux replace `.\venv\Scripts\...` with `./venv/bin/...`.)
-2. Frontend:
+2. Import/seed baseline data and deterministic Tamil Nadu demo networks (`environments != production` only):
    ```powershell
-   cd frontend
-   npm install
-   npm run dev
+   .\venv\Scripts\python.exe -m app.cli seed-demo
    ```
-3. Optional Local OSRM Road Server (Docker): configure `OSRM_BASE_URL` in `backend/.env` to point to a self-hosted Tamil Nadu/India OSRM instance; public `router.project-osrm.org` is used cleanly for dev testing with automatic circuit-breaker degradation when offline.
+   Optional configurable seeding for custom network sizes:
+   ```powershell
+   .\venv\Scripts\python.exe -m app.cli seed-demo-tn --companies 4 --branches 2 --hubs 1 --employees 2 --vehicles 2 --shipments 8
+   ```
+   This seeds 4 Courier-company demo tenants (`TN-DEMO-01..04`, with the 4th intentionally hub-optional), `[DEMO HUB]` terminals, `[DEMO BRANCH]` offices, fictional employees, `TNDEMO...` vehicles across all 7 vehicle types, `LF-TN-DEMO-001..008` consignments, and an active `RTE-TN-DEMO-001` dispatch route without touching `is_demo = False` operational records or inflating the `2,238` CSV master table.
 
-## Live Demonstration Walkthrough (`/tn-logistics`)
-1. **Demonstration 1 — Company-to-Company Road Route:** Search `Madurai` -> select Origin; search `Coimbatore` -> select Destination -> verify `Demo GPS Location` provenance badge -> click **Optimize Road Route** -> inspect road distance (`km`), duration (`min`), INR cost breakdown, and alternative route cards.
-2. **Demonstration 2 — Multi-Stop Optimization Comparison:** Add intermediate stops (`Dindigul`, `Karur`, `Tiruchirappalli`) using `+ Stop` -> click **Optimize Road Route** -> review the **Multi-Stop Optimization Comparison** card (original vs optimized ordering, km saved, min saved, solver runtime).
-3. **Demonstration 3 — Coordinate Verification (Non-Destructive):** Select a company -> click **Verify Pin** -> click on Tamil Nadu map or enter verified warehouse coordinates -> save -> confirm original CSV coordinates remain intact while operational status updates to `VERIFIED`.
-4. **Demonstration 4 — Live GPS Mode vs Demo Simulation & Deviation Rerouting:** Switch to **Live Tracking & Navigation**:
-   - In **Demo Simulation**, click **Start Demo Simulation**, adjust speed (`1x`/`2x`/`4x`), and click **Simulate Off-Route Deviation & Auto Reroute** to show `"Recalculating route..."` + turn-by-turn maneuver panel.
-   - In **Real Device GPS** (or `/driver` on mobile browser over HTTPS), authorize browser location access and bind an active route to stream real GPS telemetry to `POST /api/v1/routes/{id}/telemetry`.
-5. **Demonstration 5 — Tamil Nadu Boundary Enforcement:** Click outside Tamil Nadu boundary or call `/api/v1/geography/validate-point?lat=12.9716&lng=77.5946` (Bengaluru) -> returns `inside_tamil_nadu: false` and routing rejects out-of-state coordinates cleanly.
-6. **Demonstration 6 — Route History & Revisions:** Switch to **Route History** tab -> inspect completed route summary and `RouteRevision` timeline.
+---
+
+## 2. Demo Credentials
+
+| Role | Email | Password | Scope |
+|---|---|---|---|
+| **Super Admin** | `superadmin@logiflows.com` | `SuperAdmin@LogiFlows2026!` | Switch freely across all authorized companies via the Navbar Company Selector |
+| **Org Admin** | `orgadmin@logiflows.com` | `OrgAdmin@123` | Company-locked tenant administration |
+| **Branch Manager** | `manager.mumbai@logiflows.com` | `Manager@123` | Branch dispatch, driver allocation, linehaul |
+| **Delivery Agent** | `agent.rahul@logiflows.com` | `Agent@123` | Driver tracking & POD updates |
+| **Customer** | `customer@example.com` | `Customer@123` | Consignment booking & self-tracking |
+
+---
+
+## 3. Recommended Live Demonstration Flow
+
+1. **Login Screen (`/login`):** Showcase the light blue responsive layout and Tamil Nadu corridor graphic, signing in as **Super Admin** to demonstrate multi-company governance.
+2. **Company Selector & Overview (`/dashboard`):** Switch to a Tamil Nadu `TN-DEMO-01` courier company from the top Header selector. Observe instant KPI, map, and Active Deliveries updates.
+3. **2,238 Company Directory (`/logistics-companies`):** Filter by `Courier` / Chennai / Madurai, highlight `Demo GPS Location` provenance labels, and send Origin/Destination pairs directly to Route Planner.
+4. **Regional Hubs & Spoke Topology (`/branch-hubs` & `/branches`):** Inspect `[DEMO HUB]` terminals, connected branches, animated linehaul links, standalone hub-optional branches, and the 5-tab facility DetailDrawer. Switch to the 4th demo company (`TN-DEMO-04`) to prove hub-optional direct branches render without errors.
+5. **Employees & Conflict-Safe Fleet (`/employees` & `/vehicles`):** Filter by designation (`Driver`), open the `Assign Driver` modal on a `TNDEMO...` vehicle, and demonstrate HTTP `409` duplicate/maintenance conflict protection.
+6. **Shipment Lifecycle (`/parcels/LF-TN-DEMO-003`):** Show the real-time stage progression (`Booked` $\rightarrow$ `Origin Branch` $\rightarrow$ `Sorting Hub` $\rightarrow$ `In Transit` $\rightarrow$ `Delivered`) and cryptographic QR custody audit modal.
+7. **Route Planner & Live Tracking (`/route-planner` & `/live-tracking`):** Select a Fleet Unit, compute an OSRM/Local route across Tamil Nadu companies, compare distance/time/tariff, start the trip, and replay Demo Mode telemetry with smooth marker glide and automatic off-route recalculation.

@@ -12,8 +12,9 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   size = 'sm',
   className = '',
 }) => {
+  const safeStatus = status || 'UNKNOWN';
   const getStyle = () => {
-    switch (status) {
+    switch (safeStatus) {
       // Delivered / Verified / Healthy / Available
       case 'DELIVERED':
       case 'COMPLETED':
@@ -73,7 +74,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
     }
   };
 
-  const formattedText = status.replace(/_/g, ' ');
+  const formattedText = safeStatus.replace(/_/g, ' ');
 
   return (
     <span

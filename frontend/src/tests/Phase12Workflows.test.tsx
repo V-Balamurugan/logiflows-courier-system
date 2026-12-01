@@ -146,8 +146,8 @@ describe('Phase 12 Core Logistics APIs', () => {
 
       const res = await vehicleApi.setMaintenance(7, true, 'Engine oil change');
       expect(api.patch).toHaveBeenCalledWith('/vehicles/7/maintenance', {
-        in_maintenance: true,
-        reason: 'Engine oil change',
+        is_in_maintenance: true,
+        notes: 'Engine oil change',
       });
       expect(res.status).toBe('MAINTENANCE');
     });

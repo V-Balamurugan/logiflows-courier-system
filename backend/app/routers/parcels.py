@@ -17,7 +17,7 @@ from app.models.enums import ParcelStatus
 from app.services.parcel_service import ParcelService
 from app.services.pricing_service import PricingEngine
 from app.services.payment_service import PaymentService
-from app.dependencies.auth_deps import get_current_user
+from app.dependencies.auth_deps import get_current_user, resolve_scoped_org_id
 
 router = APIRouter(prefix="/parcels", tags=["Parcels"])
 
@@ -50,11 +50,17 @@ def list_parcels(
     branch_id: Optional[int] = Query(None),
     search: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
 ):
-    """Lists parcels accessible to the current user."""
+    """Lists parcels accessible to the current user and selected company context."""
     return ParcelService.list_parcels(
-        db, current_user, status=status, branch_id=branch_id, search=search
+        db,
+        current_user,
+        status=status,
+        branch_id=branch_id,
+        search=search,
+        scoped_org_id=scoped_org_id,
     )
 
 

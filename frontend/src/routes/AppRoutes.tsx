@@ -42,6 +42,9 @@ const QRScannerPage = lazy(() =>
 const BranchesPage = lazy(() =>
   import('../pages/BranchesPage').then((m) => ({ default: m.BranchesPage })),
 );
+const BranchHubsPage = lazy(() =>
+  import('../pages/BranchHubsPage').then((m) => ({ default: m.BranchHubsPage })),
+);
 const EmployeesPage = lazy(() =>
   import('../pages/EmployeesPage').then((m) => ({ default: m.EmployeesPage })),
 );
@@ -131,11 +134,8 @@ export const AppRoutes: React.FC = () => {
               <Route path="/live" element={<FleetLiveMapPage />} />
               <Route path="/employees" element={<EmployeesPage />} />
               <Route path="/vehicles" element={<VehiclesPage />} />
-            </Route>
-
-            {/* Branch Administration: Super Admin & Org Admin */}
-            <Route element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ORG_ADMIN']} />}>
               <Route path="/branches" element={<BranchesPage />} />
+              <Route path="/branch-hubs" element={<BranchHubsPage />} />
             </Route>
           </Route>
         </Route>

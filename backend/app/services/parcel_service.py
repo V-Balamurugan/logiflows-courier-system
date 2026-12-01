@@ -167,11 +167,12 @@ class ParcelService:
         current_user: User,
         status: Optional[ParcelStatus] = None,
         branch_id: Optional[int] = None,
-        search: Optional[str] = None
+        search: Optional[str] = None,
+        scoped_org_id: Optional[int] = None,
     ) -> List[Parcel]:
         query = db.query(Parcel)
 
-        # Role-based scoping
+        # Role-based & selected-company scoping
         if current_user.role == UserRole.CUSTOMER:
             query = query.filter(Parcel.customer_id == current_user.id)
         elif current_user.role == UserRole.BRANCH_MANAGER:
@@ -179,13 +180,21 @@ class ParcelService:
                 (Parcel.origin_branch_id == current_user.branch_id) |
                 (Parcel.dest_branch_id == current_user.branch_id)
             )
-        elif current_user.role != UserRole.SUPER_ADMIN and current_user.organization_id:
-            # Filter by branches belonging to this organization
-            org_branch_ids = [b.id for b in current_user.organization.branches]
-            query = query.filter(
-                (Parcel.origin_branch_id.in_(org_branch_ids)) |
-                (Parcel.dest_branch_id.in_(org_branch_ids))
+        else:
+            effective_org_id = (
+                scoped_org_id if current_user.role == UserRole.SUPER_ADMIN else current_user.organization_id
             )
+            if effective_org_id:
+                org_branch_ids = [
+                    b.id for b in db.query(Branch.id).filter(Branch.organization_id == effective_org_id).all()
+                ]
+                if org_branch_ids:
+                    query = query.filter(
+                        (Parcel.origin_branch_id.in_(org_branch_ids)) |
+                        (Parcel.dest_branch_id.in_(org_branch_ids))
+                    )
+                else:
+                    return []
 
         if branch_id:
             query = query.filter(

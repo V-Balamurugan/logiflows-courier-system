@@ -52,6 +52,8 @@ class LogisticsCompany(Base):
     gps_method = Column(String(100), index=True, nullable=False)
     is_demo = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     is_fallback_location = Column(Boolean, index=True, nullable=False, default=False, server_default=text("false"))
+    source_type = Column(String(40), nullable=False, default="IMPORTED_COMPANY_MASTER", server_default="IMPORTED_COMPANY_MASTER")
+    source_reference = Column(String(255), nullable=True, default="Tamil_Nadu_Logistics_GPS_Demo.csv", server_default="Tamil_Nadu_Logistics_GPS_Demo.csv")
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(
         DateTime,

@@ -15,7 +15,12 @@ from app.schemas.user import (
 from app.models.user import User
 from app.models.enums import UserRole
 from app.services.employee_service import EmployeeService
-from app.dependencies.auth_deps import require_branch_manager_or_higher, require_org_admin, get_current_user
+from app.dependencies.auth_deps import (
+    require_branch_manager_or_higher,
+    require_org_admin,
+    get_current_user,
+    resolve_scoped_org_id,
+)
 
 router = APIRouter(prefix="/employees", tags=["Employees"])
 
@@ -25,12 +30,24 @@ def list_employees(
     branch_id: Optional[int] = Query(None),
     role: Optional[UserRole] = Query(None),
     is_active: Optional[bool] = Query(None),
+    search: Optional[str] = Query(None),
+    designation: Optional[str] = Query(None),
+    availability_status: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_branch_manager_or_higher)
+    current_user: User = Depends(require_branch_manager_or_higher),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
 ):
-    """Lists employees within the current user's management scope."""
+    """Lists employees within the current user's operational company and branch scope."""
     return EmployeeService.list_employees(
-        db, current_user, branch_id=branch_id, role=role, is_active=is_active
+        db,
+        current_user,
+        branch_id=branch_id,
+        role=role,
+        is_active=is_active,
+        search=search,
+        designation=designation,
+        availability_status=availability_status,
+        scoped_org_id=scoped_org_id,
     )
 
 
@@ -38,10 +55,11 @@ def list_employees(
 def create_employee(
     data: EmployeeCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_branch_manager_or_higher)
+    current_user: User = Depends(require_branch_manager_or_higher),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
 ):
-    """Creates a new employee (enforcing privilege ceiling)."""
-    return EmployeeService.create_employee(db, current_user, data)
+    """Creates a new employee (enforcing privilege ceiling and organization scope)."""
+    return EmployeeService.create_employee(db, current_user, data, scoped_org_id=scoped_org_id)
 
 
 @router.post("/accept-invite")

@@ -6,10 +6,15 @@ from datetime import datetime
 class OrganizationBase(BaseModel):
     name: str = Field(..., min_length=2, max_length=255)
     code: str = Field(..., min_length=2, max_length=50)
+    company_cin: Optional[str] = Field(None, max_length=32)
     contact_email: EmailStr
     contact_phone: Optional[str] = None
     address: Optional[str] = None
     is_active: bool = True
+    source_type: str = "VERIFIED_OPERATIONAL"
+    source_reference: Optional[str] = None
+    verification_status: str = "VERIFIED"
+    is_demo: bool = False
 
 
 class OrganizationCreate(OrganizationBase):
@@ -19,6 +24,7 @@ class OrganizationCreate(OrganizationBase):
 class OrganizationRegisterRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=255, description="Organization legal entity name")
     code: str = Field(..., min_length=2, max_length=50, description="Unique tenant slug / code")
+    company_cin: Optional[str] = Field(None, max_length=32, description="Optional imported logistics company CIN")
     contact_email: EmailStr
     contact_phone: Optional[str] = None
     address: Optional[str] = None
@@ -30,6 +36,7 @@ class OrganizationRegisterRequest(BaseModel):
 
 class OrganizationUpdate(BaseModel):
     name: Optional[str] = None
+    company_cin: Optional[str] = None
     contact_email: Optional[EmailStr] = None
     contact_phone: Optional[str] = None
     address: Optional[str] = None
@@ -41,8 +48,24 @@ class OrganizationStatusUpdate(BaseModel):
     reason: Optional[str] = Field(None, max_length=255, description="Audit reason for status change")
 
 
+class LinkedCompanySummary(BaseModel):
+    cin: str
+    company_name: str
+    service_category: str
+    demo_city: str
+    pincode: str
+    registered_address: str
+    location_verification: str
+    gps_label: str
+    is_demo: bool = True
+
+    class Config:
+        from_attributes = True
+
+
 class OrganizationResponse(OrganizationBase):
     id: int
+    logistics_company: Optional[LinkedCompanySummary] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 
@@ -62,11 +85,16 @@ class OrganizationDashboardResponse(BaseModel):
     organization_id: int
     organization_name: str
     organization_code: str
+    company_cin: Optional[str] = None
+    is_demo: bool = False
+    source_type: str = "VERIFIED_OPERATIONAL"
     is_active: bool
     total_branches: int
+    total_hubs: int = 0
     total_employees: int
     total_vehicles: int
     total_parcels: int
     active_assignments: int
+    active_routes: int = 0
 
 

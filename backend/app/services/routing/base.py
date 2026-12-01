@@ -28,13 +28,21 @@ MAX_TWO_OPT_ITERATIONS = 200
 
 VEHICLE_SPEED_KMH = {
     VehicleType.BIKE: 28.0,
+    VehicleType.MOTORCYCLE: 30.0,
+    VehicleType.SCOOTER: 26.0,
+    VehicleType.THREE_WHEELER: 32.0,
     VehicleType.VAN: 38.0,
+    VehicleType.MINI_TRUCK: 42.0,
     VehicleType.TRUCK: 48.0,
 }
 
 ORS_PROFILES = {
     VehicleType.BIKE: "cycling-regular",
+    VehicleType.MOTORCYCLE: "driving-car",
+    VehicleType.SCOOTER: "driving-car",
+    VehicleType.THREE_WHEELER: "driving-car",
     VehicleType.VAN: "driving-car",
+    VehicleType.MINI_TRUCK: "driving-hgv",
     VehicleType.TRUCK: "driving-hgv",
 }
 

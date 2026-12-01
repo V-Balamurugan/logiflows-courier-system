@@ -32,14 +32,29 @@ class EmployeeCreate(BaseModel):
     full_name: str = Field(..., min_length=2, max_length=255)
     phone: Optional[str] = None
     role: UserRole = Field(..., description="ORG_ADMIN, BRANCH_MANAGER, or DELIVERY_AGENT")
+    employee_code: Optional[str] = None
+    designation: Optional[str] = None
+    department: Optional[str] = None
+    availability_status: str = "AVAILABLE"
+    shift_start: Optional[str] = None
+    shift_end: Optional[str] = None
     branch_id: Optional[int] = None
     organization_id: Optional[int] = None
+    source_type: str = "VERIFIED_OPERATIONAL"
+    verification_status: str = "VERIFIED"
+    is_demo: bool = False
 
 
 class EmployeeUpdate(BaseModel):
     full_name: Optional[str] = None
     phone: Optional[str] = None
     role: Optional[UserRole] = None
+    employee_code: Optional[str] = None
+    designation: Optional[str] = None
+    department: Optional[str] = None
+    availability_status: Optional[str] = None
+    shift_start: Optional[str] = None
+    shift_end: Optional[str] = None
     branch_id: Optional[int] = None
     is_active: Optional[bool] = None
 
@@ -77,6 +92,16 @@ class UserResponse(BaseModel):
     is_active: bool
     organization_id: Optional[int] = None
     branch_id: Optional[int] = None
+    employee_code: Optional[str] = None
+    designation: Optional[str] = None
+    department: Optional[str] = None
+    availability_status: str = "AVAILABLE"
+    shift_start: Optional[str] = None
+    shift_end: Optional[str] = None
+    source_type: str = "VERIFIED_OPERATIONAL"
+    source_reference: Optional[str] = None
+    verification_status: str = "VERIFIED"
+    is_demo: bool = False
     customer_profile: Optional[CustomerProfileResponse] = None
     created_at: datetime
     updated_at: Optional[datetime] = None

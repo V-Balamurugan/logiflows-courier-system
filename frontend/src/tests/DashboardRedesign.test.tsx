@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Sidebar } from '../components/Sidebar';
 import { DashboardPage } from '../pages/DashboardPage';
 import { ParcelsPage } from '../pages/ParcelsPage';
@@ -9,8 +10,23 @@ import { LogisticsCompaniesPage } from '../pages/LogisticsCompaniesPage';
 import { RouteHistoryPage } from '../pages/RouteHistoryPage';
 import { RoutePlannerPage } from '../pages/RoutePlannerPage';
 import { LiveTrackingPage } from '../pages/LiveTrackingPage';
+import { BranchHubsPage } from '../pages/BranchHubsPage';
+import { EmployeesPage } from '../pages/EmployeesPage';
+import { ShipmentLifecycle } from '../components/ShipmentLifecycle';
+import { Navbar } from '../components/Navbar';
+import { CompanyProvider } from '../contexts/CompanyContext';
 import * as AuthContext from '../contexts/AuthContext';
-import { analyticsApi, branchApi, geographyApi, parcelApi, routeApi, tnCompaniesApi, vehicleApi } from '../api';
+import {
+  analyticsApi,
+  branchApi,
+  employeeApi,
+  geographyApi,
+  organizationApi,
+  parcelApi,
+  routeApi,
+  tnCompaniesApi,
+  vehicleApi,
+} from '../api';
 
 vi.mock('leaflet', () => {
   const mapMock = {
@@ -63,6 +79,9 @@ vi.mock('leaflet', () => {
 vi.mock('leaflet.markercluster', () => ({}));
 
 vi.mock('../api', () => ({
+  organizationApi: {
+    listAuthorized: vi.fn(),
+  },
   analyticsApi: { getDashboard: vi.fn() },
   parcelApi: {
     list: vi.fn(),
@@ -73,8 +92,25 @@ vi.mock('../api', () => ({
     list: vi.fn(),
     create: vi.fn(),
     setMaintenance: vi.fn(),
+    assignDriver: vi.fn(),
   },
-  branchApi: { list: vi.fn() },
+  branchApi: {
+    list: vi.fn(),
+    listHubs: vi.fn(),
+    getDetails: vi.fn(),
+    assignHub: vi.fn(),
+    suggestHubs: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    deactivate: vi.fn(),
+  },
+  employeeApi: {
+    list: vi.fn(),
+    getDashboard: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    deactivate: vi.fn(),
+  },
   geographyApi: { getTamilNaduBoundary: vi.fn() },
   routeApi: {
     listActive: vi.fn(),
@@ -327,7 +363,172 @@ describe('Dashboard Simplification & Redesign Suite', () => {
         created_at: new Date().toISOString(),
       },
     ]);
-    vi.mocked(branchApi.list).mockResolvedValue([]);
+    vi.mocked(organizationApi.listAuthorized).mockResolvedValue([
+      {
+        id: 1,
+        name: 'A.R.C. PARCEL SERVICE PRIVATE LIMITED',
+        code: 'TN-DEMO-01',
+        company_cin: 'U63090TN2010PTC074001',
+        source_type: 'COMPANY_MASTER_DEMO',
+        is_demo: true,
+        is_active: true,
+      },
+      {
+        id: 2,
+        name: 'Southern Express Demo Co',
+        code: 'TN-DEMO-02',
+        company_cin: 'U63090TN2015PTC099002',
+        source_type: 'COMPANY_MASTER_DEMO',
+        is_demo: true,
+        is_active: true,
+      },
+    ]);
+    vi.mocked(branchApi.list).mockResolvedValue([
+      {
+        id: 1,
+        organization_id: 1,
+        branch_code: 'CHN-HUB-01',
+        branch_name: '[DEMO HUB] Chennai Regional Hub',
+        address: 'Guindy',
+        city: 'Chennai',
+        district: 'Chennai',
+        state: 'Tamil Nadu',
+        pincode: '600032',
+        latitude: 13.0068,
+        longitude: 80.2206,
+        is_hub: true,
+        hub_type: 'REGIONAL_HUB',
+        handling_capacity_kg: 12000,
+        operating_status: 'ACTIVE',
+        is_active: true,
+        is_demo: true,
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: 2,
+        organization_id: 1,
+        branch_code: 'CHN-BR-01',
+        branch_name: '[DEMO BRANCH] Guindy Local Office',
+        address: 'Guindy Industrial Estate',
+        city: 'Chennai',
+        district: 'Chennai',
+        state: 'Tamil Nadu',
+        pincode: '600032',
+        latitude: 13.01,
+        longitude: 80.225,
+        is_hub: false,
+        parent_hub_id: 1,
+        parent_hub_name: '[DEMO HUB] Chennai Regional Hub',
+        operating_status: 'ACTIVE',
+        is_active: true,
+        is_demo: true,
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: 3,
+        organization_id: 1,
+        branch_code: 'MDU-BR-99',
+        branch_name: '[DEMO BRANCH] Madurai Direct Office',
+        address: 'Mattuthavani',
+        city: 'Madurai',
+        district: 'Madurai',
+        state: 'Tamil Nadu',
+        pincode: '625007',
+        latitude: 9.9391,
+        longitude: 78.1518,
+        is_hub: false,
+        parent_hub_id: null,
+        operating_status: 'ACTIVE',
+        is_active: true,
+        is_demo: true,
+        created_at: new Date().toISOString(),
+      },
+    ]);
+    vi.mocked(branchApi.listHubs).mockResolvedValue([
+      {
+        id: 1,
+        organization_id: 1,
+        branch_code: 'CHN-HUB-01',
+        branch_name: '[DEMO HUB] Chennai Regional Hub',
+        address: 'Guindy',
+        city: 'Chennai',
+        district: 'Chennai',
+        state: 'Tamil Nadu',
+        pincode: '600032',
+        latitude: 13.0068,
+        longitude: 80.2206,
+        is_hub: true,
+        hub_type: 'REGIONAL_HUB',
+        handling_capacity_kg: 12000,
+        operating_status: 'ACTIVE',
+        is_active: true,
+        is_demo: true,
+        created_at: new Date().toISOString(),
+      },
+    ]);
+    vi.mocked(branchApi.getDetails).mockResolvedValue({
+      branch: {
+        id: 1,
+        organization_id: 1,
+        branch_code: 'CHN-HUB-01',
+        branch_name: '[DEMO HUB] Chennai Regional Hub',
+        address: 'Guindy',
+        city: 'Chennai',
+        district: 'Chennai',
+        state: 'Tamil Nadu',
+        pincode: '600032',
+        latitude: 13.0068,
+        longitude: 80.2206,
+        is_hub: true,
+        hub_type: 'REGIONAL_HUB',
+        handling_capacity_kg: 12000,
+        operating_status: 'ACTIVE',
+        is_active: true,
+        is_demo: true,
+        created_at: new Date().toISOString(),
+      },
+      employees_count: 1,
+      vehicles_count: 1,
+      shipments_count: 1,
+      employees: [],
+      vehicles: [],
+      shipments: [],
+      connected_branches: [
+        {
+          id: 2,
+          organization_id: 1,
+          branch_code: 'CHN-BR-01',
+          branch_name: '[DEMO BRANCH] Guindy Local Office',
+          address: 'Guindy Industrial Estate',
+          city: 'Chennai',
+          state: 'Tamil Nadu',
+          pincode: '600032',
+          is_hub: false,
+          parent_hub_id: 1,
+          is_active: true,
+          created_at: new Date().toISOString(),
+        },
+      ],
+      active_transfers: [],
+    });
+    vi.mocked(employeeApi.list).mockResolvedValue([
+      {
+        id: 7,
+        email: 'suresh.driver@logiflows.demo',
+        full_name: 'Suresh Kumar',
+        phone: '9840098400',
+        role: 'DELIVERY_AGENT',
+        designation: 'Senior Route Driver',
+        department: 'Fleet Operations',
+        availability_status: 'AVAILABLE',
+        employee_code: 'EMP-TN-007',
+        organization_id: 1,
+        branch_id: 2,
+        is_active: true,
+        is_demo: true,
+        created_at: new Date().toISOString(),
+      },
+    ]);
     vi.mocked(tnCompaniesApi.getStats).mockResolvedValue({
       total_companies: 2238,
       active_companies: 2238,
@@ -360,7 +561,7 @@ describe('Dashboard Simplification & Redesign Suite', () => {
     });
   });
 
-  it('Sidebar enforces simplified role-based groups and excludes removed Reports/Customers entries', () => {
+  it('Sidebar enforces simplified role-based groups including Branch Hubs and excludes Reports/Customers', () => {
     const { rerender } = render(
       <MemoryRouter>
         <Sidebar />
@@ -374,6 +575,7 @@ describe('Dashboard Simplification & Redesign Suite', () => {
     expect(screen.getByText('Vehicles')).toBeInTheDocument();
     expect(screen.getByText('Logistics Companies')).toBeInTheDocument();
     expect(screen.getByText('Branches')).toBeInTheDocument();
+    expect(screen.getByText('Branch Hubs')).toBeInTheDocument();
     expect(screen.getByText('Route History')).toBeInTheDocument();
     expect(screen.getByText('Employees')).toBeInTheDocument();
     expect(screen.getByText('Settings')).toBeInTheDocument();
@@ -517,5 +719,95 @@ describe('Dashboard Simplification & Redesign Suite', () => {
       expect(screen.getByRole('button', { name: /Switch to Demo Mode/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Start Authorized GPS Tracking/i })).toBeInTheDocument();
     });
+  });
+
+  it('CompanyProvider & Navbar render company and branch selectors for SUPER_ADMIN', async () => {
+    vi.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      user: {
+        id: 1,
+        email: 'superadmin@logiflows.com',
+        full_name: 'Vikram Super Admin',
+        role: 'SUPER_ADMIN',
+        is_active: true,
+        organization_id: 1,
+      },
+      token: 'sa-token',
+      loading: false,
+      login: vi.fn(),
+      register: vi.fn(),
+      logout: vi.fn(),
+      updateUser: vi.fn(),
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <CompanyProvider>
+            <Navbar onMenuClick={vi.fn()} />
+          </CompanyProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Authorized company selector')).toBeInTheDocument();
+      expect(screen.getByLabelText('Active branch selector')).toBeInTheDocument();
+    });
+
+    expect(screen.getAllByText(/A\.R\.C\. PARCEL SERVICE/i).length).toBeGreaterThan(0);
+  });
+
+  it('BranchHubsPage shows connected regional hubs and standalone hub-optional direct branches', async () => {
+    render(
+      <MemoryRouter>
+        <BranchHubsPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('[DEMO HUB] Chennai Regional Hub').length).toBeGreaterThan(0);
+    });
+
+    expect(screen.getByText(/Branch Hubs & Sorting Network/i)).toBeInTheDocument();
+    expect(screen.getByText(/Standalone \/ Direct Branches/i)).toBeInTheDocument();
+    expect(screen.getByText('[DEMO BRANCH] Madurai Direct Office')).toBeInTheDocument();
+  });
+
+  it('EmployeesPage filters and renders role, designation, and availability status', async () => {
+    render(
+      <MemoryRouter>
+        <EmployeesPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Suresh Kumar')).toBeInTheDocument();
+    });
+
+    expect(screen.getByText(/Senior Route Driver/i)).toBeInTheDocument();
+    expect(screen.getByText(/EMP-TN-007/)).toBeInTheDocument();
+  });
+
+  it('ShipmentLifecycle renders 7 stages with hub or omits Sorting Hub for same-branch shipments', () => {
+    const { rerender } = render(<ShipmentLifecycle parcel={sampleParcels[0]} />);
+    expect(screen.getByText('Sorting Hub')).toBeInTheDocument();
+    expect(screen.getByText('In Transit')).toBeInTheDocument();
+
+    rerender(
+      <ShipmentLifecycle
+        parcel={{
+          ...sampleParcels[1],
+          origin_branch_id: 2,
+          dest_branch_id: 2,
+          tracking_history: [],
+        }}
+      />,
+    );
+    expect(screen.queryByText('Sorting Hub')).not.toBeInTheDocument();
+    expect(screen.getByText('Delivered')).toBeInTheDocument();
   });
 });

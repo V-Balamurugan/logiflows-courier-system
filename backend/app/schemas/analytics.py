@@ -25,12 +25,17 @@ class BranchMetric(BaseModel):
 
 class DashboardStatsResponse(BaseModel):
     role: str
+    organization_id: Optional[int] = None
     total_parcels: int
     pending_deliveries: int
     delivered_parcels: int
     failed_deliveries: int
     active_employees: int
     available_vehicles: int
+    total_branches: int = 0
+    total_hubs: int = 0
+    total_vehicles: int = 0
+    active_routes: int = 0
     delivery_success_rate: float
     status_breakdown: List[StatusCount]
     branch_performance: Optional[List[BranchMetric]] = []

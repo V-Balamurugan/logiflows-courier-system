@@ -14,11 +14,13 @@ import {
 } from 'lucide-react';
 import { parcelApi } from '../api';
 import { useAuth } from '../contexts/AuthContext';
+import { useCompany } from '../contexts/CompanyContext';
 import { Parcel } from '../types';
 import { StatusBadge } from '../design-system/components/StatusBadge';
 import { Modal } from '../components/Modal';
 import { EmptyState } from '../design-system/components/EmptyState';
 import { DetailDrawer } from '../design-system/components/DetailDrawer';
+import { ShipmentLifecycle } from '../components/ShipmentLifecycle';
 
 type ShipmentTab = 'ALL' | 'PENDING' | 'IN_TRANSIT' | 'DELIVERED' | 'EXCEPTIONS';
 
@@ -39,6 +41,7 @@ const STATUS_GROUP: Record<ShipmentTab, string[]> = {
 
 export const ParcelsPage: React.FC = () => {
   const { user } = useAuth();
+  const { contextVersion, selectedBranchId } = useCompany();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -59,8 +62,12 @@ export const ParcelsPage: React.FC = () => {
 
   const loadParcels = async (q: string) => {
     setLoading(true);
+    setParcels([]);
     try {
-      const data = await parcelApi.list({ search: q || undefined });
+      const data = await parcelApi.list({
+        search: q || undefined,
+        branch_id: selectedBranchId !== 'ALL' ? selectedBranchId : undefined,
+      });
       setParcels(data);
     } catch (err) {
       console.error(err);
@@ -71,7 +78,7 @@ export const ParcelsPage: React.FC = () => {
 
   useEffect(() => {
     loadParcels(search);
-  }, [search]);
+  }, [search, contextVersion, selectedBranchId]);
 
   const handleSearchChange = (value: string) => {
     setSearch(value);
@@ -352,6 +359,7 @@ export const ParcelsPage: React.FC = () => {
       >
         {drawerParcel && (
           <div className="space-y-4 text-xs">
+            <ShipmentLifecycle parcel={drawerParcel} compact />
             <div className="grid grid-cols-2 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
               <div>
                 <p className="text-[10px] uppercase font-semibold text-slate-500">Sender</p>

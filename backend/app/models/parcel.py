@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, Enum as SQLEnum, Text
+from sqlalchemy import Boolean, Column, Integer, String, Float, DateTime, ForeignKey, Enum as SQLEnum, Text, text
 from sqlalchemy.orm import relationship
 from app.database.session import Base
 from app.models.enums import (
@@ -94,6 +94,10 @@ class Parcel(Base):
     expected_delivery_date = Column(DateTime, nullable=True)
     actual_delivery_date = Column(DateTime, nullable=True)
     cancellation_reason = Column(String(500), nullable=True)
+    source_type = Column(String(40), default="VERIFIED_OPERATIONAL", server_default="VERIFIED_OPERATIONAL", nullable=False)
+    source_reference = Column(String(255), nullable=True)
+    verification_status = Column(String(32), default="VERIFIED", server_default="VERIFIED", nullable=False)
+    is_demo = Column(Boolean, default=False, server_default=text("false"), nullable=False)
 
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))

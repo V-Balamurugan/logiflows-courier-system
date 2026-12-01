@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
 
 from app.models.enums import VehicleStatus, VehicleType
@@ -65,11 +65,35 @@ TRANSPORT_TARIFF_INR: Dict[VehicleType, Dict[str, float]] = {
         "toll_per_100km": 0.0,
         "fuel_surcharge_pct": 0.05,
     },
+    VehicleType.MOTORCYCLE: {
+        "base": 80.0,
+        "per_km": 12.0,
+        "toll_per_100km": 0.0,
+        "fuel_surcharge_pct": 0.05,
+    },
+    VehicleType.SCOOTER: {
+        "base": 70.0,
+        "per_km": 11.0,
+        "toll_per_100km": 0.0,
+        "fuel_surcharge_pct": 0.04,
+    },
+    VehicleType.THREE_WHEELER: {
+        "base": 150.0,
+        "per_km": 17.0,
+        "toll_per_100km": 50.0,
+        "fuel_surcharge_pct": 0.06,
+    },
     VehicleType.VAN: {
         "base": 250.0,
         "per_km": 24.0,
         "toll_per_100km": 140.0,
         "fuel_surcharge_pct": 0.08,
+    },
+    VehicleType.MINI_TRUCK: {
+        "base": 420.0,
+        "per_km": 32.0,
+        "toll_per_100km": 210.0,
+        "fuel_surcharge_pct": 0.10,
     },
     VehicleType.TRUCK: {
         "base": 650.0,
@@ -587,8 +611,9 @@ def list_companies(
     total = int(base_q.count())
     total_pages = max(1, math.ceil(total / page_size)) if total > 0 else 1
     offset = (page - 1) * page_size
+    courier_first = case((LogisticsCompany.service_category == "Courier", 0), else_=1)
     rows = (
-        base_q.order_by(LogisticsCompany.company_name.asc(), LogisticsCompany.id.asc())
+        base_q.order_by(courier_first, LogisticsCompany.company_name.asc(), LogisticsCompany.id.asc())
         .offset(offset)
         .limit(page_size)
         .all()

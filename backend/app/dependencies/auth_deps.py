@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 import jwt
@@ -116,6 +116,29 @@ def get_tenant_organization_id(user: User) -> Optional[int]:
     if user.role == UserRole.SUPER_ADMIN:
         return None
     return user.organization_id
+
+
+def resolve_scoped_org_id(
+    current_user: User = Depends(get_current_user),
+    x_organization_id: Optional[int] = Header(default=None, alias="X-Organization-Id"),
+) -> Optional[int]:
+    """
+    Resolve active operational organization context safely.
+    - SUPER_ADMIN may supply X-Organization-Id to inspect/manage an authorized company context.
+    - Non-SUPER_ADMIN roles are strictly locked to current_user.organization_id; attempting
+      to pass a mismatched X-Organization-Id raises HTTP 403 Forbidden.
+    """
+    if x_organization_id is not None:
+        if current_user.role == UserRole.SUPER_ADMIN:
+            return x_organization_id
+        if current_user.organization_id != x_organization_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cross-company operational context override is prohibited",
+            )
+    if current_user.role == UserRole.SUPER_ADMIN:
+        return None
+    return current_user.organization_id
 
 
 def verify_branch_tenant(db: Session, current_user: User, branch_id: int) -> Branch:

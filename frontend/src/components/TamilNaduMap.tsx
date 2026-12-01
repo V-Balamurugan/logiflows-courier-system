@@ -16,6 +16,7 @@ import {
   AlternativeRouteResult,
   LogisticsCompany,
 } from '../types';
+import { useReducedMotion } from '../lib/motion';
 
 export const TN_CENTER: [number, number] = [11.1271, 78.6569];
 export const TN_MAX_BOUNDS: L.LatLngBoundsExpression = [
@@ -34,15 +35,26 @@ export interface ActiveVehiclePosition {
   lastUpdated?: string;
 }
 
+export interface FacilityMapStop {
+  sequence: number;
+  role: string;
+  label: string;
+  sublabel?: string;
+  latitude: number;
+  longitude: number;
+}
+
 interface TamilNaduMapProps {
   boundaryGeoJson?: any;
-  companies: LogisticsCompany[];
+  companies?: LogisticsCompany[];
   sourceCompany?: LogisticsCompany | null;
   destCompany?: LogisticsCompany | null;
   waypointCompanies?: LogisticsCompany[];
   selectedCompany?: LogisticsCompany | null;
   primaryGeometry?: number[][];
+  routeGeometry?: number[][];
   completedGeometry?: number[][];
+  stops?: FacilityMapStop[];
   alternatives?: AlternativeRouteResult[];
   selectedAlternativeIdx?: number;
   onSelectAlternative?: (idx: number) => void;
@@ -57,6 +69,7 @@ interface TamilNaduMapProps {
   onAddWaypoint?: (company: LogisticsCompany) => void;
   onFindNearest?: (company: LogisticsCompany) => void;
   heightClassName?: string;
+  heightClass?: string;
 }
 
 function buildSafePopup(
@@ -167,13 +180,15 @@ function buildSafePopup(
 
 export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
   boundaryGeoJson,
-  companies,
+  companies = [],
   sourceCompany,
   destCompany,
   waypointCompanies = [],
   selectedCompany,
   primaryGeometry,
+  routeGeometry,
   completedGeometry,
+  stops = [],
   alternatives = [],
   selectedAlternativeIdx = 0,
   onSelectAlternative,
@@ -188,13 +203,19 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
   onAddWaypoint,
   onFindNearest,
   heightClassName = 'h-[540px]',
+  heightClass,
 }) => {
+  const reducedMotion = useReducedMotion();
+  const effectivePrimaryGeom = primaryGeometry ?? routeGeometry;
+  const effectiveHeight = heightClass ?? heightClassName;
+
   const wrapperRef = useRef<HTMLDivElement>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const boundaryLayerRef = useRef<L.LayerGroup | null>(null);
   const districtsLayerRef = useRef<L.LayerGroup | null>(null);
   const clusterLayerRef = useRef<L.LayerGroup | null>(null);
+  const facilityLayerRef = useRef<L.LayerGroup | null>(null);
   const routeLinesLayerRef = useRef<L.LayerGroup | null>(null);
   const vehicleMarkerRef = useRef<L.Marker | null>(null);
   const vehicleAccCircleRef = useRef<L.Circle | null>(null);
@@ -231,6 +252,7 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
     boundaryLayerRef.current = L.layerGroup().addTo(map);
     districtsLayerRef.current = L.layerGroup().addTo(map);
     routeLinesLayerRef.current = L.layerGroup().addTo(map);
+    facilityLayerRef.current = L.layerGroup().addTo(map);
 
     const anyL = L as any;
     const clusterGroup: L.LayerGroup =
@@ -263,6 +285,7 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
       boundaryLayerRef.current = null;
       districtsLayerRef.current = null;
       clusterLayerRef.current = null;
+      facilityLayerRef.current = null;
       routeLinesLayerRef.current = null;
       vehicleMarkerRef.current = null;
       vehicleAccCircleRef.current = null;
@@ -387,7 +410,28 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
     onFindNearest,
   ]);
 
-  // Render alternative routes (gray) + active route (blue #2f6f8f) + completed progress (muted)
+  // Render branch & hub facility pins cleanly when provided
+  useEffect(() => {
+    const fLayer = facilityLayerRef.current;
+    if (!fLayer) return;
+    fLayer.clearLayers();
+    for (const s of stops) {
+      if (!Number.isFinite(s.latitude) || !Number.isFinite(s.longitude)) continue;
+      const isHub = s.role === 'ORIGIN';
+      const bg = isHub ? '#1d4ed8' : '#0f172a';
+      const icon = L.divIcon({
+        className: 'tn-facility-pin',
+        html: `<div style="padding:2px 6px;border-radius:999px;background:${bg};color:#fff;font-size:10px;font-weight:700;border:2px solid #fff;box-shadow:0 2px 6px rgba(15,23,42,0.35);white-space:nowrap;">${isHub ? 'HUB' : s.sequence}</div>`,
+        iconSize: [28, 22],
+        iconAnchor: [14, 11],
+      });
+      const marker = L.marker([s.latitude, s.longitude], { icon });
+      marker.bindTooltip(`${s.label}${s.sublabel ? ` (${s.sublabel})` : ''}`, { direction: 'top' });
+      fLayer.addLayer(marker);
+    }
+  }, [stops]);
+
+  // Render alternative routes (gray) + active route (blue #2563eb) + completed progress (muted)
   useEffect(() => {
     const map = mapRef.current;
     const linesLayer = routeLinesLayerRef.current;
@@ -401,21 +445,22 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
       if (idx === selectedAlternativeIdx || !alt.geometry || alt.geometry.length < 2) return;
       const pts = alt.geometry.map((p) => [p[0], p[1]] as [number, number]);
       const line = L.polyline(pts, {
-        color: '#8a7d6c',
+        color: '#64748b',
         weight: 4,
-        opacity: 0.55,
+        opacity: 0.5,
         dashArray: '6 5',
       }).addTo(linesLayer);
       line.on('click', () => onSelectAlternative?.(idx));
       pts.forEach((p) => boundsPoints.push(p));
     });
 
-    if (primaryGeometry && primaryGeometry.length >= 2) {
-      const pts = primaryGeometry.map((p) => [p[0], p[1]] as [number, number]);
+    if (effectivePrimaryGeom && effectivePrimaryGeom.length >= 2) {
+      const pts = effectivePrimaryGeom.map((p) => [p[0], p[1]] as [number, number]);
       L.polyline(pts, {
-        color: '#2f6f8f',
+        color: '#2563eb',
         weight: 5,
-        opacity: 0.92,
+        opacity: 0.94,
+        className: reducedMotion ? undefined : 'lf-route-reveal',
       }).addTo(linesLayer);
       pts.forEach((p) => boundsPoints.push(p));
     }
@@ -423,9 +468,9 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
     if (completedGeometry && completedGeometry.length >= 2) {
       const cPts = completedGeometry.map((p) => [p[0], p[1]] as [number, number]);
       L.polyline(cPts, {
-        color: '#8a7d6c',
+        color: '#16a34a',
         weight: 5,
-        opacity: 0.78,
+        opacity: 0.85,
       }).addTo(linesLayer);
     }
 
@@ -436,7 +481,7 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
         // Safe in headless/mocked DOM
       }
     }
-  }, [primaryGeometry, completedGeometry, alternatives, selectedAlternativeIdx, onSelectAlternative]);
+  }, [effectivePrimaryGeom, completedGeometry, alternatives, selectedAlternativeIdx, onSelectAlternative, reducedMotion]);
 
   // Smooth interpolated live vehicle marker (only transitions between received observations)
   useEffect(() => {
@@ -460,8 +505,8 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
     const targetLng = activeVehicle.longitude;
     const heading = activeVehicle.heading ?? 0;
     const iconHtml = `<div style="transform:rotate(${heading}deg);width:28px;height:28px;border-radius:999px;background:${
-      activeVehicle.isSimulated ? '#231c14' : '#2f6f8f'
-    };border:2.5px solid #fffdf8;color:#fffdf8;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;box-shadow:0 3px 10px rgba(0,0,0,0.35);">▲</div>`;
+      activeVehicle.isSimulated ? '#0f172a' : '#2563eb'
+    };border:2.5px solid #ffffff;color:#ffffff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;box-shadow:0 3px 10px rgba(15,23,42,0.35);">▲</div>`;
     const icon = L.divIcon({
       className: 'tn-live-vehicle-icon',
       html: iconHtml,
@@ -473,6 +518,10 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
       const marker = L.marker([targetLat, targetLng], { icon }).addTo(map);
       marker.bindTooltip(activeVehicle.label, { direction: 'top' });
       vehicleMarkerRef.current = marker;
+      prevVehiclePosRef.current = [targetLat, targetLng];
+    } else if (reducedMotion) {
+      vehicleMarkerRef.current.setIcon(icon);
+      vehicleMarkerRef.current.setLatLng([targetLat, targetLng]);
       prevVehiclePosRef.current = [targetLat, targetLng];
     } else {
       const marker = vehicleMarkerRef.current;
@@ -554,7 +603,7 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
       <div
         ref={mapContainerRef}
         data-testid="tn-logistics-map"
-        className={`w-full ${heightClassName}`}
+        className={`w-full ${effectiveHeight}`}
       />
 
       {/* Top-Left North-Up & Mode Indicator */}

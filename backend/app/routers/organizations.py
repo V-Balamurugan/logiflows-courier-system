@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
@@ -15,7 +15,12 @@ from app.schemas.organization import (
 from app.models.user import User
 from app.services.organization_service import OrganizationService
 from app.services.branch_service import BranchService
-from app.dependencies.auth_deps import require_super_admin, require_org_admin, get_current_user
+from app.dependencies.auth_deps import (
+    require_super_admin,
+    require_org_admin,
+    get_current_active_user,
+    resolve_scoped_org_id,
+)
 
 router = APIRouter(prefix="/organizations", tags=["Organizations"])
 
@@ -51,25 +56,35 @@ def list_organizations(
     return OrganizationService.list_organizations(db, current_user)
 
 
+@router.get("/authorized", response_model=List[OrganizationResponse])
+def list_authorized_companies(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Returns organizations accessible to the current user for company context selection."""
+    return OrganizationService.list_authorized_companies(db, current_user)
+
+
 @router.get("/my-org", response_model=OrganizationResponse)
 def get_my_organization(
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_org_admin)
+    current_user: User = Depends(require_org_admin),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
 ):
-    """Returns the authenticated Org Admin's organization."""
-    if not current_user.organization_id:
-        return OrganizationService.get_organization(db, 1, current_user)
-    return OrganizationService.get_organization(db, current_user.organization_id, current_user)
+    """Returns the authenticated or selected organization."""
+    org_id = scoped_org_id or current_user.organization_id or 1
+    return OrganizationService.get_organization(db, org_id, current_user)
 
 
 @router.patch("/my-org", response_model=OrganizationResponse)
 def update_my_organization(
     data: OrganizationUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_org_admin)
+    current_user: User = Depends(require_org_admin),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
 ):
-    """Updates the authenticated Org Admin's organization profile and contact settings."""
-    org_id = current_user.organization_id or 1
+    """Updates the authenticated or selected organization profile and contact settings."""
+    org_id = scoped_org_id or current_user.organization_id or 1
     return OrganizationService.update_organization(db, org_id, data, current_user)
 
 

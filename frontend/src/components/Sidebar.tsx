@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Package,
   GitBranch,
+  Warehouse,
   Users,
   Truck,
   Building2,
@@ -15,6 +16,7 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { Badge } from './Badge';
@@ -35,13 +37,18 @@ interface NavItem {
 export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose }) => {
   const { user, logout } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
+  const [openGroups, setOpenGroups] = useState<{ workspace: boolean; companyOps: boolean; admin: boolean }>({
+    workspace: true,
+    companyOps: true,
+    admin: true,
+  });
 
   if (!user) return null;
 
   const role = user.role;
 
-  // Clean role-based workspace navigation matching §3 & §12
-  const mainNavItems: NavItem[] = [
+  // Navigation structure (§7)
+  const workspaceItems: NavItem[] = [
     {
       label: 'Overview',
       path: '/dashboard',
@@ -67,11 +74,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
       roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT'],
     },
     {
-      label: 'Vehicles',
-      path: '/vehicles',
-      icon: Truck,
+      label: 'Route History',
+      path: '/route-history',
+      icon: History,
       roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
     },
+  ];
+
+  const companyOpsItems: NavItem[] = [
     {
       label: 'Logistics Companies',
       path: '/logistics-companies',
@@ -82,23 +92,29 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
       label: 'Branches',
       path: '/branches',
       icon: GitBranch,
-      roles: ['SUPER_ADMIN', 'ORG_ADMIN'],
-    },
-    {
-      label: 'Route History',
-      path: '/route-history',
-      icon: History,
       roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
     },
-  ];
-
-  const adminNavItems: NavItem[] = [
+    {
+      label: 'Branch Hubs',
+      path: '/branch-hubs',
+      icon: Warehouse,
+      roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+    },
     {
       label: 'Employees',
       path: '/employees',
       icon: Users,
       roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
     },
+    {
+      label: 'Vehicles',
+      path: '/vehicles',
+      icon: Truck,
+      roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+    },
+  ];
+
+  const adminItems: NavItem[] = [
     {
       label: 'Settings',
       path: '/profile',
@@ -107,8 +123,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
     },
   ];
 
-  const visibleMain = mainNavItems.filter((item) => item.roles.includes(role));
-  const visibleAdmin = adminNavItems.filter((item) => item.roles.includes(role));
+  const visibleWorkspace = workspaceItems.filter((item) => item.roles.includes(role));
+  const visibleCompanyOps = companyOpsItems.filter((item) => item.roles.includes(role));
+  const visibleAdmin = adminItems.filter((item) => item.roles.includes(role));
 
   const renderLink = (item: NavItem) => {
     const Icon = item.icon;
@@ -119,16 +136,36 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
         onClick={onClose}
         title={collapsed ? item.label : undefined}
         className={({ isActive }) =>
-          `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium min-h-[40px] transition-colors ${
+          `group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium min-h-[40px] transition-all duration-150 ${
             isActive
-              ? 'bg-blue-50 text-blue-700 font-semibold border border-blue-200'
+              ? 'bg-blue-50 text-blue-700 font-semibold border border-blue-200 shadow-2xs'
               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
           }`
         }
       >
-        <Icon className="w-4 h-4 shrink-0" />
+        <Icon className="w-4 h-4 shrink-0 transition-transform duration-150 group-hover:scale-105" />
         {!collapsed && <span className="truncate">{item.label}</span>}
       </NavLink>
+    );
+  };
+
+  const renderGroupHeader = (
+    key: 'workspace' | 'companyOps' | 'admin',
+    title: string,
+  ) => {
+    if (collapsed) return null;
+    const isOpen = openGroups[key];
+    return (
+      <button
+        type="button"
+        onClick={() => setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }))}
+        className="w-full flex items-center justify-between px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+      >
+        <span>{title}</span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 transition-transform duration-200 ${isOpen ? 'rotate-0' : '-rotate-90'}`}
+        />
+      </button>
     );
   };
 
@@ -136,99 +173,103 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
     <>
       {mobileOpen && (
         <div
-          className="fixed inset-0 bg-slate-900/35 z-40 lg:hidden backdrop-blur-xs"
+          className="fixed inset-0 bg-slate-900/35 z-40 lg:hidden backdrop-blur-xs transition-opacity duration-200"
           onClick={onClose}
-          aria-hidden="true"
         />
       )}
 
       <aside
-        className={`${
-          collapsed ? 'w-20' : 'w-68 lg:w-64'
-        } bg-white text-slate-900 min-h-screen lg:h-screen lg:sticky lg:top-0 flex flex-col justify-between border-r border-slate-200 shrink-0 transition-all duration-200 z-50 ${
-          mobileOpen ? 'fixed inset-y-0 left-0 shadow-xl flex' : 'hidden lg:flex'
-        }`}
+        aria-label="Workspace navigation"
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col bg-white border-r border-slate-200 transition-all duration-200 ease-out lg:static lg:translate-x-0 ${
+          collapsed ? 'w-[74px]' : 'w-64'
+        } ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
-        <div className="flex-1 flex flex-col min-h-0">
-          {/* Brand Header */}
-          <div className="h-16 flex items-center justify-between gap-2 px-4 border-b border-slate-200">
-            <div className="flex items-center gap-2.5 overflow-hidden">
-              <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white shrink-0">
-                <Truck className="w-4 h-4" />
+        {/* Brand Header */}
+        <div className="h-16 px-4 flex items-center justify-between border-b border-slate-200 shrink-0">
+          <div className="flex items-center gap-2.5 overflow-hidden">
+            <div className="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-xs shrink-0">
+              <Truck className="w-4 h-4" />
+            </div>
+            {!collapsed && (
+              <div className="leading-tight truncate">
+                <span className="font-semibold text-base tracking-tight text-slate-900 block">
+                  LogiFlows
+                </span>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 block">
+                  Tamil Nadu Ops
+                </span>
               </div>
-              {!collapsed && (
-                <div className="truncate">
-                  <span className="font-semibold text-slate-900 text-base tracking-tight block leading-none">
-                    LogiFlows
-                  </span>
-                  <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider">
-                    Tamil Nadu GIS
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setCollapsed(!collapsed)}
-                aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                className="hidden lg:flex p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
-              >
-                {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-              </button>
-              {onClose && (
-                <button
-                  type="button"
-                  aria-label="Close navigation menu"
-                  onClick={onClose}
-                  className="lg:hidden p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 min-w-[40px] min-h-[40px] flex items-center justify-center cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              )}
-            </div>
+            )}
           </div>
 
-          {/* Operator Profile */}
-          {!collapsed && (
-            <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70">
-              <p className="text-xs font-semibold text-slate-900 truncate">{user.full_name}</p>
-              <div className="mt-1">
-                <Badge status={user.role} variant="role" />
-              </div>
+          <div className="flex items-center gap-1">
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close navigation menu"
+                className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setCollapsed((c) => !c)}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className="hidden lg:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
+
+        {/* User Badge */}
+        {!collapsed && (
+          <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70">
+            <p className="text-xs font-semibold text-slate-900 truncate">{user.full_name}</p>
+            <div className="flex items-center gap-1.5 mt-1">
+              <Badge status={role} variant="role" />
+            </div>
+          </div>
+        )}
+
+        {/* Navigation Sections */}
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+          {visibleWorkspace.length > 0 && (
+            <div>
+              {renderGroupHeader('workspace', 'Workspace')}
+              {(collapsed || openGroups.workspace) && (
+                <div className="space-y-1">{visibleWorkspace.map(renderLink)}</div>
+              )}
             </div>
           )}
 
-          {/* Main Workspace & Administration Sections */}
-          <nav className="p-3 space-y-5 overflow-y-auto flex-1" aria-label="Sidebar Navigation">
-            <div className="space-y-1">
-              {!collapsed && (
-                <p className="px-3 text-[10px] font-mono font-semibold uppercase tracking-wider text-slate-400">
-                  Main Workspace
-                </p>
+          {visibleCompanyOps.length > 0 && (
+            <div>
+              {renderGroupHeader('companyOps', 'Company Operations')}
+              {(collapsed || openGroups.companyOps) && (
+                <div className="space-y-1">{visibleCompanyOps.map(renderLink)}</div>
               )}
-              {visibleMain.map(renderLink)}
             </div>
+          )}
 
-            <div className="space-y-1">
-              {!collapsed && (
-                <p className="px-3 text-[10px] font-mono font-semibold uppercase tracking-wider text-slate-400">
-                  Administration
-                </p>
+          {visibleAdmin.length > 0 && (
+            <div>
+              {renderGroupHeader('admin', 'Administration')}
+              {(collapsed || openGroups.admin) && (
+                <div className="space-y-1">{visibleAdmin.map(renderLink)}</div>
               )}
-              {visibleAdmin.map(renderLink)}
             </div>
-          </nav>
-        </div>
+          )}
+        </nav>
 
         {/* Sign Out */}
-        <div className="p-3 border-t border-slate-200">
+        <div className="p-3 border-t border-slate-200 shrink-0">
           <button
             type="button"
             onClick={logout}
-            title={collapsed ? 'Sign Out' : undefined}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 transition-colors min-h-[40px] cursor-pointer"
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 transition-colors duration-150 cursor-pointer"
           >
             <LogOut className="w-4 h-4 shrink-0" />
             {!collapsed && <span>Sign Out</span>}

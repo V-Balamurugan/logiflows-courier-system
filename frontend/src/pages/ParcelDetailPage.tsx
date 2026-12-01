@@ -9,12 +9,7 @@ import {
   X, 
   Hash, 
   Package, 
-  Send, 
-  GitBranch, 
   Truck, 
-  Box, 
-  Navigation,
-  Clock,
   Compass
 } from 'lucide-react';
 import { parcelApi, custodyApi } from '../api';
@@ -22,6 +17,7 @@ import { Parcel, CustodyChainVerification } from '../types';
 import { StatusBadge } from '../design-system/components/StatusBadge';
 import { PageHeader } from '../design-system/layouts/PageHeader';
 import { Modal } from '../components/Modal';
+import { ShipmentLifecycle } from '../components/ShipmentLifecycle';
 
 export const ParcelDetailPage: React.FC = () => {
   const { trackingNumber } = useParams<{ trackingNumber: string }>();
@@ -103,20 +99,6 @@ export const ParcelDetailPage: React.FC = () => {
     );
   }
 
-  // 8-stage parcel lifecycle definition
-  const LIFECYCLE_STAGES = [
-    { key: 'BOOKED', label: 'Booked', icon: Package },
-    { key: 'PICKUP_SCHEDULED', label: 'Pickup Assigned', icon: Clock },
-    { key: 'PICKED_UP', label: 'Picked Up', icon: Send },
-    { key: 'AT_ORIGIN_BRANCH', label: 'Origin Hub', icon: GitBranch },
-    { key: 'IN_TRANSIT', label: 'In Transit', icon: Truck },
-    { key: 'AT_DESTINATION_BRANCH', label: 'Dest Hub', icon: Box },
-    { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', icon: Navigation },
-    { key: 'DELIVERED', label: 'Delivered', icon: CheckCircle2 },
-  ];
-
-  const currentStatusIndex = LIFECYCLE_STAGES.findIndex((s) => s.key === parcel.delivery_status);
-
   return (
     <div className="max-w-5xl mx-auto space-y-6 animate-in fade-in duration-200">
       <PageHeader
@@ -154,68 +136,8 @@ export const ParcelDetailPage: React.FC = () => {
         }
       />
 
-      {/* Interactive Parcel Lifecycle Diagram */}
-      <div
-        className="rounded-2xl border bg-[var(--surface)] border-[var(--border)] p-5 sm:p-6"
-        style={{ boxShadow: 'var(--shadow-editorial)' }}
-      >
-        <div className="flex items-center justify-between pb-4 border-b border-[var(--border)] text-xs font-mono">
-          <span className="font-bold text-[var(--ink)] uppercase tracking-wider">
-            Operational Lifecycle Progression
-          </span>
-          <span className="text-[var(--ink-muted)]">
-            Current State: <strong className="text-[var(--accent)]">{parcel.delivery_status.replace(/_/g, ' ')}</strong>
-          </span>
-        </div>
-
-        {/* Horizontal scrubbable timeline */}
-        <div className="pt-6 overflow-x-auto pb-2">
-          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 min-w-[650px] sm:min-w-0">
-            {LIFECYCLE_STAGES.map((stage, idx) => {
-              const Icon = stage.icon;
-              const isPast = currentStatusIndex !== -1 && idx < currentStatusIndex;
-              const isCurrent = stage.key === parcel.delivery_status;
-              const isFuture = currentStatusIndex !== -1 && idx > currentStatusIndex;
-
-              return (
-                <div
-                  key={stage.key}
-                  className={`rounded-xl border p-3 text-center flex flex-col items-center justify-between transition-all select-none ${
-                    isCurrent
-                      ? 'bg-[var(--accent-subtle)] border-[var(--accent)] ring-1 ring-blue-500'
-                      : isPast
-                      ? 'bg-[var(--accent-2-subtle)] border-[#C4DFC6] text-[var(--accent-2)]'
-                      : 'bg-[var(--bg)]/40 border-[var(--border)]/60 text-[var(--ink-subtle)]'
-                  }`}
-                  style={{ boxShadow: isCurrent ? 'var(--shadow-editorial-sm)' : undefined }}
-                >
-                  <span className="font-mono text-[9px] font-bold text-[var(--ink-muted)]">
-                    0{idx + 1}
-                  </span>
-
-                  <div className={`p-2 rounded-lg my-1.5 ${
-                    isCurrent
-                      ? 'bg-blue-600 text-white'
-                      : isPast
-                      ? 'bg-[#558A59] text-white'
-                      : 'bg-[var(--surface-2)] text-[var(--ink-muted)]'
-                  }`}>
-                    <Icon className="w-4 h-4" />
-                  </div>
-
-                  <p className="font-mono text-[10px] font-bold tracking-tight line-clamp-1 text-[var(--ink)]">
-                    {stage.label}
-                  </p>
-
-                  <span className="font-mono text-[9px] mt-1 text-[var(--ink-muted)]">
-                    {isCurrent ? 'ACTIVE' : isPast ? 'PASSED' : 'PENDING'}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
+      {/* Animated Shipment Lifecycle (§18) */}
+      <ShipmentLifecycle parcel={parcel} />
 
       {/* Shipper, Consignee & QR Code Card */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-5">

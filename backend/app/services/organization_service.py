@@ -8,7 +8,8 @@ from app.models.branch import Branch
 from app.models.vehicle import Vehicle
 from app.models.parcel import Parcel
 from app.models.assignment import DeliveryAssignment
-from app.models.enums import UserRole, AssignmentStatus, ParcelStatus
+from app.models.route import DeliveryRoute
+from app.models.enums import UserRole, AssignmentStatus, ParcelStatus, RouteStatus
 from app.core.security import get_password_hash
 from app.schemas.organization import (
     OrganizationCreate,
@@ -159,12 +160,17 @@ class OrganizationService:
     ) -> OrganizationDashboardResponse:
         org = OrganizationService.get_organization(db, org_id, current_user)
 
-        total_branches = db.query(Branch).filter(Branch.organization_id == org.id).count()
+        total_branches = db.query(Branch).filter(Branch.organization_id == org.id, Branch.is_hub.is_(False)).count()
+        total_hubs = db.query(Branch).filter(Branch.organization_id == org.id, Branch.is_hub.is_(True)).count()
         total_employees = db.query(User).filter(
             User.organization_id == org.id,
             User.role != UserRole.CUSTOMER
         ).count()
         total_vehicles = db.query(Vehicle).filter(Vehicle.organization_id == org.id).count()
+        active_routes = db.query(DeliveryRoute).filter(
+            DeliveryRoute.organization_id == org.id,
+            DeliveryRoute.status.in_([RouteStatus.PLANNED, RouteStatus.DISPATCHED, RouteStatus.IN_PROGRESS]),
+        ).count()
 
         # Count parcels connected to this organization's branches
         org_branch_ids = [b.id for b in org.branches]
@@ -188,10 +194,25 @@ class OrganizationService:
             organization_id=org.id,
             organization_name=org.name,
             organization_code=org.code,
+            company_cin=org.company_cin,
+            is_demo=bool(org.is_demo),
+            source_type=org.source_type or "VERIFIED_OPERATIONAL",
             is_active=org.is_active,
             total_branches=total_branches,
+            total_hubs=total_hubs,
             total_employees=total_employees,
             total_vehicles=total_vehicles,
             total_parcels=total_parcels,
-            active_assignments=active_assignments
+            active_assignments=active_assignments,
+            active_routes=active_routes,
         )
+
+    @staticmethod
+    def list_authorized_companies(db: Session, current_user: User) -> List[Organization]:
+        """Returns organizations this user is authorized to inspect/manage."""
+        if current_user.role == UserRole.SUPER_ADMIN:
+            return db.query(Organization).filter(Organization.is_active == True).order_by(Organization.id.asc()).all()
+        if not current_user.organization_id:
+            return []
+        org = db.query(Organization).filter(Organization.id == current_user.organization_id).first()
+        return [org] if org else []

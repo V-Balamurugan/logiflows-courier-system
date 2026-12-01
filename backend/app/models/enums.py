@@ -47,7 +47,11 @@ class ParcelStatus(str, Enum):
 
 class VehicleType(str, Enum):
     BIKE = "BIKE"
+    MOTORCYCLE = "MOTORCYCLE"
+    SCOOTER = "SCOOTER"
+    THREE_WHEELER = "THREE_WHEELER"
     VAN = "VAN"
+    MINI_TRUCK = "MINI_TRUCK"
     TRUCK = "TRUCK"
 
 

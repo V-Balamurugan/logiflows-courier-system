@@ -10,18 +10,25 @@ from app.models.user import User
 from app.models.parcel import Parcel
 from app.models.enums import ParcelStatus, UserRole
 from app.services.analytics_service import AnalyticsService
-from app.dependencies.auth_deps import get_current_user, require_staff
+from app.dependencies.auth_deps import get_current_user, require_staff, resolve_scoped_org_id
 
 router = APIRouter(prefix="/analytics", tags=["Analytics & Reports"])
 
 
 @router.get("/dashboard", response_model=DashboardStatsResponse)
 def get_dashboard_metrics(
+    branch_id: Optional[int] = Query(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
 ):
-    """Returns role-specific KPI summary cards, status breakdowns, and performance analytics."""
-    return AnalyticsService.get_dashboard_stats(db, current_user)
+    """Returns role-specific KPI summary cards, company resource counts, and branch analytics."""
+    return AnalyticsService.get_dashboard_stats(
+        db,
+        current_user,
+        scoped_org_id=scoped_org_id,
+        branch_id=branch_id,
+    )
 
 
 @router.get("/export/csv")
