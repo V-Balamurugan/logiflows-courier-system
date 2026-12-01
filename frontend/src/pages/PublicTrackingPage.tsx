@@ -19,6 +19,7 @@ import { trackingApi } from '../api';
 import { PublicTrackingResponse } from '../types';
 import { StatusBadge } from '../design-system/components/StatusBadge';
 import { LeafletMap } from '../components/LeafletMap';
+import { ShipmentJourneyCard } from '../components/ShipmentJourneyCard';
 
 export const PublicTrackingPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -337,6 +338,9 @@ export const PublicTrackingPage: React.FC = () => {
               )}
             </div>
           )}
+
+          {/* Multi-Leg Customer-Safe Shipment Journey */}
+          <ShipmentJourneyCard trackingNumber={data.tracking_number} isPublic={true} />
 
           {/* Quick Metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">

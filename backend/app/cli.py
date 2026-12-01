@@ -270,6 +270,9 @@ def main() -> None:
 
     subparsers.add_parser("cleanup-tn-demo", help="Safely remove synthetic is_demo records without deleting verified data")
 
+    subparsers.add_parser("seed-madurai-chennai-case-study", help="Run deterministic Anna Nagar Madurai -> Velachery Chennai Phase 15 case study")
+    subparsers.add_parser("benchmark-phase15", help="Run Phase 15 workload benchmarks across 10/50/100/500/1000 shipments")
+
     sim_parser = subparsers.add_parser("simulate-drivers", help="Simulate live GPS driver telemetry on active routes")
     sim_parser.add_argument("--routes", type=int, default=5, help="Maximum number of active routes to simulate (default: 5)")
     sim_parser.add_argument("--steps", type=int, default=5, help="Number of telemetry pings per route (default: 5)")
@@ -305,6 +308,20 @@ def main() -> None:
         )
     elif args.command == "cleanup-tn-demo":
         sys.exit(cleanup_tn_demo_command())
+    elif args.command == "seed-madurai-chennai-case-study":
+        from app.services.madurai_chennai_case_study import run_madurai_chennai_case_study
+        db = SessionLocal()
+        try:
+            init_db(db)
+            summary = run_madurai_chennai_case_study(db)
+            print(f"Madurai -> Chennai Case Study completed: {summary}")
+            sys.exit(0)
+        finally:
+            db.close()
+    elif args.command == "benchmark-phase15":
+        from app.services.madurai_chennai_case_study import run_phase15_workload_benchmarks
+        print(f"Phase 15 Benchmarks: {run_phase15_workload_benchmarks()}")
+        sys.exit(0)
     elif args.command == "simulate-drivers":
         sys.exit(simulate_drivers_command(max_routes=args.routes, steps_per_route=args.steps, delay=args.delay))
     else:

@@ -10,6 +10,13 @@ LogiFlows is a production-oriented, full-stack Courier and Logistics Management 
 
 ---
 
+### 9. Tamil Nadu Route Optimization, Rapido Pickup & Multi-Leg Journeys (Phase 15)
+- **Doorstep Pin & Geocoding:** Forward/reverse geocoding across all 38 Tamil Nadu districts (`/api/v1/locations/*`) with polygon validation and interactive map pins (`P` / `D`).
+- **Rapido-Style Pickup Dispatch:** Expanding `2/5/10/20 km` radius search, `50/20/15/10/5` weighted scoring, 30s countdown offers with atomic concurrency lock (`uq_active_offer_parcel_type`), `75m` geofence check, QR verify auto-switch to Origin Branch, and pre-accept PII masking.
+- **Multi-Alternative Road Routing & Multi-Leg Journeys:** Up to 3 diverse routes (`#2563EB` selected vs `#64748B` alternates), Dijkstra/A* inter-hub linehaul, local hub-bypass rule, auto last-mile assignment, and full documentation in `docs/`.
+
+---
+
 ## 🚀 Key Features by Module
 
 ### 1. Role-Based Access Control (RBAC) & Authentication

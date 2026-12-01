@@ -719,6 +719,18 @@ export const routeApi = {
     const res = await api.post<DeliveryRoute>(`/routes/${routeId}/complete`);
     return res.data;
   },
+  getAlternatives: async (data: {
+    source_lat: number;
+    source_lng: number;
+    dest_lat: number;
+    dest_lng: number;
+    vehicle_type?: string;
+    provider?: string;
+    max_alternatives?: number;
+  }): Promise<any> => {
+    const res = await api.post('/routes/alternatives', data);
+    return res.data;
+  },
 };
 
 export const routesApi = routeApi;
@@ -809,6 +821,150 @@ export const tnCompaniesApi = {
   },
   simulateDispatch: async (data: SimulateDispatchRequest): Promise<SimulateDispatchResponse> => {
     const res = await api.post<SimulateDispatchResponse>('/tn-companies/simulate-dispatch', data);
+    return res.data;
+  },
+};
+
+export const locationApi = {
+  listDistricts: async (): Promise<{ count: number; districts: Array<{ district: string; latitude: number; longitude: number }> }> => {
+    const res = await api.get('/locations/districts');
+    return res.data;
+  },
+  geocode: async (data: { address: string; city?: string; district?: string; pincode?: string }): Promise<any> => {
+    const res = await api.post('/locations/geocode', data);
+    return res.data;
+  },
+  reverseGeocode: async (latitude: number, longitude: number): Promise<any> => {
+    const res = await api.post('/locations/reverse-geocode', { latitude, longitude });
+    return res.data;
+  },
+};
+
+export const serviceAreaApi = {
+  list: async (params?: { organization_id?: number; district?: string }): Promise<any> => {
+    const res = await api.get('/branches/service-areas', { params });
+    return res.data;
+  },
+  nearestBranch: async (data: {
+    organization_id?: number;
+    sender_lat: number;
+    sender_lng: number;
+    pincode?: string;
+    district?: string;
+    weight_kg?: number;
+  }): Promise<any> => {
+    const res = await api.post('/branches/nearest', data);
+    return res.data;
+  },
+};
+
+export const pickupApi = {
+  setAvailability: async (data: {
+    is_online: boolean;
+    is_available?: boolean;
+    auto_accept_dedicated?: boolean;
+    latitude?: number;
+    longitude?: number;
+  }): Promise<any> => {
+    const res = await api.post('/agents/availability', data);
+    return res.data;
+  },
+  getMyAvailability: async (): Promise<any> => {
+    const res = await api.get('/agents/availability');
+    return res.data;
+  },
+  listAgentPresence: async (onlineOnly = false): Promise<any> => {
+    const res = await api.get('/agents/presence', { params: { online_only: onlineOnly } });
+    return res.data;
+  },
+  sendAgentLocation: async (data: {
+    latitude: number;
+    longitude: number;
+    gps_accuracy_m?: number;
+    heading_deg?: number;
+    speed_kmh?: number;
+    is_simulated?: boolean;
+  }): Promise<any> => {
+    const res = await api.post('/agents/location', data);
+    return res.data;
+  },
+  getMyOffers: async (statusFilter?: string): Promise<any> => {
+    const res = await api.get('/agents/offers', { params: statusFilter ? { status_filter: statusFilter } : undefined });
+    return res.data;
+  },
+  acceptOffer: async (offerId: number): Promise<any> => {
+    const res = await api.post(`/pickups/offers/${offerId}/accept`);
+    return res.data;
+  },
+  rejectOffer: async (offerId: number, reason = 'Agent declined offer'): Promise<any> => {
+    const res = await api.post(`/pickups/offers/${offerId}/reject`, { reason });
+    return res.data;
+  },
+  arriveAtSender: async (offerId: number, data: { latitude: number; longitude: number; override_reason?: string }): Promise<any> => {
+    const res = await api.post(`/pickups/offers/${offerId}/arrive`, data);
+    return res.data;
+  },
+  verifyAndPickup: async (
+    offerId: number,
+    data: { scanned_code: string; actual_weight_kg?: number; latitude?: number; longitude?: number; notes?: string }
+  ): Promise<any> => {
+    const res = await api.post(`/pickups/offers/${offerId}/verify-pickup`, data);
+    return res.data;
+  },
+  handoverBranch: async (
+    offerId: number,
+    data: { latitude?: number; longitude?: number; notes?: string }
+  ): Promise<any> => {
+    const res = await api.post(`/pickups/offers/${offerId}/handover-branch`, data);
+    return res.data;
+  },
+  listEscalations: async (): Promise<any> => {
+    const res = await api.get('/pickups/escalations');
+    return res.data;
+  },
+  manualAssignPickup: async (pickupRequestId: number, data: { agent_id: number; vehicle_id?: number; reason?: string }): Promise<any> => {
+    const res = await api.post(`/pickups/${pickupRequestId}/manual-assign`, data);
+    return res.data;
+  },
+  autoAssignDelivery: async (parcelId: number): Promise<any> => {
+    const res = await api.post(`/assignments/auto-assign-delivery/${parcelId}`);
+    return res.data;
+  },
+  completeDelivery: async (parcelId: number, data: { latitude?: number; longitude?: number; recipient_name?: string; notes?: string; override_geofence?: boolean }): Promise<any> => {
+    const res = await api.post(`/deliveries/${parcelId}/complete`, data);
+    return res.data;
+  },
+  failDelivery: async (parcelId: number, data: { failure_reason: string; latitude?: number; longitude?: number; notes?: string }): Promise<any> => {
+    const res = await api.post(`/deliveries/${parcelId}/fail`, data);
+    return res.data;
+  },
+};
+
+export const bookingApi = {
+  createDoorstepBooking: async (data: any): Promise<any> => {
+    const res = await api.post('/bookings', data);
+    return res.data;
+  },
+};
+
+export const journeyApi = {
+  getAuthenticated: async (trackingOrId: string): Promise<any> => {
+    const res = await api.get(`/shipments/${trackingOrId}/journey`);
+    return res.data;
+  },
+  getPublic: async (trackingNumber: string): Promise<any> => {
+    const res = await api.get(`/tracking/public/${trackingNumber}/journey`);
+    return res.data;
+  },
+  selectLegAlternative: async (journeyId: number, legId: number, alternativeId: string, reason?: string): Promise<any> => {
+    const res = await api.post(`/journeys/${journeyId}/legs/${legId}/select-alternative`, {
+      alternative_id: alternativeId,
+      reason,
+    });
+    return res.data;
+  },
+  dispatchLinehaul: async (trackingOrId: string): Promise<any> => {
+    const res = await api.post(`/shipments/${trackingOrId}/dispatch-linehaul`);
     return res.data;
   },
 };

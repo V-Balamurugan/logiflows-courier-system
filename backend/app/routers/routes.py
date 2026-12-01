@@ -9,8 +9,9 @@ from sqlalchemy.orm import Session
 
 from app.database.session import get_db
 from app.dependencies.auth_deps import require_branch_manager_or_higher, require_staff, get_current_user, resolve_scoped_org_id
-from app.models.enums import RouteStatus, UserRole
+from app.models.enums import RouteStatus, UserRole, VehicleType
 from app.models.user import User
+from app.services.routing.alternatives import compute_alternative_road_routes
 from app.schemas.route import (
     DeliveryRouteResponse,
     DriverLocationResponse,
@@ -49,6 +50,36 @@ from app.services.route_service import RouteService
 from app.services.routing_providers import RoutingEngine
 
 router = APIRouter(prefix="/routes", tags=["Route Optimization"])
+
+
+from pydantic import BaseModel, Field
+
+
+class RoadAlternativesRequest(BaseModel):
+    source_lat: float = Field(..., ge=-90.0, le=90.0)
+    source_lng: float = Field(..., ge=-180.0, le=180.0)
+    dest_lat: float = Field(..., ge=-90.0, le=90.0)
+    dest_lng: float = Field(..., ge=-180.0, le=180.0)
+    vehicle_type: VehicleType = VehicleType.VAN
+    provider: str = "auto"
+    max_alternatives: int = Field(3, ge=1, le=3)
+
+
+@router.post("/alternatives", response_model=Dict[str, Any])
+def get_road_route_alternatives(
+    req: RoadAlternativesRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Compute up to 3 genuine road-network route alternatives with fuel cost and step instructions."""
+    return compute_alternative_road_routes(
+        source_lat=req.source_lat,
+        source_lng=req.source_lng,
+        dest_lat=req.dest_lat,
+        dest_lng=req.dest_lng,
+        vehicle_type=req.vehicle_type,
+        provider=req.provider,
+        max_alternatives=req.max_alternatives,
+    )
 
 
 @router.get("/providers/health", response_model=Dict[str, Any])

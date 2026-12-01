@@ -50,6 +50,16 @@ from app.models.notification import NotificationRecord
 from app.models.webhook import ApiKey, WebhookEndpoint, WebhookDelivery
 from app.models.logistics_company import LogisticsCompany
 from app.models.audit_log import AuditLog
+from app.models.dispatch_network import (
+    ServiceArea,
+    AgentPresence,
+    PickupRequest,
+    AssignmentOffer,
+    ShipmentJourney,
+    ShipmentLeg,
+    GeofenceEvent,
+    DeliveryAttempt,
+)
 
 __all__ = [
     "Base",
@@ -106,5 +116,13 @@ __all__ = [
     "WebhookDelivery",
     "LogisticsCompany",
     "AuditLog",
+    "ServiceArea",
+    "AgentPresence",
+    "PickupRequest",
+    "AssignmentOffer",
+    "ShipmentJourney",
+    "ShipmentLeg",
+    "GeofenceEvent",
+    "DeliveryAttempt",
 ]
 

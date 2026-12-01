@@ -421,4 +421,38 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     await expect(page.locator('button:has-text("Start Authorized GPS Tracking")')).toBeVisible();
   });
 
+  test('Journey 21: Phase 15 Doorstep Pin Booking, Rapido Driver Dispatch Desk & Multi-Leg Journey View', async ({ page }) => {
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill('superadmin@logiflows.com');
+    await page.locator('input[type="password"]').fill('SuperAdmin@LogiFlows2026!');
+    await page.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/.*dashboard/);
+
+    // Verify Book Parcel doorstep Tamil Nadu map & nearest branch UI
+    await page.goto('/book-parcel');
+    await expect(page.locator('h1:has-text("Create Consignment Booking")')).toBeVisible();
+    await expect(page.locator('button:has-text("Set Pickup Pin")')).toBeVisible();
+    await expect(page.locator('button:has-text("Set Drop Pin")')).toBeVisible();
+    await expect(page.locator('.leaflet-container').first()).toBeVisible({ timeout: 10000 });
+    await page.screenshot({ path: 'C:/Users/PUTTU/.gemini/antigravity/brain/520bd223-d8cb-4c42-89a3-651dccb529f4/scratch/phase15_booking.png' });
+
+    // Verify Route Planner escalations & live agent availability pool
+    await page.goto('/route-planner');
+    await expect(page.locator('text=Live Field Agents & Rapido Pickup Escalations')).toBeVisible({ timeout: 10000 });
+    await page.screenshot({ path: 'C:/Users/PUTTU/.gemini/antigravity/brain/520bd223-d8cb-4c42-89a3-651dccb529f4/scratch/phase15_dispatcher.png' });
+
+    // Switch to Delivery Agent session for Driver Mode Rapido Pickup Console
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill('agent.rahul@logiflows.com');
+    await page.locator('input[type="password"]').fill('Agent@123');
+    await page.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/.*dashboard/);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/driver');
+    await expect(page.locator('text=Rapido Doorstep Pickup Console')).toBeVisible({ timeout: 10000 });
+    await page.screenshot({ path: 'C:/Users/PUTTU/.gemini/antigravity/brain/520bd223-d8cb-4c42-89a3-651dccb529f4/scratch/phase15_driver_mobile.png' });
+    await page.setViewportSize({ width: 1280, height: 720 });
+  });
+
 });

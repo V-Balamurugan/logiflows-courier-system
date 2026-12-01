@@ -1,5 +1,6 @@
-from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, status
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
@@ -12,9 +13,11 @@ from app.schemas.branch import (
     BranchUpdate,
     HubSuggestionItem,
 )
+from app.models.dispatch_network import ServiceArea
 from app.models.user import User
 from app.services.branch_service import BranchService, serialize_branch
-from app.dependencies.auth_deps import require_org_admin, get_current_user, resolve_scoped_org_id
+from app.services.service_area_service import ServiceAreaService
+from app.dependencies.auth_deps import require_branch_manager_or_higher, require_org_admin, get_current_user, resolve_scoped_org_id
 
 router = APIRouter(prefix="/branches", tags=["Branches"])
 
@@ -70,6 +73,150 @@ def create_branch(
     """Creates a new branch or hub under the authorized organization."""
     branch = BranchService.create_branch(db, current_user, data, scoped_org_id=scoped_org_id)
     return serialize_branch(db, branch)
+
+
+class NearestBranchRequest(BaseModel):
+    organization_id: Optional[int] = None
+    sender_lat: float = Field(..., ge=-90.0, le=90.0)
+    sender_lng: float = Field(..., ge=-180.0, le=180.0)
+    pincode: Optional[str] = None
+    district: Optional[str] = None
+    agent_lat: Optional[float] = Field(None, ge=-90.0, le=90.0)
+    agent_lng: Optional[float] = Field(None, ge=-180.0, le=180.0)
+    weight_kg: float = Field(1.0, gt=0.0)
+    enforce_operating_hours: bool = False
+
+
+class ServiceAreaToggleRequest(BaseModel):
+    is_serviceable: bool
+    unavailable_reason: Optional[str] = None
+
+
+@router.get("/service-areas", response_model=Dict[str, Any])
+def list_service_areas(
+    organization_id: Optional[int] = Query(None),
+    district: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
+):
+    """Ensure and list 38 Tamil Nadu district service areas for an organization."""
+    org_id = organization_id or scoped_org_id or current_user.organization_id
+    if not org_id:
+        from app.models.organization import Organization
+        first_org = db.query(Organization).filter(Organization.is_active == True).order_by(Organization.id.asc()).first()
+        if not first_org:
+            raise HTTPException(status_code=404, detail="No active courier organization found")
+        org_id = first_org.id
+
+    rows = ServiceAreaService.ensure_38_district_service_areas(db, org_id)
+    if district:
+        rows = [r for r in rows if district.strip().lower() in r.district.lower()]
+    return {
+        "organization_id": org_id,
+        "count": len(rows),
+        "service_areas": [
+            {
+                "id": r.id,
+                "organization_id": r.organization_id,
+                "district": r.district,
+                "city": r.city,
+                "pincode": r.pincode,
+                "primary_hub_id": r.primary_hub_id,
+                "fallback_hub_id": r.fallback_hub_id,
+                "is_serviceable": r.is_serviceable,
+                "unavailable_reason": r.unavailable_reason,
+                "service_radius_km": r.service_radius_km,
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.patch("/service-areas/{service_area_id}", response_model=Dict[str, Any])
+def update_service_area_status(
+    service_area_id: int,
+    payload: ServiceAreaToggleRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_branch_manager_or_higher),
+):
+    """Enable or disable a district service area cleanly with fallback reason."""
+    row = db.query(ServiceArea).filter(ServiceArea.id == service_area_id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Service area not found")
+    if current_user.organization_id and current_user.organization_id != row.organization_id:
+        raise HTTPException(status_code=403, detail="Unauthorized across organizations")
+    row.is_serviceable = payload.is_serviceable
+    row.unavailable_reason = payload.unavailable_reason if not payload.is_serviceable else None
+    db.commit()
+    db.refresh(row)
+    return {
+        "id": row.id,
+        "district": row.district,
+        "is_serviceable": row.is_serviceable,
+        "unavailable_reason": row.unavailable_reason,
+    }
+
+
+@router.post("/nearest", response_model=Dict[str, Any])
+def find_nearest_serviceable_branch(
+    payload: NearestBranchRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
+):
+    """Select the best feasible origin branch minimizing Agent -> Sender -> Branch road time."""
+    org_id = payload.organization_id or scoped_org_id or current_user.organization_id
+    if not org_id:
+        from app.models.organization import Organization
+        first_org = db.query(Organization).filter(Organization.is_active == True).order_by(Organization.id.asc()).first()
+        if not first_org:
+            raise HTTPException(status_code=404, detail="No active organization found")
+        org_id = first_org.id
+
+    res = ServiceAreaService.select_nearest_branch(
+        db=db,
+        organization_id=org_id,
+        sender_lat=payload.sender_lat,
+        sender_lng=payload.sender_lng,
+        pincode=payload.pincode,
+        district=payload.district,
+        agent_lat=payload.agent_lat,
+        agent_lng=payload.agent_lng,
+        weight_kg=payload.weight_kg,
+        enforce_operating_hours=payload.enforce_operating_hours,
+    )
+    return {
+        "selected_branch": serialize_branch(db, res["selected_branch"]),
+        "selected_branch_id": res["selected_branch_id"],
+        "selected_branch_name": res["selected_branch_name"],
+        "resolved_district": res["resolved_district"],
+        "service_area_status": res["service_area_status"],
+        "selection_reason": res["selection_reason"],
+        "candidates": res["candidates"],
+    }
+
+
+@router.get("/nearest", response_model=Dict[str, Any])
+def find_nearest_serviceable_branch_query(
+    sender_lat: float = Query(..., ge=-90.0, le=90.0),
+    sender_lng: float = Query(..., ge=-180.0, le=180.0),
+    organization_id: Optional[int] = Query(None),
+    pincode: Optional[str] = Query(None),
+    district: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
+):
+    """GET variant of nearest serviceable branch lookup."""
+    req = NearestBranchRequest(
+        organization_id=organization_id,
+        sender_lat=sender_lat,
+        sender_lng=sender_lng,
+        pincode=pincode,
+        district=district,
+    )
+    return find_nearest_serviceable_branch(req, db=db, current_user=current_user, scoped_org_id=scoped_org_id)
 
 
 @router.get("/{branch_id}", response_model=BranchResponse)

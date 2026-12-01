@@ -1,17 +1,47 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { PackagePlus, ArrowRight, Calculator, CheckCircle2, MapPin, Truck, AlertCircle } from 'lucide-react';
-import { branchApi, parcelApi } from '../api';
-import { Branch } from '../types';
+import {
+  ArrowRight,
+  Calculator,
+  CheckCircle2,
+  LocateFixed,
+  MapPin,
+  Search,
+  Truck,
+  AlertCircle,
+} from 'lucide-react';
+import {
+  bookingApi,
+  branchApi,
+  geographyApi,
+  locationApi,
+  parcelApi,
+  routeApi,
+  serviceAreaApi,
+} from '../api';
+import { AlternativeRouteResult, Branch } from '../types';
 import { PageHeader } from '../design-system/layouts/PageHeader';
+import { TamilNaduMap } from '../components/TamilNaduMap';
 
 export const BookParcelPage: React.FC = () => {
   const navigate = useNavigate();
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [districts, setDistricts] = useState<Array<{ district: string; latitude: number; longitude: number }>>([]);
+  const [boundaryGeoJson, setBoundaryGeoJson] = useState<any>(null);
   const [loading, setLoading] = useState(false);
-  const [quoteLoading, setQuoteLoading] = useState(false);
   const [quote, setQuote] = useState<any>(null);
   const [error, setError] = useState('');
+
+  // Doorstep Map Pin & Nearest Branch Auto-Select state
+  const [autoBranchSelect, setAutoBranchSelect] = useState(true);
+  const [pinMode, setPinMode] = useState<'PICKUP' | 'DROP'>('PICKUP');
+  const [pickupCoords, setPickupCoords] = useState<{ lat: number; lng: number } | null>({ lat: 9.9219, lng: 78.1449 });
+  const [dropCoords, setDropCoords] = useState<{ lat: number; lng: number } | null>({ lat: 12.9791, lng: 80.2185 });
+  const [pinWarning, setPinWarning] = useState<string | null>(null);
+  const [locationConfirmed, setLocationConfirmed] = useState(true);
+  const [nearestBranchInfo, setNearestBranchInfo] = useState<any>(null);
+  const [previewAlternatives, setPreviewAlternatives] = useState<AlternativeRouteResult[]>([]);
+  const [selectedAltIdx, setSelectedAltIdx] = useState(0);
 
   const [formData, setFormData] = useState({
     origin_branch_id: '',
@@ -20,47 +50,51 @@ export const BookParcelPage: React.FC = () => {
     sender_phone: '',
     sender_email: '',
     sender_address: '',
-    sender_city: '',
-    sender_state: '',
-    sender_pincode: '',
+    sender_city: 'Madurai',
+    sender_district: 'Madurai',
+    sender_state: 'Tamil Nadu',
+    sender_pincode: '625020',
     receiver_name: '',
     receiver_phone: '',
     receiver_email: '',
     receiver_address: '',
-    receiver_city: '',
-    receiver_state: '',
-    receiver_pincode: '',
-    weight_kg: '1.5',
-    length_cm: '20',
-    width_cm: '15',
-    height_cm: '10',
-    service_type: 'STANDARD',
+    receiver_city: 'Chennai',
+    receiver_district: 'Chennai',
+    receiver_state: 'Tamil Nadu',
+    receiver_pincode: '600042',
+    weight_kg: '2.0',
+    length_cm: '25',
+    width_cm: '20',
+    height_cm: '15',
+    service_type: 'EXPRESS',
+    pickup_window_start: '',
+    pickup_window_end: '',
     notes: '',
   });
 
   useEffect(() => {
-    const loadBranches = async () => {
+    const loadInit = async () => {
       try {
-        const data = await branchApi.list();
-        setBranches(data);
-        if (data.length >= 2) {
+        const [branchRes, distRes, boundaryRes] = await Promise.all([
+          branchApi.list(),
+          locationApi.listDistricts().catch(() => ({ districts: [] })),
+          geographyApi.getTamilNaduBoundary().catch(() => null),
+        ]);
+        setBranches(branchRes);
+        setDistricts(distRes.districts || []);
+        setBoundaryGeoJson(boundaryRes);
+        if (branchRes.length >= 2) {
           setFormData((prev) => ({
             ...prev,
-            origin_branch_id: data[0].id.toString(),
-            dest_branch_id: data[1].id.toString(),
-            sender_city: data[0].city,
-            sender_state: data[0].state,
-            sender_pincode: data[0].pincode,
-            receiver_city: data[1].city,
-            receiver_state: data[1].state,
-            receiver_pincode: data[1].pincode,
+            origin_branch_id: branchRes[0].id.toString(),
+            dest_branch_id: branchRes[1].id.toString(),
           }));
         }
       } catch (err) {
         console.error(err);
       }
     };
-    loadBranches();
+    loadInit();
   }, []);
 
   // Auto calculate quote on metric changes
@@ -71,7 +105,6 @@ export const BookParcelPage: React.FC = () => {
       const wi = parseFloat(formData.width_cm);
       const h = parseFloat(formData.height_cm);
       if (w > 0 && l > 0 && wi > 0 && h > 0) {
-        setQuoteLoading(true);
         try {
           const res = await parcelApi.quote({
             weight_kg: w,
@@ -81,16 +114,167 @@ export const BookParcelPage: React.FC = () => {
             service_type: formData.service_type,
           });
           setQuote(res);
-        } catch (e) {
-          console.error(e);
-        } finally {
-          setQuoteLoading(false);
+        } catch {
+          // ignore
         }
       }
     };
-    const timer = setTimeout(fetchQuote, 400);
+    const timer = setTimeout(fetchQuote, 350);
     return () => clearTimeout(timer);
   }, [formData.weight_kg, formData.length_cm, formData.width_cm, formData.height_cm, formData.service_type]);
+
+  // Nearest branch & preview route alternatives sync
+  const refreshNearestAndRoutes = useCallback(async () => {
+    if (!pickupCoords) return;
+    try {
+      const nearest = await serviceAreaApi.nearestBranch({
+        sender_lat: pickupCoords.lat,
+        sender_lng: pickupCoords.lng,
+        pincode: formData.sender_pincode || undefined,
+        district: formData.sender_district || undefined,
+        weight_kg: parseFloat(formData.weight_kg) || 1.0,
+      });
+      setNearestBranchInfo(nearest);
+      if (autoBranchSelect && nearest.selected_branch_id) {
+        setFormData((prev) => ({ ...prev, origin_branch_id: String(nearest.selected_branch_id) }));
+      }
+    } catch (err: any) {
+      setNearestBranchInfo({ error: err?.response?.data?.detail || 'No serviceable branch near selected pin.' });
+    }
+
+    if (pickupCoords && dropCoords) {
+      try {
+        const altsRes = await routeApi.getAlternatives({
+          source_lat: pickupCoords.lat,
+          source_lng: pickupCoords.lng,
+          dest_lat: dropCoords.lat,
+          dest_lng: dropCoords.lng,
+          vehicle_type: 'VAN',
+          max_alternatives: 3,
+        });
+        const mapped: AlternativeRouteResult[] = (altsRes.alternatives || []).map((a: any, i: number) => ({
+          route_index: i,
+          distance_m: Math.round((a.distance_km || 0) * 1000),
+          duration_s: Math.round((a.duration_min || 0) * 60),
+          geometry: a.geometry || [],
+          road_names: a.road_names || [],
+          steps: a.steps || [],
+          label: a.label || `Option ${i + 1}`,
+        }));
+        setPreviewAlternatives(mapped);
+        setSelectedAltIdx(0);
+      } catch {
+        setPreviewAlternatives([]);
+      }
+    }
+  }, [pickupCoords, dropCoords, formData.sender_pincode, formData.sender_district, formData.weight_kg, autoBranchSelect]);
+
+  useEffect(() => {
+    const t = setTimeout(refreshNearestAndRoutes, 400);
+    return () => clearTimeout(t);
+  }, [refreshNearestAndRoutes]);
+
+  const applyReverseGeocode = async (lat: number, lng: number, target: 'PICKUP' | 'DROP') => {
+    try {
+      const res = await locationApi.reverseGeocode(lat, lng);
+      if (!res.inside_tamil_nadu) {
+        setPinWarning('Selected pin lies outside Tamil Nadu operational boundary.');
+        setLocationConfirmed(false);
+        return;
+      }
+      if (res.requires_confirmation) {
+        setPinWarning(`Low geocode confidence (${Math.round((res.confidence || 0) * 100)}%). Confirm exact street pin below.`);
+        setLocationConfirmed(false);
+      } else {
+        setPinWarning(null);
+        setLocationConfirmed(true);
+      }
+
+      if (target === 'PICKUP') {
+        setPickupCoords({ lat, lng });
+        setFormData((prev) => ({
+          ...prev,
+          sender_address: prev.sender_address || res.formatted_address || '',
+          sender_city: res.city || prev.sender_city,
+          sender_district: res.district || prev.sender_district,
+          sender_pincode: res.pincode || prev.sender_pincode,
+        }));
+      } else {
+        setDropCoords({ lat, lng });
+        setFormData((prev) => ({
+          ...prev,
+          receiver_address: prev.receiver_address || res.formatted_address || '',
+          receiver_city: res.city || prev.receiver_city,
+          receiver_district: res.district || prev.receiver_district,
+          receiver_pincode: res.pincode || prev.receiver_pincode,
+        }));
+      }
+    } catch {
+      // keep coords
+    }
+  };
+
+  const handleGeocodeText = async (target: 'PICKUP' | 'DROP') => {
+    setError('');
+    try {
+      const res =
+        target === 'PICKUP'
+          ? await locationApi.geocode({
+              address: formData.sender_address || formData.sender_city,
+              city: formData.sender_city,
+              district: formData.sender_district,
+              pincode: formData.sender_pincode,
+            })
+          : await locationApi.geocode({
+              address: formData.receiver_address || formData.receiver_city,
+              city: formData.receiver_city,
+              district: formData.receiver_district,
+              pincode: formData.receiver_pincode,
+            });
+      if (!res.inside_tamil_nadu || res.latitude == null) {
+        setPinWarning(res.warnings?.[0] || 'Address falls outside Tamil Nadu service region.');
+        setLocationConfirmed(false);
+        return;
+      }
+      if (target === 'PICKUP') {
+        setPickupCoords({ lat: res.latitude, lng: res.longitude });
+        setFormData((prev) => ({
+          ...prev,
+          sender_district: res.district || prev.sender_district,
+          sender_pincode: res.pincode || prev.sender_pincode,
+        }));
+      } else {
+        setDropCoords({ lat: res.latitude, lng: res.longitude });
+        setFormData((prev) => ({
+          ...prev,
+          receiver_district: res.district || prev.receiver_district,
+          receiver_pincode: res.pincode || prev.receiver_pincode,
+        }));
+      }
+      if (res.requires_confirmation) {
+        setPinWarning(res.warnings?.[0] || 'Please confirm adjusted pin on the Tamil Nadu map.');
+        setLocationConfirmed(false);
+      } else {
+        setPinWarning(null);
+        setLocationConfirmed(true);
+      }
+    } catch (err: any) {
+      setError(err?.response?.data?.detail || 'Geocoding failed');
+    }
+  };
+
+  const handleUseCurrentLocation = () => {
+    if (!('geolocation' in navigator)) {
+      setError('Browser geolocation unavailable on this device.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        applyReverseGeocode(pos.coords.latitude, pos.coords.longitude, pinMode);
+      },
+      () => setError('Location permission denied or unavailable.')
+    );
+  };
 
   const selectedOrigin = branches.find((item) => item.id.toString() === formData.origin_branch_id);
   const allowedDestBranches = selectedOrigin
@@ -99,49 +283,10 @@ export const BookParcelPage: React.FC = () => {
       )
     : branches;
 
-  const handleOriginChange = (branchIdStr: string) => {
-    const b = branches.find((item) => item.id.toString() === branchIdStr);
-    const validDests = b
-      ? branches.filter((item) => item.organization_id === b.organization_id && item.id.toString() !== branchIdStr)
-      : [];
-    const newDest = validDests.length > 0 ? validDests[0] : null;
-
-    setFormData((prev) => ({
-      ...prev,
-      origin_branch_id: branchIdStr,
-      sender_city: b ? b.city : prev.sender_city,
-      sender_state: b ? b.state : prev.sender_state,
-      sender_pincode: b ? b.pincode : prev.sender_pincode,
-      dest_branch_id: newDest ? newDest.id.toString() : prev.dest_branch_id,
-      receiver_city: newDest ? newDest.city : prev.receiver_city,
-      receiver_state: newDest ? newDest.state : prev.receiver_state,
-      receiver_pincode: newDest ? newDest.pincode : prev.receiver_pincode,
-    }));
-  };
-
-  const handleDestChange = (branchIdStr: string) => {
-    const b = branches.find((item) => item.id.toString() === branchIdStr);
-    setFormData((prev) => ({
-      ...prev,
-      dest_branch_id: branchIdStr,
-      receiver_city: b ? b.city : prev.receiver_city,
-      receiver_state: b ? b.state : prev.receiver_state,
-      receiver_pincode: b ? b.pincode : prev.receiver_pincode,
-    }));
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
-    if (!formData.origin_branch_id || !formData.dest_branch_id) {
-      setError('Please select both Origin and Destination branches.');
-      return;
-    }
-    if (formData.origin_branch_id === formData.dest_branch_id) {
-      setError('Origin and Destination branch cannot be the same.');
-      return;
-    }
     if (formData.sender_address.trim().length < 5 || formData.receiver_address.trim().length < 5) {
       setError('Sender and Receiver street addresses must each be at least 5 characters long.');
       return;
@@ -151,277 +296,381 @@ export const BookParcelPage: React.FC = () => {
       setError('Weight must be between 0.01 kg and 1000 kg.');
       return;
     }
-    const l = parseFloat(formData.length_cm);
-    const wi = parseFloat(formData.width_cm);
-    const h = parseFloat(formData.height_cm);
-    if (isNaN(l) || isNaN(wi) || isNaN(h) || l < 1 || l > 500 || wi < 1 || wi > 500 || h < 1 || h > 500) {
-      setError('Dimensions (L x W x H) must each be between 1 cm and 500 cm.');
-      return;
-    }
 
     setLoading(true);
     try {
-      const created = await parcelApi.book({
-        origin_branch_id: parseInt(formData.origin_branch_id),
-        dest_branch_id: parseInt(formData.dest_branch_id),
+      const res = await bookingApi.createDoorstepBooking({
+        origin_branch_id: autoBranchSelect ? undefined : formData.origin_branch_id ? parseInt(formData.origin_branch_id) : undefined,
+        dest_branch_id: autoBranchSelect ? undefined : formData.dest_branch_id ? parseInt(formData.dest_branch_id) : undefined,
         sender_name: formData.sender_name,
         sender_phone: formData.sender_phone,
         sender_email: formData.sender_email || undefined,
         sender_address: formData.sender_address,
         sender_city: formData.sender_city,
-        sender_state: formData.sender_state,
+        sender_district: formData.sender_district || undefined,
+        sender_state: formData.sender_state || 'Tamil Nadu',
         sender_pincode: formData.sender_pincode,
+        origin_latitude: pickupCoords?.lat,
+        origin_longitude: pickupCoords?.lng,
         receiver_name: formData.receiver_name,
         receiver_phone: formData.receiver_phone,
         receiver_email: formData.receiver_email || undefined,
         receiver_address: formData.receiver_address,
         receiver_city: formData.receiver_city,
-        receiver_state: formData.receiver_state,
+        receiver_district: formData.receiver_district || undefined,
+        receiver_state: formData.receiver_state || 'Tamil Nadu',
         receiver_pincode: formData.receiver_pincode,
+        dest_latitude: dropCoords?.lat,
+        dest_longitude: dropCoords?.lng,
         weight_kg: parseFloat(formData.weight_kg),
         length_cm: parseFloat(formData.length_cm),
         width_cm: parseFloat(formData.width_cm),
         height_cm: parseFloat(formData.height_cm),
         service_type: formData.service_type,
-        notes: formData.notes || undefined,
+        pickup_window_start: formData.pickup_window_start ? new Date(formData.pickup_window_start).toISOString() : undefined,
+        pickup_window_end: formData.pickup_window_end ? new Date(formData.pickup_window_end).toISOString() : undefined,
+        special_instructions: formData.notes || undefined,
+        location_confirmed: locationConfirmed,
+        auto_dispatch_pickup: true,
       });
-      navigate(`/parcels/${created.tracking_number}`);
+      navigate(`/parcels/${res.tracking_number}`);
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to book parcel. Please verify inputs.');
+      setError(err.response?.data?.detail || 'Failed to book parcel. Verify Tamil Nadu address & PIN.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 animate-in fade-in duration-300">
+    <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in duration-300">
       <PageHeader
-        title="Create Consignment Booking"
-        badge="DYNAMIC TARIFF CALCULATOR"
-        subtitle="Generate tracking codes, compute volumetric weight tariffs, and print shipping labels with QR custody barcodes."
+        title="Create Consignment Booking — Doorstep & Map Pin"
+        badge="PHASE 15 • AUTO BRANCH & RAPIDO DISPATCH"
+        subtitle="Pin exact pickup/drop locations in Tamil Nadu, auto-select the nearest serviceable origin branch, and preview multi-alternative routes."
       />
 
       {error && (
-        <div className="p-3.5 rounded-xl bg-rose-50/80 border border-rose-300 flex items-center gap-3 text-xs text-rose-800 shadow-[1px_1px_0_#FECDD3]">
+        <div className="p-3.5 rounded-xl bg-rose-50/80 border border-rose-300 flex items-center gap-3 text-xs text-rose-800">
           <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" />
           <span>{error}</span>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Form: Details */}
+      {pinWarning && (
+        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
+          <div className="flex items-center gap-2">
+            <MapPin className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>{pinWarning}</span>
+          </div>
+          {!locationConfirmed && (
+            <button
+              type="button"
+              onClick={() => {
+                setLocationConfirmed(true);
+                setPinWarning(null);
+              }}
+              className="px-3 py-1 rounded-full bg-amber-700 text-white font-semibold text-[11px] cursor-pointer"
+            >
+              Confirm Pin on Map
+            </button>
+          )}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-8 space-y-6">
-          {/* Routing Branches */}
-          <div className="bg-[var(--surface)] p-6 rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-4">
-            <h3 className="text-xs font-mono font-bold text-[var(--ink)] uppercase tracking-wider flex items-center gap-2">
-              <Truck className="w-4 h-4 text-[var(--accent)]" />
-              <span>01. Hub Corridor Routing</span>
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--ink-muted)] mb-1">
-                  Origin Branch Hub *
-                </label>
-                <select
-                  required
-                  value={formData.origin_branch_id}
-                  onChange={(e) => handleOriginChange(e.target.value)}
-                  className="w-full px-3 py-2 border border-[var(--border)] rounded-xl text-xs font-mono bg-[var(--bg)]/50 text-[var(--ink)]"
+          {/* Interactive Map Pin Picker & Multi-Alternative Route Preview */}
+          <div className="bg-[var(--surface)] p-5 rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-mono font-bold text-[var(--ink)] uppercase tracking-wider flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-emerald-600" />
+                01. Interactive Tamil Nadu Map Pin Confirmation
+              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPinMode('PICKUP')}
+                  className={`px-3 py-1 rounded-full text-[11px] font-mono font-bold border cursor-pointer ${
+                    pinMode === 'PICKUP' ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-white text-stone-700'
+                  }`}
                 >
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.branch_name} ({b.city})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--ink-muted)] mb-1">
-                  Destination Branch Hub *
-                </label>
-                <select
-                  required
-                  value={formData.dest_branch_id}
-                  onChange={(e) => handleDestChange(e.target.value)}
-                  className="w-full px-3 py-2 border border-[var(--border)] rounded-xl text-xs font-mono bg-[var(--bg)]/50 text-[var(--ink)]"
+                  Set Pickup Pin (P)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPinMode('DROP')}
+                  className={`px-3 py-1 rounded-full text-[11px] font-mono font-bold border cursor-pointer ${
+                    pinMode === 'DROP' ? 'bg-blue-600 text-white border-blue-700' : 'bg-white text-stone-700'
+                  }`}
                 >
-                  {allowedDestBranches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.branch_name} ({b.city})
-                    </option>
-                  ))}
-                </select>
+                  Set Drop Pin (D)
+                </button>
+                <button
+                  type="button"
+                  onClick={handleUseCurrentLocation}
+                  className="px-3 py-1 rounded-full text-[11px] font-mono font-semibold border border-stone-300 bg-stone-50 text-stone-800 flex items-center gap-1 cursor-pointer"
+                >
+                  <LocateFixed className="w-3.5 h-3.5 text-blue-600" />
+                  Use My Location
+                </button>
               </div>
             </div>
+
+            <TamilNaduMap
+              boundaryGeoJson={boundaryGeoJson}
+              pinPickingMode={true}
+              onMapClickCoords={(lat, lng) => applyReverseGeocode(lat, lng, pinMode)}
+              pickupPin={pickupCoords ? { latitude: pickupCoords.lat, longitude: pickupCoords.lng, label: `Pickup: ${formData.sender_city}` } : null}
+              dropPin={dropCoords ? { latitude: dropCoords.lat, longitude: dropCoords.lng, label: `Drop: ${formData.receiver_city}` } : null}
+              onDragPickupPin={(lat, lng) => applyReverseGeocode(lat, lng, 'PICKUP')}
+              onDragDropPin={(lat, lng) => applyReverseGeocode(lat, lng, 'DROP')}
+              alternatives={previewAlternatives}
+              selectedAlternativeIdx={selectedAltIdx}
+              onSelectAlternative={setSelectedAltIdx}
+              primaryGeometry={previewAlternatives[selectedAltIdx]?.geometry}
+              heightClassName="h-[310px]"
+            />
+
+            {previewAlternatives.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {previewAlternatives.map((alt, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setSelectedAltIdx(i)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-mono font-semibold border cursor-pointer ${
+                      selectedAltIdx === i
+                        ? 'bg-blue-600 text-white border-blue-700'
+                        : 'bg-white text-stone-700 border-stone-300'
+                    }`}
+                  >
+                    {alt.label || `Corridor ${i + 1}`}: {Math.round(alt.duration_s / 60)} min · {(alt.distance_m / 1000).toFixed(1)} km
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Nearest Branch Auto Selection vs Manual Branch */}
+          <div className="bg-[var(--surface)] p-5 rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-mono font-bold text-[var(--ink)] uppercase tracking-wider flex items-center gap-2">
+                <Truck className="w-4 h-4 text-[var(--accent)]" />
+                02. Origin Branch Selection
+              </h3>
+              <label className="flex items-center gap-2 text-xs font-mono cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoBranchSelect}
+                  onChange={(e) => setAutoBranchSelect(e.target.checked)}
+                />
+                Auto-Select Nearest Serviceable Branch
+              </label>
+            </div>
+
+            {nearestBranchInfo && !nearestBranchInfo.error && (
+              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-950 flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <strong>{nearestBranchInfo.selected_branch_name}</strong> ({nearestBranchInfo.resolved_district} District) —{' '}
+                  {nearestBranchInfo.selection_reason}
+                </div>
+              </div>
+            )}
+            {nearestBranchInfo?.error && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                {nearestBranchInfo.error}
+              </div>
+            )}
+
+            {!autoBranchSelect && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] font-mono font-bold uppercase text-[var(--ink-muted)] mb-1">
+                    Origin Branch *
+                  </label>
+                  <select
+                    value={formData.origin_branch_id}
+                    onChange={(e) => setFormData({ ...formData, origin_branch_id: e.target.value })}
+                    className="w-full px-3 py-2 border rounded-xl text-xs font-mono"
+                  >
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.branch_name} ({b.city})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-mono font-bold uppercase text-[var(--ink-muted)] mb-1">
+                    Destination Branch *
+                  </label>
+                  <select
+                    value={formData.dest_branch_id}
+                    onChange={(e) => setFormData({ ...formData, dest_branch_id: e.target.value })}
+                    className="w-full px-3 py-2 border rounded-xl text-xs font-mono"
+                  >
+                    {allowedDestBranches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.branch_name} ({b.city})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Sender & Receiver Address Details */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            {/* Sender */}
-            <div className="bg-[var(--surface)] p-6 rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-3">
-              <h3 className="text-xs font-mono font-bold text-[var(--accent)] uppercase tracking-wider">
-                02. Consignor Information
-              </h3>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-[var(--color-ink-2)] uppercase mb-1">Sender Name *</label>
-                <input
-                  type="text"
-                  name="sender_name"
-                  required
-                  value={formData.sender_name}
-                  onChange={(e) => setFormData({ ...formData, sender_name: e.target.value })}
-                  placeholder="Sender full name or company"
-                  className="w-full px-3 py-2 border rounded-xl text-xs"
-                />
+            <div className="bg-[var(--surface)] p-5 rounded-2xl border border-[var(--border)] space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-mono font-bold text-[var(--accent)] uppercase tracking-wider">
+                  03. Sender (Doorstep Pickup)
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => handleGeocodeText('PICKUP')}
+                  className="text-[11px] font-mono text-blue-700 hover:underline flex items-center gap-1 cursor-pointer"
+                >
+                  <Search className="w-3 h-3" /> Locate Address
+                </button>
               </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-[var(--color-ink-2)] uppercase mb-1">Phone *</label>
-                <input
-                  type="text"
-                  required
-                  value={formData.sender_phone}
-                  onChange={(e) => setFormData({ ...formData, sender_phone: e.target.value })}
-                  placeholder="+91 98765 00000"
-                  className="w-full px-3 py-2 border rounded-xl text-xs"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-[var(--color-ink-2)] uppercase mb-1">Pickup Address *</label>
-                <textarea
-                  rows={2}
-                  required
-                  value={formData.sender_address}
-                  onChange={(e) => setFormData({ ...formData, sender_address: e.target.value })}
-                  placeholder="Warehouse, Floor, Street"
-                  className="w-full px-3 py-2 border rounded-xl text-xs"
-                />
-              </div>
-
+              <input
+                type="text"
+                name="sender_name"
+                required
+                value={formData.sender_name}
+                onChange={(e) => setFormData({ ...formData, sender_name: e.target.value })}
+                placeholder="Sender Name *"
+                className="w-full px-3 py-2 border rounded-xl text-xs"
+              />
+              <input
+                type="text"
+                required
+                value={formData.sender_phone}
+                onChange={(e) => setFormData({ ...formData, sender_phone: e.target.value })}
+                placeholder="Sender Phone *"
+                className="w-full px-3 py-2 border rounded-xl text-xs"
+              />
+              <textarea
+                rows={2}
+                required
+                value={formData.sender_address}
+                onChange={(e) => setFormData({ ...formData, sender_address: e.target.value })}
+                placeholder="Door No, Street, Locality (e.g. 24 80 Feet Road, Anna Nagar, Madurai) *"
+                className="w-full px-3 py-2 border rounded-xl text-xs"
+              />
               <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-[10px] font-semibold text-[var(--color-ink-3)] uppercase mb-1">Pincode</label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.sender_pincode}
-                    onChange={(e) => setFormData({ ...formData, sender_pincode: e.target.value })}
-                    className="w-full px-2 py-1.5 border rounded-lg text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-semibold text-[var(--color-ink-3)] uppercase mb-1">City</label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.sender_city}
-                    onChange={(e) => setFormData({ ...formData, sender_city: e.target.value })}
-                    className="w-full px-2 py-1.5 border rounded-lg text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-semibold text-[var(--color-ink-3)] uppercase mb-1">State</label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.sender_state}
-                    onChange={(e) => setFormData({ ...formData, sender_state: e.target.value })}
-                    className="w-full px-2 py-1.5 border rounded-lg text-xs"
-                  />
-                </div>
+                <input
+                  type="text"
+                  required
+                  value={formData.sender_pincode}
+                  onChange={(e) => setFormData({ ...formData, sender_pincode: e.target.value })}
+                  placeholder="PIN"
+                  className="px-2 py-1.5 border rounded-lg text-xs"
+                />
+                <input
+                  type="text"
+                  required
+                  value={formData.sender_city}
+                  onChange={(e) => setFormData({ ...formData, sender_city: e.target.value })}
+                  placeholder="City"
+                  className="px-2 py-1.5 border rounded-lg text-xs"
+                />
+                <select
+                  value={formData.sender_district}
+                  onChange={(e) => setFormData({ ...formData, sender_district: e.target.value })}
+                  className="px-2 py-1.5 border rounded-lg text-xs"
+                >
+                  <option value="">District</option>
+                  {districts.map((d) => (
+                    <option key={d.district} value={d.district}>
+                      {d.district}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
-            {/* Receiver */}
-            <div className="bg-[var(--color-surface)] p-6 rounded-2xl border border-[var(--color-line)] shadow-xs space-y-3">
-              <h3 className="text-xs font-bold text-[var(--color-ink)] uppercase tracking-wider text-emerald-700">
-                3. Receiver (Delivery)
-              </h3>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-[var(--color-ink-2)] uppercase mb-1">Receiver Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={formData.receiver_name}
-                  onChange={(e) => setFormData({ ...formData, receiver_name: e.target.value })}
-                  placeholder="e.g. Sunil Kumar"
-                  className="w-full px-3 py-2 border rounded-xl text-xs"
-                />
+            <div className="bg-[var(--surface)] p-5 rounded-2xl border border-[var(--border)] space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-mono font-bold text-emerald-700 uppercase tracking-wider">
+                  04. Receiver (Destination)
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => handleGeocodeText('DROP')}
+                  className="text-[11px] font-mono text-blue-700 hover:underline flex items-center gap-1 cursor-pointer"
+                >
+                  <Search className="w-3 h-3" /> Locate Address
+                </button>
               </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-[var(--color-ink-2)] uppercase mb-1">Phone *</label>
-                <input
-                  type="text"
-                  required
-                  value={formData.receiver_phone}
-                  onChange={(e) => setFormData({ ...formData, receiver_phone: e.target.value })}
-                  placeholder="+91 91234 56789"
-                  className="w-full px-3 py-2 border rounded-xl text-xs"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-[var(--color-ink-2)] uppercase mb-1">Delivery Address *</label>
-                <textarea
-                  rows={2}
-                  required
-                  value={formData.receiver_address}
-                  onChange={(e) => setFormData({ ...formData, receiver_address: e.target.value })}
-                  placeholder="Door No, Street, Landmark"
-                  className="w-full px-3 py-2 border rounded-xl text-xs"
-                />
-              </div>
-
+              <input
+                type="text"
+                required
+                value={formData.receiver_name}
+                onChange={(e) => setFormData({ ...formData, receiver_name: e.target.value })}
+                placeholder="Receiver Name *"
+                className="w-full px-3 py-2 border rounded-xl text-xs"
+              />
+              <input
+                type="text"
+                required
+                value={formData.receiver_phone}
+                onChange={(e) => setFormData({ ...formData, receiver_phone: e.target.value })}
+                placeholder="Receiver Phone *"
+                className="w-full px-3 py-2 border rounded-xl text-xs"
+              />
+              <textarea
+                rows={2}
+                required
+                value={formData.receiver_address}
+                onChange={(e) => setFormData({ ...formData, receiver_address: e.target.value })}
+                placeholder="Door No, Street, Locality (e.g. 114 Velachery Main Road, Chennai) *"
+                className="w-full px-3 py-2 border rounded-xl text-xs"
+              />
               <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-[10px] font-semibold text-[var(--color-ink-3)] uppercase mb-1">Pincode</label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.receiver_pincode}
-                    onChange={(e) => setFormData({ ...formData, receiver_pincode: e.target.value })}
-                    className="w-full px-2 py-1.5 border rounded-lg text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-semibold text-[var(--color-ink-3)] uppercase mb-1">City</label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.receiver_city}
-                    onChange={(e) => setFormData({ ...formData, receiver_city: e.target.value })}
-                    className="w-full px-2 py-1.5 border rounded-lg text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-semibold text-[var(--color-ink-3)] uppercase mb-1">State</label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.receiver_state}
-                    onChange={(e) => setFormData({ ...formData, receiver_state: e.target.value })}
-                    className="w-full px-2 py-1.5 border rounded-lg text-xs"
-                  />
-                </div>
+                <input
+                  type="text"
+                  required
+                  value={formData.receiver_pincode}
+                  onChange={(e) => setFormData({ ...formData, receiver_pincode: e.target.value })}
+                  placeholder="PIN"
+                  className="px-2 py-1.5 border rounded-lg text-xs"
+                />
+                <input
+                  type="text"
+                  required
+                  value={formData.receiver_city}
+                  onChange={(e) => setFormData({ ...formData, receiver_city: e.target.value })}
+                  placeholder="City"
+                  className="px-2 py-1.5 border rounded-lg text-xs"
+                />
+                <select
+                  value={formData.receiver_district}
+                  onChange={(e) => setFormData({ ...formData, receiver_district: e.target.value })}
+                  className="px-2 py-1.5 border rounded-lg text-xs"
+                >
+                  <option value="">District</option>
+                  {districts.map((d) => (
+                    <option key={d.district} value={d.district}>
+                      {d.district}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
           </div>
 
-          {/* Physical Specifications */}
-          <div className="bg-[var(--color-surface)] p-6 rounded-2xl border border-[var(--color-line)] shadow-xs space-y-4">
-            <h3 className="text-sm font-bold text-[var(--color-ink)] uppercase tracking-wider">
-              4. Parcel Metrics & Service Speed
+          {/* Parcel Specs & Pickup Time Window */}
+          <div className="bg-[var(--surface)] p-5 rounded-2xl border border-[var(--border)] space-y-4">
+            <h3 className="text-xs font-mono font-bold text-[var(--ink)] uppercase tracking-wider">
+              05. Parcel Metrics, Windows & Special Instructions
             </h3>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-[var(--color-ink)] uppercase mb-1">Weight (kg) *</label>
+                <label className="block text-[10px] font-bold uppercase mb-1">Weight (kg) *</label>
                 <input
                   type="number"
                   step="0.1"
@@ -433,7 +682,7 @@ export const BookParcelPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[var(--color-ink)] uppercase mb-1">Length (cm) *</label>
+                <label className="block text-[10px] font-bold uppercase mb-1">Length (cm) *</label>
                 <input
                   type="number"
                   min="1"
@@ -444,7 +693,7 @@ export const BookParcelPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[var(--color-ink)] uppercase mb-1">Width (cm) *</label>
+                <label className="block text-[10px] font-bold uppercase mb-1">Width (cm) *</label>
                 <input
                   type="number"
                   min="1"
@@ -455,7 +704,7 @@ export const BookParcelPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[var(--color-ink)] uppercase mb-1">Height (cm) *</label>
+                <label className="block text-[10px] font-bold uppercase mb-1">Height (cm) *</label>
                 <input
                   type="number"
                   min="1"
@@ -466,58 +715,52 @@ export const BookParcelPage: React.FC = () => {
                 />
               </div>
             </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[var(--color-ink)] uppercase mb-1">Service Tier *</label>
-              <select
-                value={formData.service_type}
-                onChange={(e) => setFormData({ ...formData, service_type: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-xs bg-[var(--color-paper-2)]"
-              >
-                <option value="STANDARD">Standard Ground Delivery (3-5 Days)</option>
-                <option value="EXPRESS">Express Air Cargo (2 Days)</option>
-                <option value="OVERNIGHT">Overnight Priority (Next Morning)</option>
-                <option value="SAME_DAY">Same Day Direct Courier (Immediate)</option>
-              </select>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold uppercase mb-1">Service Tier *</label>
+                <select
+                  value={formData.service_type}
+                  onChange={(e) => setFormData({ ...formData, service_type: e.target.value })}
+                  className="w-full px-3 py-2 border rounded-xl text-xs"
+                >
+                  <option value="EXPRESS">Express Priority (Inter-Hub)</option>
+                  <option value="STANDARD">Standard Ground (3-5 Days)</option>
+                  <option value="OVERNIGHT">Overnight Priority</option>
+                  <option value="SAME_DAY">Same Day Direct Courier</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase mb-1">Special Pickup Notes</label>
+                <input
+                  type="text"
+                  value={formData.notes}
+                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                  placeholder="Fragile / Gate code / Call on arrival"
+                  className="w-full px-3 py-2 border rounded-xl text-xs"
+                />
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Right Panel: Invoice & Summary */}
-        <div className="lg:col-span-4 bg-[var(--surface)] p-6 rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-6 sticky top-24">
+        {/* Right Sticky Pricing & Confirm Panel */}
+        <div className="lg:col-span-4 bg-[var(--surface)] p-6 rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-5 sticky top-24">
           <div className="flex items-center gap-2 pb-3 border-b border-[var(--border)]/60">
             <Calculator className="w-5 h-5 text-[var(--accent)]" />
             <h3 className="font-mono font-bold text-[var(--ink)] text-xs uppercase tracking-wider">
-              Pricing Calculation
+              Doorstep Quote & Auto-Dispatch
             </h3>
           </div>
 
           {quote ? (
-            <div className="space-y-3 text-xs font-mono">
-              <div className="flex justify-between text-[var(--ink-muted)]">
-                <span>Actual Weight:</span>
-                <span className="font-bold text-[var(--ink)]">{quote.weight_kg} kg</span>
-              </div>
-              <div className="flex justify-between text-[var(--ink-muted)]">
-                <span>Volumetric Weight:</span>
-                <span className="font-bold text-[var(--ink)]">{quote.volumetric_weight_kg} kg</span>
-              </div>
+            <div className="space-y-2.5 text-xs font-mono">
               <div className="flex justify-between text-[var(--ink-muted)]">
                 <span>Chargeable Weight:</span>
                 <span className="font-bold text-[var(--accent)]">{quote.chargeable_weight_kg} kg</span>
               </div>
-              <div className="h-px bg-[#DDD3C5]/60 my-2"></div>
               <div className="flex justify-between text-[var(--ink-muted)]">
-                <span>Base Charge:</span>
-                <span className="text-[var(--ink)]">₹{quote.base_charge}</span>
-              </div>
-              <div className="flex justify-between text-[var(--ink-muted)]">
-                <span>Weight Charge:</span>
-                <span className="text-[var(--ink)]">₹{quote.weight_charge}</span>
-              </div>
-              <div className="flex justify-between text-[var(--ink-muted)]">
-                <span>Service Fee ({formData.service_type}):</span>
-                <span className="text-[var(--ink)]">₹{quote.service_charge}</span>
+                <span>Base + Weight + Service:</span>
+                <span className="text-[var(--ink)]">₹{(quote.base_charge + quote.weight_charge + quote.service_charge).toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-[var(--ink-muted)]">
                 <span>GST (18%):</span>
@@ -527,20 +770,17 @@ export const BookParcelPage: React.FC = () => {
                 <span className="font-bold text-[var(--ink)]">Total Payable:</span>
                 <span className="text-2xl font-mono font-black text-[var(--accent)]">₹{quote.total_charge}</span>
               </div>
-              <p className="text-[11px] text-[var(--ink-muted)] text-center font-mono">
-                Estimated Transit SLA: {quote.estimated_delivery_days} days
-              </p>
             </div>
           ) : (
-            <p className="text-xs text-stone-400 py-6 text-center font-mono">Enter parcel metrics to compute price.</p>
+            <p className="text-xs text-stone-400 py-4 text-center font-mono">Enter parcel metrics to calculate quote.</p>
           )}
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-transform active:translate-y-0.5 flex items-center justify-center gap-2"
+            className="w-full py-3.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs flex items-center justify-center gap-2 cursor-pointer"
           >
-            {loading ? 'Processing Consignment...' : 'Confirm & Book Shipment'}
+            {loading ? 'Dispatching Pickup Agent...' : 'Book & Dispatch Nearby Agent'}
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
@@ -548,4 +788,3 @@ export const BookParcelPage: React.FC = () => {
     </div>
   );
 };
-

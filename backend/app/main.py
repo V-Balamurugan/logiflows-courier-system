@@ -25,6 +25,9 @@ from app.routers import (
     webhooks,
     logistics_companies,
     geography,
+    locations,
+    pickup_dispatch,
+    journeys,
 )
 
 
@@ -79,6 +82,9 @@ app.include_router(webhooks.router, prefix=settings.API_V1_STR)
 app.include_router(logistics_companies.router, prefix=settings.API_V1_STR)
 app.include_router(logistics_companies.companies_router, prefix=settings.API_V1_STR)
 app.include_router(geography.router, prefix=settings.API_V1_STR)
+app.include_router(locations.router, prefix=settings.API_V1_STR)
+app.include_router(pickup_dispatch.router, prefix=settings.API_V1_STR)
+app.include_router(journeys.router, prefix=settings.API_V1_STR)
 
 
 @app.get("/", tags=["Health"])

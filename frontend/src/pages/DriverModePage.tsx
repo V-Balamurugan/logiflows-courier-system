@@ -23,6 +23,7 @@ import { DeliveryRoute, RouteStop, RouteStopStatus } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { Modal } from '../components/Modal';
 import { Badge } from '../components/Badge';
+import { RapidoPickupPanel } from '../components/RapidoPickupPanel';
 
 export const DriverModePage: React.FC = () => {
   const { user } = useAuth();
@@ -468,6 +469,20 @@ export const DriverModePage: React.FC = () => {
           </p>
         </div>
       )}
+
+      {/* Rapido-Style First-Mile Doorstep Pickup Offers & Auto-Switch Console */}
+      <RapidoPickupPanel
+        currentCoords={currentCoords ? { latitude: currentCoords.latitude, longitude: currentCoords.longitude } : null}
+        onSyncCoords={(lat, lng) =>
+          setCurrentCoords({
+            latitude: lat,
+            longitude: lng,
+            accuracy: 12,
+            speed: 0,
+            lastPing: new Date().toLocaleTimeString(),
+          })
+        }
+      />
 
       {/* No Active Route State */}
       {!loading && !activeRoute && (

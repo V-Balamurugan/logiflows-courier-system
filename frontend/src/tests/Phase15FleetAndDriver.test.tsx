@@ -52,22 +52,42 @@ vi.mock('../hooks/useEventStream', () => ({
   }),
 }));
 
-vi.mock('../api', () => ({
-  routeApi: {
-    list: vi.fn(),
-    getRoutes: vi.fn(),
-    getRouteAlerts: vi.fn(),
-    resolveRouteAlert: vi.fn(),
-    getDriverTrail: vi.fn(),
-    startRoute: vi.fn(),
-    updateStopStatus: vi.fn(),
-    submitPod: vi.fn(),
-  },
-  branchApi: {
-    list: vi.fn(),
-    getBranches: vi.fn(),
-  },
-}));
+vi.mock('../api', async (importOriginal) => {
+  const actual = (await importOriginal()) as Record<string, unknown>;
+  return {
+    ...actual,
+    routeApi: {
+      list: vi.fn(),
+      getRoutes: vi.fn(),
+      getRouteAlerts: vi.fn(),
+      resolveRouteAlert: vi.fn(),
+      getDriverTrail: vi.fn(),
+      startRoute: vi.fn(),
+      updateStopStatus: vi.fn(),
+      submitPod: vi.fn(),
+    },
+    branchApi: {
+      list: vi.fn(),
+      getBranches: vi.fn(),
+    },
+    geographyApi: {
+      getTamilNaduBoundary: vi.fn().mockResolvedValue(null),
+      validatePoint: vi.fn().mockResolvedValue({ inside_tamil_nadu: true }),
+    },
+    pickupApi: {
+      getMyAvailability: vi.fn().mockResolvedValue({
+        is_online: false,
+        is_available: false,
+        auto_accept_dedicated: false,
+        active_task_count: 0,
+        max_concurrent_tasks: 5,
+        reliability_score: 0.9,
+      }),
+      getMyOffers: vi.fn().mockResolvedValue({ offers: [] }),
+      setAvailability: vi.fn(),
+    },
+  };
+});
 
 describe('Phase 15: FleetLiveMapPage', () => {
   const mockBranches: Branch[] = [

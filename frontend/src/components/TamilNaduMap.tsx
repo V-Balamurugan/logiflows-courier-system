@@ -63,6 +63,10 @@ interface TamilNaduMapProps {
   onToggleFollowVehicle?: (val: boolean) => void;
   pinPickingMode?: boolean;
   onMapClickCoords?: (lat: number, lng: number) => void;
+  pickupPin?: { latitude: number; longitude: number; label?: string } | null;
+  dropPin?: { latitude: number; longitude: number; label?: string } | null;
+  onDragPickupPin?: (lat: number, lng: number) => void;
+  onDragDropPin?: (lat: number, lng: number) => void;
   onSelectCompany?: (company: LogisticsCompany) => void;
   onSetSource?: (company: LogisticsCompany) => void;
   onSetDest?: (company: LogisticsCompany) => void;
@@ -197,6 +201,10 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
   onToggleFollowVehicle,
   pinPickingMode = false,
   onMapClickCoords,
+  pickupPin = null,
+  dropPin = null,
+  onDragPickupPin,
+  onDragDropPin,
   onSelectCompany,
   onSetSource,
   onSetDest,
@@ -447,10 +455,25 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
       const line = L.polyline(pts, {
         color: '#64748b',
         weight: 4,
-        opacity: 0.5,
+        opacity: 0.55,
         dashArray: '6 5',
       }).addTo(linesLayer);
       line.on('click', () => onSelectAlternative?.(idx));
+
+      // Floating clickable ETA/distance pill at route midpoint
+      const midPt = pts[Math.floor(pts.length / 2)];
+      if (midPt) {
+        const durMin = Math.round((alt.duration_s || 0) / 60);
+        const distKm = ((alt.distance_m || 0) / 1000).toFixed(1);
+        const pillIcon = L.divIcon({
+          className: 'tn-route-alt-pill',
+          html: `<div style="padding:2px 7px;border-radius:999px;background:#f8fafc;color:#475569;border:1px solid #94a3b8;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 1px 4px rgba(15,23,42,0.18);cursor:pointer;">${durMin}m · ${distKm}km</div>`,
+          iconSize: [74, 20],
+          iconAnchor: [37, 10],
+        });
+        const pillMarker = L.marker(midPt, { icon: pillIcon }).addTo(linesLayer);
+        pillMarker.on('click', () => onSelectAlternative?.(idx));
+      }
       pts.forEach((p) => boundsPoints.push(p));
     });
 
@@ -462,7 +485,64 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
         opacity: 0.94,
         className: reducedMotion ? undefined : 'lf-route-reveal',
       }).addTo(linesLayer);
+
+      const selAlt = alternatives[selectedAlternativeIdx];
+      const midPt = pts[Math.floor(pts.length * 0.45)];
+      if (selAlt && midPt) {
+        const durMin = Math.round((selAlt.duration_s || 0) / 60);
+        const distKm = ((selAlt.distance_m || 0) / 1000).toFixed(1);
+        const pillIcon = L.divIcon({
+          className: 'tn-route-active-pill',
+          html: `<div style="padding:2px 8px;border-radius:999px;background:#2563eb;color:#ffffff;border:1.5px solid #ffffff;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 2px 6px rgba(37,99,235,0.45);">${durMin}m · ${distKm}km</div>`,
+          iconSize: [78, 22],
+          iconAnchor: [39, 11],
+        });
+        L.marker(midPt, { icon: pillIcon }).addTo(linesLayer);
+      }
       pts.forEach((p) => boundsPoints.push(p));
+    }
+
+    // Draggable Booking Pickup (P) and Drop (D) pins
+    if (pickupPin && Number.isFinite(pickupPin.latitude) && Number.isFinite(pickupPin.longitude)) {
+      const pIcon = L.divIcon({
+        className: 'tn-booking-pickup-pin',
+        html: `<div style="width:26px;height:26px;border-radius:999px;background:#059669;color:#ffffff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #ffffff;box-shadow:0 3px 8px rgba(5,150,105,0.45);">P</div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13],
+      });
+      const pm = L.marker([pickupPin.latitude, pickupPin.longitude], {
+        icon: pIcon,
+        draggable: Boolean(onDragPickupPin),
+      }).addTo(linesLayer);
+      pm.bindTooltip(pickupPin.label || 'Pickup Pin (Drag to adjust)', { direction: 'top' });
+      if (onDragPickupPin) {
+        pm.on('dragend', () => {
+          const ll = pm.getLatLng();
+          onDragPickupPin(ll.lat, ll.lng);
+        });
+      }
+      boundsPoints.push([pickupPin.latitude, pickupPin.longitude]);
+    }
+
+    if (dropPin && Number.isFinite(dropPin.latitude) && Number.isFinite(dropPin.longitude)) {
+      const dIcon = L.divIcon({
+        className: 'tn-booking-drop-pin',
+        html: `<div style="width:26px;height:26px;border-radius:999px;background:#2563eb;color:#ffffff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #ffffff;box-shadow:0 3px 8px rgba(37,99,235,0.45);">D</div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13],
+      });
+      const dm = L.marker([dropPin.latitude, dropPin.longitude], {
+        icon: dIcon,
+        draggable: Boolean(onDragDropPin),
+      }).addTo(linesLayer);
+      dm.bindTooltip(dropPin.label || 'Drop Pin (Drag to adjust)', { direction: 'top' });
+      if (onDragDropPin) {
+        dm.on('dragend', () => {
+          const ll = dm.getLatLng();
+          onDragDropPin(ll.lat, ll.lng);
+        });
+      }
+      boundsPoints.push([dropPin.latitude, dropPin.longitude]);
     }
 
     if (completedGeometry && completedGeometry.length >= 2) {
@@ -481,7 +561,7 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
         // Safe in headless/mocked DOM
       }
     }
-  }, [effectivePrimaryGeom, completedGeometry, alternatives, selectedAlternativeIdx, onSelectAlternative, reducedMotion]);
+  }, [effectivePrimaryGeom, completedGeometry, alternatives, selectedAlternativeIdx, onSelectAlternative, reducedMotion, pickupPin, dropPin, onDragPickupPin, onDragDropPin]);
 
   // Smooth interpolated live vehicle marker (only transitions between received observations)
   useEffect(() => {

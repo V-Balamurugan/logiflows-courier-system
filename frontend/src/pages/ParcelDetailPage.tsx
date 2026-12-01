@@ -13,14 +13,18 @@ import {
   Compass
 } from 'lucide-react';
 import { parcelApi, custodyApi } from '../api';
+import { useAuth } from '../contexts/AuthContext';
 import { Parcel, CustodyChainVerification } from '../types';
 import { StatusBadge } from '../design-system/components/StatusBadge';
 import { PageHeader } from '../design-system/layouts/PageHeader';
 import { Modal } from '../components/Modal';
 import { ShipmentLifecycle } from '../components/ShipmentLifecycle';
+import { ShipmentJourneyCard } from '../components/ShipmentJourneyCard';
 
 export const ParcelDetailPage: React.FC = () => {
   const { trackingNumber } = useParams<{ trackingNumber: string }>();
+  const { user } = useAuth();
+  const canManageDispatch = ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'].includes(user?.role || '');
   const [parcel, setParcel] = useState<Parcel | null>(null);
   const [_custodyLogs, setCustodyLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -229,6 +233,18 @@ export const ParcelDetailPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Multi-Leg ShipmentJourney & Dispatcher Progression */}
+      {trackingNumber && (
+        <ShipmentJourneyCard
+          trackingNumber={trackingNumber}
+          isPublic={false}
+          canManageDispatch={canManageDispatch}
+          onStatusChanged={() => {
+            parcelApi.get(trackingNumber).then(setParcel).catch(() => {});
+          }}
+        />
+      )}
 
       {/* Custody Chain & Milestone Timeline */}
       <div

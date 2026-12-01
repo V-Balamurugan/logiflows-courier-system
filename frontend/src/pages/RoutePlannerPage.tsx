@@ -14,6 +14,7 @@ import {
 import { geographyApi, tnCompaniesApi, vehicleApi } from '../api';
 import { useCompany } from '../contexts/CompanyContext';
 import { TamilNaduMap } from '../components/TamilNaduMap';
+import { DispatcherPickupQueueCard } from '../components/DispatcherPickupQueueCard';
 import { CompanyRouteResponse, LogisticsCompany, Vehicle, VehicleType } from '../types';
 
 export const RoutePlannerPage: React.FC = () => {
@@ -635,6 +636,9 @@ export const RoutePlannerPage: React.FC = () => {
           />
         </div>
       </div>
+
+      {/* Live Agent Presence & Rapido Pickup Escalations */}
+      <DispatcherPickupQueueCard />
     </div>
   );
 };
