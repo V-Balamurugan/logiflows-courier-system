@@ -121,21 +121,21 @@ Web application will be live at `http://localhost:5173`.
 cd backend
 .\venv\Scripts\pytest -v --cov=app --cov-report=term-missing
 ```
-*Current test suite: 77/77 tests passing (89% total coverage; auth, security, state machine, tenant isolation, and RBAC matrix).*
+*Current test suite: 161/161 tests passing (89.01% total coverage; auth, security, state machine, tenant isolation, Tamil Nadu GIS, routing, deviation/rerouting, and RBAC matrix).*
 
 ### Frontend Component Tests (Vitest)
 ```bash
 cd frontend
 npm test
 ```
-*Current test suite: 8/8 tests passing (Badge, Leaflet maps, routing, error handling).*
+*Current test suite: 46/46 tests passing across 10 test files.*
 
 ### End-to-End User Journeys (Playwright)
 ```bash
 cd frontend
 npx playwright test
 ```
-*Current test suite: 30/30 tests passing across Desktop Chrome, Mobile Chrome (iPhone), and Tablet (iPad).*
+*Current test suite: 54/54 tests passing across Desktop Chrome (18), Mobile Chrome (18), and Tablet (18).*
 
 ### Security & Linter Verification
 ```bash

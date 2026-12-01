@@ -223,7 +223,15 @@
 
 ---
 
-## 9. Next Steps for Phase 16
+## 9. Final Phase 15 Tamil Nadu GIS & Google Maps Navigation Addendum
+
+- **Database & Migration (`e1f2a3b4c5d6`, `f2a3b4c5d6e7`):** Loaded all **2,238** Tamil Nadu logistics company rows into `logistics_companies`, added cleaning/verification/operational-coordinate metadata, added `route_revisions`, and extended `delivery_routes`, `route_stops`, and `driver_locations`.
+- **Geography & Verification:** Added `backend/data/tamil_nadu_boundary.json` (state polygon, exterior mask, 38 district HQs), `/api/v1/geography/tamil-nadu-boundary`, `/api/v1/companies/{cin}/verify-location`, and `/api/v1/tn-companies/*`.
+- **Routing, Deviation & Rerouting:** Upgraded `OSRMAdapter` (`steps=true`, `alternatives=true`, `/table/v1/`, `/match/v1/`), added `route_deviation_service.py` (3-hit off-route tolerance, accuracy suppression, 25s cooldown, dynamic rerouting, `RouteRevision` log, UTC+IST ETA).
+- **Consolidated Frontend Workspace:** Built `TamilNaduMap.tsx` + 3-mode `TamilNaduLogisticsPage.tsx` (**Route Planner**, **Live Tracking & Navigation**, **Route History**) and enhanced mobile `DriverModePage.tsx`.
+- **Latest Verification Evidence:** `alembic check` (`0` drift), `pytest` (**161/161 passed**, `89.01%` coverage), `oxlint` (`0` errors), `tsc -b` (`0` errors), `vitest` (**46/46 passed**), Playwright E2E (**54/54 passed** across Desktop Chrome, Mobile Chrome, Tablet), `pip-audit` (`0` vulns), `npm audit` (`0` vulns).
+
+## 10. Next Steps for Phase 16
 
 1. Review and merge Phase 15 PR (`phase-15/route-optimization` $\rightarrow$ `hardening/phase-11`) once user authorizes merge.
 2. Create branch `phase-16/delay-prediction` from verified `hardening/phase-11` head.
