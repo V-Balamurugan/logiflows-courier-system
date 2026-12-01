@@ -13,6 +13,7 @@ from app.models.enums import RouteStatus, UserRole
 from app.models.user import User
 from app.schemas.route import (
     DeliveryRouteResponse,
+    DriverLocationResponse,
     DriverTelemetryInput,
     DriverTelemetryResponse,
     ProofOfDeliveryCreateRequest,
@@ -24,15 +25,20 @@ from app.schemas.route import (
     RouteCancelRequest,
     RouteCreateRequest,
     RouteDispatchRequest,
+    RouteETAResponse,
+    RouteHistoryDetailResponse,
     RouteImportStopsRequest,
     RouteImportStopsResponse,
     RoutePreviewRequest,
     RoutePreviewResponse,
     RouteReoptimizeRequest,
+    RouteRerouteRequest,
     RouteStopUpdateRequest,
     RouteTrailResponse,
     StreamTokenResponse,
 )
+from app.schemas.logistics_company import CompanyRouteRequest, CompanyRouteResponse
+from app.services import tamil_nadu_company_service as tn_service
 from app.services.broadcaster import (
     create_stream_token,
     route_event_broadcaster,
@@ -51,6 +57,80 @@ def get_providers_health(
 ):
     """Retrieve operational diagnostics for external routing providers and circuit breakers."""
     return RoutingEngine.get_providers_health()
+
+
+@router.post("/calculate", response_model=CompanyRouteResponse)
+def calculate_company_route(
+    req: CompanyRouteRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Calculate actual road route, alternatives, turn-by-turn steps, and cost across Tamil Nadu companies."""
+    return tn_service.compute_company_route(
+        db=db,
+        source_company_id=req.source_company_id,
+        destination_company_id=req.destination_company_id,
+        waypoint_company_ids=req.waypoint_company_ids,
+        vehicle_type=req.vehicle_type,
+        objective=req.objective,
+        provider=req.provider,
+        allow_fallback_simulation=req.allow_fallback_simulation,
+        strict_tamil_nadu=req.strict_tamil_nadu,
+        optimize_waypoints=False,
+    )
+
+
+@router.post("/optimize", response_model=CompanyRouteResponse)
+def optimize_company_route(
+    req: CompanyRouteRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Optimize multi-stop company route sequence and compute original vs optimized savings."""
+    return tn_service.compute_company_route(
+        db=db,
+        source_company_id=req.source_company_id,
+        destination_company_id=req.destination_company_id,
+        waypoint_company_ids=req.waypoint_company_ids,
+        vehicle_type=req.vehicle_type,
+        objective=req.objective,
+        provider=req.provider,
+        allow_fallback_simulation=req.allow_fallback_simulation,
+        strict_tamil_nadu=req.strict_tamil_nadu,
+        optimize_waypoints=True,
+    )
+
+
+@router.get("/active", response_model=List[DeliveryRouteResponse])
+def list_active_routes(
+    branch_id: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """List currently DISPATCHED or IN_PROGRESS routes scoped by tenant/branch/driver."""
+    dispatched = RouteService.list_routes(
+        db=db, current_user=current_user, branch_id=branch_id, status_filter=RouteStatus.DISPATCHED, limit=100
+    )
+    in_prog = RouteService.list_routes(
+        db=db, current_user=current_user, branch_id=branch_id, status_filter=RouteStatus.IN_PROGRESS, limit=100
+    )
+    return in_prog + dispatched
+
+
+@router.get("/history", response_model=List[DeliveryRouteResponse])
+def list_history_routes(
+    branch_id: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """List completed and cancelled route plans for Route History screen."""
+    completed = RouteService.list_routes(
+        db=db, current_user=current_user, branch_id=branch_id, status_filter=RouteStatus.COMPLETED, limit=100
+    )
+    cancelled = RouteService.list_routes(
+        db=db, current_user=current_user, branch_id=branch_id, status_filter=RouteStatus.CANCELLED, limit=100
+    )
+    return completed + cancelled
 
 
 @router.post("/preview", response_model=RoutePreviewResponse)
@@ -348,6 +428,57 @@ def get_route_trail(
 ):
     """Retrieve historical recorded GPS breadcrumbs for route replay."""
     return RouteService.get_trail(db, current_user, route_id)
+
+
+@router.get("/{route_id}/telemetry/latest", response_model=DriverLocationResponse)
+def get_latest_route_telemetry(
+    route_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Retrieve latest recorded GPS observation for a route."""
+    return RouteService.get_latest_telemetry(db, current_user, route_id)
+
+
+@router.post("/{route_id}/reroute", response_model=DeliveryRouteResponse)
+def reroute_active_route(
+    route_id: int,
+    req: RouteRerouteRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Recalculate remaining road path from current GPS position and persist RouteRevision."""
+    return RouteService.reroute_active_route(db, current_user, route_id, req)
+
+
+@router.get("/{route_id}/eta", response_model=RouteETAResponse)
+def get_route_eta(
+    route_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Retrieve deterministic ETA summary in UTC and Asia/Kolkata IST display format."""
+    return RouteService.get_route_eta(db, current_user, route_id)
+
+
+@router.get("/{route_id}/history", response_model=RouteHistoryDetailResponse)
+def get_route_history(
+    route_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Retrieve full route execution metrics, revisions, and telemetry point count."""
+    return RouteService.get_route_history(db, current_user, route_id)
+
+
+@router.post("/{route_id}/complete", response_model=DeliveryRouteResponse)
+def complete_route(
+    route_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Mark an IN_PROGRESS route as COMPLETED after all stops are handled."""
+    return RouteService.complete_route(db, current_user, route_id)
 
 
 @router.get("/{route_id}/alerts", response_model=List[RouteAlertResponse])

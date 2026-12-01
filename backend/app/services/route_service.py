@@ -40,7 +40,7 @@ from app.models.enums import (
 from app.models.linehaul import BagItem, LinehaulManifest, LinehaulManifestItem
 from app.models.parcel import Parcel
 from app.models.proof_of_delivery import ProofOfDelivery
-from app.models.route import DeliveryRoute, RouteStop
+from app.models.route import DeliveryRoute, RouteRevision, RouteStop
 from app.models.telemetry import DriverLocation, RouteAlert
 from app.models.user import User
 from app.models.vehicle import Vehicle
@@ -59,12 +59,16 @@ from app.schemas.route import (
     RouteCancelRequest,
     RouteCreateRequest,
     RouteDispatchRequest,
+    RouteETAResponse,
+    RouteHistoryDetailResponse,
     RouteImportStopsRequest,
     RouteImportStopsResponse,
     RoutePreviewRequest,
     RoutePreviewResponse,
     RoutePreviewStop,
     RouteReoptimizeRequest,
+    RouteRerouteRequest,
+    RouteRevisionResponse,
     RouteStopInput,
     RouteStopResponse,
     RouteStopUpdateRequest,
@@ -72,6 +76,7 @@ from app.schemas.route import (
     VehicleAllocationCandidate,
 )
 from app.services.broadcaster import broadcast_fleet, route_event_broadcaster
+from app.services import route_deviation_service
 from app.services.geocoding_service import GeocodingService, normalize_address
 from app.services.routing.base import validate_lat_lng
 from app.services.routing.ortools_optimizer import ORToolsRoutingOptimizer
@@ -1433,6 +1438,12 @@ class RouteService:
         route.status = RouteStatus.IN_PROGRESS
         route.started_at = now
         route.updated_at = now
+        est_dur = float(route.estimated_duration_min or 0.0)
+        if not route.original_eta_at and est_dur > 0:
+            route.original_eta_at = now + timedelta(minutes=est_dur)
+        route.current_eta_at = route.original_eta_at or (now + timedelta(minutes=est_dur))
+        route.remaining_distance_km = float(route.total_distance_km or 0.0)
+        route.remaining_duration_min = est_dur
         if route.vehicle and route.vehicle.status in (VehicleStatus.AVAILABLE, VehicleStatus.ASSIGNED):
             route.vehicle.status = VehicleStatus.IN_TRANSIT
 
@@ -2105,6 +2116,8 @@ class RouteService:
             speed_kmh=float(telemetry.speed_kmh or 0.0),
             heading=float(telemetry.heading_deg or 0.0),
             accuracy_m=telemetry.accuracy_m,
+            telemetry_source=(telemetry.telemetry_source or "REAL_DEVICE_GPS")[:50],
+            is_simulated=bool(telemetry.is_simulated),
             recorded_at=reported_ts,
         )
         db.add(loc_record)
@@ -2144,45 +2157,26 @@ class RouteService:
 
             remaining_duration_min = round(cum_minutes, 1)
 
-        # Check off-route cross-track distance against planned route geometry or corridor points
+        # Evaluate polyline progress, noise-tolerant deviation, and automatic rerouting
         geom_points = RouteService._parse_geometry(route.route_geometry)
         if not geom_points or len(geom_points) < 2:
             hub_pt = [float(route.branch.latitude), float(route.branch.longitude)] if route.branch and route.branch.latitude else None
             stop_pts = [[float(s.latitude), float(s.longitude)] for s in route.stops if s.latitude is not None and s.longitude is not None]
             geom_points = ([hub_pt] if hub_pt else []) + stop_pts
 
-        if geom_points and len(geom_points) >= 1:
-            min_dist_km = min(
-                estimate_road_distance_km(telemetry.latitude, telemetry.longitude, pt[0], pt[1])
-                for pt in geom_points
-            )
-            if min_dist_km > 0.3:  # > 300 meters off route
-                existing_off = (
-                    db.query(RouteAlert)
-                    .filter(
-                        RouteAlert.route_id == route.id,
-                        RouteAlert.alert_type == RouteAlertType.OFF_ROUTE,
-                        RouteAlert.is_resolved == False,
-                    )
-                    .first()
-                )
-                if not existing_off:
-                    off_alert = RouteAlert(
-                        organization_id=route.organization_id,
-                        route_id=route.id,
-                        driver_id=route.driver_id,
-                        alert_type=RouteAlertType.OFF_ROUTE,
-                        severity=AlertSeverity.WARNING,
-                        message=f"Driver is off planned route by {int(round(min_dist_km * 1000.0))}m",
-                        metadata_json=json.dumps({"distance_m": int(round(min_dist_km * 1000.0))}),
-                    )
-                    db.add(off_alert)
-                    route_event_broadcaster.broadcast(
-                        str(route.id),
-                        "ALERT_OFF_ROUTE",
-                        {"route_id": route.id, "distance_m": int(round(min_dist_km * 1000.0))},
-                        organization_id=route.organization_id,
-                    )
+        dev_outcome = route_deviation_service.evaluate_deviation_and_maybe_reroute(
+            db=db,
+            route=route,
+            lat=telemetry.latitude,
+            lng=telemetry.longitude,
+            accuracy_m=telemetry.accuracy_m,
+            polyline=geom_points or [],
+            speed_kmh=telemetry.speed_kmh,
+            auto_reroute=bool(telemetry.auto_reroute),
+        )
+        if dev_outcome.get("reroute_triggered"):
+            remaining_dist_km = float(route.remaining_distance_km or remaining_dist_km)
+            remaining_duration_min = float(route.remaining_duration_min or remaining_duration_min)
 
         # Check for late alert (> 15 minutes delayed)
         if remaining_duration_min > (float(route.estimated_duration_min or 0.0) + 15.0):
@@ -2208,15 +2202,26 @@ class RouteService:
                 )
                 db.add(late_alert)
 
-        # Update route telemetry state
+        # Update route telemetry state & deterministic ETA
         route.current_latitude = telemetry.latitude
         route.current_longitude = telemetry.longitude
         route.last_telemetry_at = reported_ts
-        route.eta_source = "GPS_ADJUSTED"
+        route.remaining_distance_km = round(remaining_dist_km, 2)
+        route.remaining_duration_min = remaining_duration_min
+        if not dev_outcome.get("reroute_triggered"):
+            route.eta_source = "GPS_ADJUSTED"
+            route.current_eta_at = now + timedelta(minutes=remaining_duration_min)
+            if route.original_eta_at:
+                orig_eta = route.original_eta_at
+                if orig_eta.tzinfo is None:
+                    orig_eta = orig_eta.replace(tzinfo=timezone.utc)
+                route.eta_delay_minutes = round((route.current_eta_at - orig_eta).total_seconds() / 60.0, 1)
         route.eta_calculated_at = now
         route.updated_at = now
 
         db.commit()
+
+        current_eta_ist = route_deviation_service.format_ist_iso(route.current_eta_at)
 
         route_event_broadcaster.broadcast(
             str(route.id),
@@ -2227,6 +2232,7 @@ class RouteService:
                 "remaining_stops_count": remaining_count,
                 "remaining_distance_km": round(remaining_dist_km, 2),
                 "remaining_duration_min": remaining_duration_min,
+                "current_eta_ist": current_eta_ist,
             },
             organization_id=route.organization_id,
         )
@@ -2243,8 +2249,11 @@ class RouteService:
                 "longitude": telemetry.longitude,
                 "heading": telemetry.heading_deg or 0.0,
                 "speed_kmh": telemetry.speed_kmh or 0.0,
+                "accuracy_m": telemetry.accuracy_m,
                 "remaining_stops": remaining_count,
                 "status": route.status.value,
+                "deviation_status": route.deviation_status,
+                "is_simulated": bool(telemetry.is_simulated),
                 "timestamp": now.isoformat(),
             },
         )
@@ -2258,10 +2267,18 @@ class RouteService:
             next_stop_id=next_stop.id if next_stop else None,
             next_stop_eta_minutes=next_eta_min,
             remaining_stops_count=remaining_count,
+            distance_travelled_km=float(route.distance_travelled_km or 0.0),
             remaining_distance_km=round(remaining_dist_km, 2),
             remaining_duration_min=remaining_duration_min,
-            eta_source="GPS_ADJUSTED",
+            eta_source=route.eta_source,
             recalculated_at=now,
+            current_eta_ist=current_eta_ist,
+            deviation_detected=bool(dev_outcome.get("deviation_detected")),
+            reroute_triggered=bool(dev_outcome.get("reroute_triggered")),
+            reroute_status=dev_outcome.get("reroute_status"),
+            route_version=int(route.version_id or 1),
+            telemetry_source=loc_record.telemetry_source,
+            is_simulated=bool(loc_record.is_simulated),
         )
 
     @staticmethod
@@ -2639,3 +2656,180 @@ class RouteService:
             geocoded_count=geocoded_count,
             warnings=warnings,
         )
+
+    @staticmethod
+    def reroute_active_route(
+        db: Session,
+        current_user: User,
+        route_id: int,
+        req: RouteRerouteRequest,
+    ) -> DeliveryRouteResponse:
+        """Manually trigger road-network rerouting from current or specified GPS origin."""
+        route = RouteService._get_route_scoped(db, current_user, route_id)
+        if route.status not in (RouteStatus.DISPATCHED, RouteStatus.IN_PROGRESS):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot reroute a route in '{route.status.value}' state.",
+            )
+        if req.expected_version_id is not None and route.version_id != req.expected_version_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Stale route version detected during concurrent reroute.",
+            )
+
+        origin_lat = (
+            req.origin_latitude
+            if req.origin_latitude is not None
+            else (route.current_latitude or (float(route.branch.latitude) if route.branch and route.branch.latitude else None))
+        )
+        origin_lng = (
+            req.origin_longitude
+            if req.origin_longitude is not None
+            else (route.current_longitude or (float(route.branch.longitude) if route.branch and route.branch.longitude else None))
+        )
+        if origin_lat is None or origin_lng is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Provide origin GPS coordinates or wait for driver telemetry.",
+            )
+
+        ok, msg = route_deviation_service.execute_dynamic_reroute(
+            db=db,
+            route=route,
+            origin_lat=float(origin_lat),
+            origin_lng=float(origin_lng),
+            reason=req.reason,
+            trigger_source="MANUAL_REROUTE",
+            triggered_by_id=current_user.id,
+            provider=req.provider,
+        )
+        if not ok:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Rerouting failed ({msg}); preserved existing valid route.",
+            )
+        db.commit()
+        db.refresh(route)
+        return RouteService.to_route_response(route)
+
+    @staticmethod
+    def get_latest_telemetry(
+        db: Session, current_user: User, route_id: int
+    ) -> Optional[DriverLocationResponse]:
+        """Retrieve latest recorded GPS observation for route."""
+        route = RouteService._get_route_scoped(db, current_user, route_id)
+        latest = (
+            db.query(DriverLocation)
+            .filter(DriverLocation.route_id == route.id)
+            .order_by(DriverLocation.recorded_at.desc(), DriverLocation.id.desc())
+            .first()
+        )
+        if not latest:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No telemetry recorded for this route yet.",
+            )
+        return DriverLocationResponse.model_validate(latest)
+
+    @staticmethod
+    def get_route_eta(db: Session, current_user: User, route_id: int) -> RouteETAResponse:
+        """Retrieve deterministic route ETA in both UTC and Asia/Kolkata local display format."""
+        route = RouteService._get_route_scoped(db, current_user, route_id)
+        return RouteETAResponse(
+            route_id=route.id,
+            route_code=route.route_code,
+            original_eta_utc=route.original_eta_at,
+            current_eta_utc=route.current_eta_at,
+            original_eta_ist=route_deviation_service.format_ist_iso(route.original_eta_at),
+            current_eta_ist=route_deviation_service.format_ist_iso(route.current_eta_at),
+            remaining_distance_km=float(route.remaining_distance_km or route.total_distance_km or 0.0),
+            remaining_duration_min=float(route.remaining_duration_min or route.estimated_duration_min or 0.0),
+            distance_travelled_km=float(route.distance_travelled_km or 0.0),
+            eta_delay_minutes=float(route.eta_delay_minutes or 0.0),
+            eta_source=route.eta_source or "LOCAL_ESTIMATE",
+            calculated_at_utc=route.eta_calculated_at,
+            calculated_at_ist=route_deviation_service.format_ist_iso(route.eta_calculated_at),
+        )
+
+    @staticmethod
+    def get_route_history(
+        db: Session, current_user: User, route_id: int
+    ) -> RouteHistoryDetailResponse:
+        """Retrieve full route lifecycle metrics, revisions, and GPS breadcrumb summary."""
+        route = RouteService._get_route_scoped(db, current_user, route_id)
+        revs = (
+            db.query(RouteRevision)
+            .filter(RouteRevision.route_id == route.id)
+            .order_by(RouteRevision.revision_number.asc())
+            .all()
+        )
+        points_count = (
+            db.query(DriverLocation).filter(DriverLocation.route_id == route.id).count()
+        )
+        actual_min: Optional[float] = None
+        if route.started_at and route.completed_at:
+            s_at = route.started_at.replace(tzinfo=timezone.utc) if route.started_at.tzinfo is None else route.started_at
+            c_at = route.completed_at.replace(tzinfo=timezone.utc) if route.completed_at.tzinfo is None else route.completed_at
+            actual_min = round((c_at - s_at).total_seconds() / 60.0, 1)
+
+        return RouteHistoryDetailResponse(
+            route_id=route.id,
+            route_code=route.route_code,
+            status=route.status,
+            total_distance_km=float(route.total_distance_km or 0.0),
+            baseline_distance_km=float(route.baseline_distance_km or 0.0),
+            distance_saved_km=float(route.distance_saved_km or 0.0),
+            estimated_duration_min=float(route.estimated_duration_min or 0.0),
+            actual_duration_min=actual_min,
+            completed_stops=int(route.completed_stops or 0),
+            total_stops=int(route.total_stops or 0),
+            started_at=route.started_at,
+            completed_at=route.completed_at,
+            revisions=[RouteRevisionResponse.model_validate(r) for r in revs],
+            telemetry_points_count=int(points_count),
+        )
+
+    @staticmethod
+    def complete_route(
+        db: Session, current_user: User, route_id: int
+    ) -> DeliveryRouteResponse:
+        """Mark an IN_PROGRESS route as COMPLETED when stops are handled and release active vehicle."""
+        route = RouteService._get_route_scoped(db, current_user, route_id)
+        if route.status != RouteStatus.IN_PROGRESS:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Only IN_PROGRESS routes can be completed (current: '{route.status.value}').",
+            )
+        if current_user.role == UserRole.DELIVERY_AGENT and route.driver_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Delivery agents may only complete their own assigned routes.",
+            )
+
+        now = datetime.now(timezone.utc)
+        pending_stops = [
+            s for s in route.stops if s.status in (RouteStopStatus.PENDING, RouteStopStatus.EN_ROUTE, RouteStopStatus.ARRIVED)
+        ]
+        if pending_stops:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot complete route while {len(pending_stops)} stop(s) remain unfinished.",
+            )
+
+        route.status = RouteStatus.COMPLETED
+        route.is_active_dispatch = False
+        route.completed_at = now
+        route.remaining_distance_km = 0.0
+        route.remaining_duration_min = 0.0
+        route.updated_at = now
+        if route.vehicle and route.vehicle.status == VehicleStatus.IN_TRANSIT:
+            route.vehicle.status = VehicleStatus.AVAILABLE
+        db.commit()
+        db.refresh(route)
+        route_event_broadcaster.broadcast(
+            str(route.id),
+            "ROUTE_COMPLETED",
+            {"route_id": route.id, "route_code": route.route_code, "completed_at": now.isoformat()},
+            organization_id=route.organization_id,
+        )
+        return RouteService.to_route_response(route)

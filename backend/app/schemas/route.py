@@ -363,23 +363,102 @@ class DriverTelemetryInput(BaseModel):
     heading_deg: Optional[float] = Field(None, ge=0.0, le=360.0)
     accuracy_m: Optional[float] = Field(None, ge=0.0, le=500.0)
     timestamp: Optional[datetime] = None
+    is_simulated: bool = False
+    telemetry_source: str = Field(default="REAL_DEVICE_GPS", max_length=50)
+    auto_reroute: bool = True
 
 
 class DriverTelemetryResponse(BaseModel):
-    """Dynamic ETA recalibration response derived from driver GPS telemetry."""
+    """Dynamic ETA recalibration & deviation status response derived from GPS telemetry."""
 
     route_id: int
     current_latitude: float
     current_longitude: float
+    matched_latitude: Optional[float] = None
+    matched_longitude: Optional[float] = None
     freshness_seconds: float
     is_stale: bool
     next_stop_id: Optional[int] = None
     next_stop_eta_minutes: Optional[float] = None
     remaining_stops_count: int
+    distance_travelled_km: float = 0.0
     remaining_distance_km: float
     remaining_duration_min: float
     eta_source: str = "GPS_ADJUSTED"
     recalculated_at: datetime
+    current_eta_ist: Optional[str] = None
+    deviation_detected: bool = False
+    reroute_triggered: bool = False
+    reroute_status: Optional[str] = None
+    route_version: int = 1
+    telemetry_source: str = "REAL_DEVICE_GPS"
+    is_simulated: bool = False
+
+
+class RouteRevisionResponse(BaseModel):
+    """Serialized route revision record."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    route_id: int
+    revision_number: int
+    previous_geometry: Optional[str] = None
+    updated_geometry: Optional[str] = None
+    recalculation_reason: str
+    trigger_source: str
+    previous_distance_km: float
+    updated_distance_km: float
+    previous_eta_min: float
+    updated_eta_min: float
+    created_at: datetime
+
+
+class RouteRerouteRequest(BaseModel):
+    """Explicit manual or dynamic reroute request from current GPS position."""
+
+    origin_latitude: Optional[float] = Field(None, ge=-90.0, le=90.0)
+    origin_longitude: Optional[float] = Field(None, ge=-180.0, le=180.0)
+    reason: str = Field(default="Manual route recalculation requested", min_length=3, max_length=255)
+    provider: str = Field(default="osrm", pattern="^(osrm|openrouteservice|local)$")
+    expected_version_id: Optional[int] = None
+
+
+class RouteETAResponse(BaseModel):
+    """Deterministic ETA summary with UTC & Asia/Kolkata local display timestamps."""
+
+    route_id: int
+    route_code: str
+    original_eta_utc: Optional[datetime] = None
+    current_eta_utc: Optional[datetime] = None
+    original_eta_ist: Optional[str] = None
+    current_eta_ist: Optional[str] = None
+    remaining_distance_km: float
+    remaining_duration_min: float
+    distance_travelled_km: float
+    eta_delay_minutes: float
+    eta_source: str
+    calculated_at_utc: Optional[datetime] = None
+    calculated_at_ist: Optional[str] = None
+
+
+class RouteHistoryDetailResponse(BaseModel):
+    """Route execution lifecycle, revisions, and GPS breadcrumb summary."""
+
+    route_id: int
+    route_code: str
+    status: RouteStatus
+    total_distance_km: float
+    baseline_distance_km: float
+    distance_saved_km: float
+    estimated_duration_min: float
+    actual_duration_min: Optional[float] = None
+    completed_stops: int
+    total_stops: int
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    revisions: List[RouteRevisionResponse] = Field(default_factory=list)
+    telemetry_points_count: int = 0
 
 
 class StreamTokenResponse(BaseModel):
@@ -419,11 +498,15 @@ class DriverLocationResponse(BaseModel):
     route_id: Optional[int] = None
     latitude: float
     longitude: float
+    matched_latitude: Optional[float] = None
+    matched_longitude: Optional[float] = None
     speed_kmh: float = 0.0
     heading: float = 0.0
     accuracy_m: Optional[float] = None
     battery_pct: Optional[float] = None
     is_charging: bool = False
+    telemetry_source: str = "REAL_DEVICE_GPS"
+    is_simulated: bool = False
     recorded_at: datetime
 
 

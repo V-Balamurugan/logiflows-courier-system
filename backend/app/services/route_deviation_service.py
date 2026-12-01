@@ -1,0 +1,348 @@
+"""Route progress projection, accuracy-aware deviation detection, and automatic dynamic rerouting."""
+from datetime import datetime, timedelta, timezone
+import json
+import math
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+from zoneinfo import ZoneInfo
+
+from sqlalchemy.orm import Session
+
+from app.models.enums import AlertSeverity, RouteAlertType, RouteStopStatus, VehicleType
+from app.models.route import DeliveryRoute, RouteRevision, RouteStop
+from app.models.telemetry import DriverLocation, RouteAlert
+from app.services import geography_service
+from app.services.broadcaster import route_event_broadcaster
+from app.services.routing.base import STOP_SERVICE_MINUTES, VEHICLE_SPEED_KMH, Waypoint
+from app.services.routing.engine import RoutingEngine
+from app.services.routing.local import haversine_km
+from app.services.routing.osrm import OSRMAdapter
+
+IST_TZ = ZoneInfo("Asia/Kolkata")
+DEFAULT_DEVIATION_THRESHOLD_M = 50.0
+DEFAULT_CONSECUTIVE_OFF_ROUTE_REQUIRED = 3
+DEFAULT_REROUTE_COOLDOWN_SECONDS = 25.0
+
+
+def _to_xy_meters(lat: float, lng: float, ref_lat: float) -> Tuple[float, float]:
+    """Local flat-earth projection around ref_lat for accurate short cross-track segment math."""
+    x = lng * 111320.0 * max(0.2, math.cos(math.radians(ref_lat)))
+    y = lat * 110540.0
+    return x, y
+
+
+def point_to_polyline_metrics(
+    lat: float,
+    lng: float,
+    polyline: Sequence[Sequence[float]],
+) -> Tuple[float, float, float]:
+    """
+    Project (lat, lng) onto a polyline and return:
+    (min_cross_track_distance_m, distance_along_polyline_km, total_polyline_km).
+    """
+    if not polyline or len(polyline) < 2:
+        if polyline and len(polyline) == 1:
+            d_m = haversine_km(lat, lng, float(polyline[0][0]), float(polyline[0][1])) * 1000.0
+            return d_m, 0.0, 0.0
+        return 0.0, 0.0, 0.0
+
+    best_dist_m = float("inf")
+    cum_km = 0.0
+    best_along_km = 0.0
+
+    for i in range(len(polyline) - 1):
+        lat1, lng1 = float(polyline[i][0]), float(polyline[i][1])
+        lat2, lng2 = float(polyline[i + 1][0]), float(polyline[i + 1][1])
+        seg_len_km = haversine_km(lat1, lng1, lat2, lng2)
+
+        px, py = _to_xy_meters(lat, lng, lat1)
+        ax, ay = _to_xy_meters(lat1, lng1, lat1)
+        bx, by = _to_xy_meters(lat2, lng2, lat1)
+        dx, dy = bx - ax, by - ay
+        seg_sq = dx * dx + dy * dy
+        if seg_sq <= 1e-9:
+            t = 0.0
+        else:
+            t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / seg_sq))
+
+        proj_x = ax + t * dx
+        proj_y = ay + t * dy
+        dist_m = math.hypot(px - proj_x, py - proj_y)
+        if dist_m < best_dist_m:
+            best_dist_m = dist_m
+            best_along_km = cum_km + t * seg_len_km
+
+        cum_km += seg_len_km
+
+    return round(best_dist_m, 2), round(best_along_km, 3), round(cum_km, 3)
+
+
+def evaluate_deviation_and_maybe_reroute(
+    db: Session,
+    route: DeliveryRoute,
+    lat: float,
+    lng: float,
+    accuracy_m: Optional[float],
+    polyline: Sequence[Sequence[float]],
+    speed_kmh: Optional[float] = None,
+    auto_reroute: bool = True,
+    provider: str = "osrm",
+    osrm_adapter: Optional[OSRMAdapter] = None,
+) -> Dict[str, Any]:
+    """
+    Noise-tolerant route deviation evaluator.
+    Requires consecutive off-route readings above accuracy-adjusted threshold before triggering reroute.
+    """
+    now = datetime.now(timezone.utc)
+    cross_track_m, travelled_km, total_poly_km = point_to_polyline_metrics(lat, lng, polyline)
+    if total_poly_km > 0:
+        route.distance_travelled_km = travelled_km
+
+    # Dynamic accuracy-adjusted deviation threshold (suppress GPS noise spikes)
+    acc = float(accuracy_m or 15.0)
+    if acc > 120.0:
+        # Very coarse / unreliable GPS fix: do not increment deviation counter
+        return {
+            "cross_track_distance_m": cross_track_m,
+            "distance_travelled_km": float(route.distance_travelled_km or 0.0),
+            "deviation_detected": False,
+            "reroute_triggered": False,
+            "reroute_status": "SUPPRESSED_POOR_GPS_ACCURACY",
+        }
+
+    # Allow wider margin at highway speeds or with moderate GPS uncertainty
+    speed_margin = 15.0 if (speed_kmh or 0.0) >= 60.0 else 0.0
+    threshold_m = max(DEFAULT_DEVIATION_THRESHOLD_M, acc * 1.5 + speed_margin)
+    is_off = len(polyline) >= 2 and cross_track_m > threshold_m
+
+    if is_off:
+        route.consecutive_off_route_count = int(route.consecutive_off_route_count or 0) + 1
+        route.deviation_status = "OFF_ROUTE_SUSPECTED"
+    else:
+        route.consecutive_off_route_count = 0
+        route.deviation_status = "ON_ROUTE"
+        return {
+            "cross_track_distance_m": cross_track_m,
+            "distance_travelled_km": float(route.distance_travelled_km or 0.0),
+            "deviation_detected": False,
+            "reroute_triggered": False,
+            "reroute_status": "ON_ROUTE",
+        }
+
+    # Raise OFF_ROUTE alert once threshold crossed significantly (>= 300m or confirmed deviation)
+    if cross_track_m > 300.0 or route.consecutive_off_route_count >= DEFAULT_CONSECUTIVE_OFF_ROUTE_REQUIRED:
+        existing_off = (
+            db.query(RouteAlert)
+            .filter(
+                RouteAlert.route_id == route.id,
+                RouteAlert.alert_type == RouteAlertType.OFF_ROUTE,
+                RouteAlert.is_resolved.is_(False),
+            )
+            .first()
+        )
+        if not existing_off:
+            off_alert = RouteAlert(
+                organization_id=route.organization_id,
+                route_id=route.id,
+                driver_id=route.driver_id,
+                alert_type=RouteAlertType.OFF_ROUTE,
+                severity=AlertSeverity.WARNING,
+                message=f"Driver off planned route by {int(round(cross_track_m))}m",
+                metadata_json=json.dumps({"distance_m": int(round(cross_track_m))}),
+            )
+            db.add(off_alert)
+            route_event_broadcaster.broadcast(
+                str(route.id),
+                "ALERT_OFF_ROUTE",
+                {"route_id": route.id, "distance_m": int(round(cross_track_m))},
+                organization_id=route.organization_id,
+            )
+
+    deviation_confirmed = route.consecutive_off_route_count >= DEFAULT_CONSECUTIVE_OFF_ROUTE_REQUIRED
+    if not deviation_confirmed:
+        return {
+            "cross_track_distance_m": cross_track_m,
+            "distance_travelled_km": float(route.distance_travelled_km or 0.0),
+            "deviation_detected": False,
+            "reroute_triggered": False,
+            "reroute_status": f"CONFIRMING_DEVIATION_{route.consecutive_off_route_count}_OF_{DEFAULT_CONSECUTIVE_OFF_ROUTE_REQUIRED}",
+        }
+
+    # Check rerouting cooldown
+    if route.last_reroute_at:
+        last_rr = route.last_reroute_at
+        if last_rr.tzinfo is None:
+            last_rr = last_rr.replace(tzinfo=timezone.utc)
+        if (now - last_rr).total_seconds() < DEFAULT_REROUTE_COOLDOWN_SECONDS:
+            route.deviation_status = "DEVIATION_COOLDOWN"
+            return {
+                "cross_track_distance_m": cross_track_m,
+                "distance_travelled_km": float(route.distance_travelled_km or 0.0),
+                "deviation_detected": True,
+                "reroute_triggered": False,
+                "reroute_status": "COOLDOWN_ACTIVE",
+            }
+
+    if not auto_reroute:
+        route.deviation_status = "OFF_ROUTE_CONFIRMED"
+        return {
+            "cross_track_distance_m": cross_track_m,
+            "distance_travelled_km": float(route.distance_travelled_km or 0.0),
+            "deviation_detected": True,
+            "reroute_triggered": False,
+            "reroute_status": "AUTO_REROUTE_DISABLED",
+        }
+
+    # Execute dynamic reroute while preserving completed and locked stops
+    rerouted, status_msg = execute_dynamic_reroute(
+        db=db,
+        route=route,
+        origin_lat=lat,
+        origin_lng=lng,
+        reason=f"Automatic reroute after {route.consecutive_off_route_count} consecutive off-route observations ({int(round(cross_track_m))}m)",
+        trigger_source="AUTO_DEVIATION",
+        provider=provider,
+        osrm_adapter=osrm_adapter,
+    )
+    return {
+        "cross_track_distance_m": cross_track_m,
+        "distance_travelled_km": float(route.distance_travelled_km or 0.0),
+        "deviation_detected": True,
+        "reroute_triggered": rerouted,
+        "reroute_status": status_msg,
+    }
+
+
+def execute_dynamic_reroute(
+    db: Session,
+    route: DeliveryRoute,
+    origin_lat: float,
+    origin_lng: float,
+    reason: str,
+    trigger_source: str = "AUTO_DEVIATION",
+    triggered_by_id: Optional[int] = None,
+    provider: str = "osrm",
+    osrm_adapter: Optional[OSRMAdapter] = None,
+) -> Tuple[bool, str]:
+    """
+    Recalculate remaining road route from current vehicle GPS position,
+    preserving completed/locked stops and saving an immutable RouteRevision.
+    """
+    now = datetime.now(timezone.utc)
+    remaining_stops: List[RouteStop] = [
+        s
+        for s in sorted(route.stops, key=lambda x: x.sequence_order)
+        if s.status in (RouteStopStatus.PENDING, RouteStopStatus.EN_ROUTE, RouteStopStatus.ARRIVED)
+    ]
+    if not remaining_stops:
+        return False, "NO_REMAINING_STOPS"
+
+    waypoints = [
+        Waypoint(
+            index=idx,
+            latitude=float(stop.latitude),
+            longitude=float(stop.longitude),
+            label=stop.location_name,
+            service_duration_min=float(stop.service_duration_min or STOP_SERVICE_MINUTES),
+        )
+        for idx, stop in enumerate(remaining_stops)
+    ]
+
+    veh_type = route.vehicle.vehicle_type if route.vehicle else VehicleType.VAN
+    effective_osrm = osrm_adapter or OSRMAdapter(timeout_seconds=3.0, max_retries=0)
+    plan = RoutingEngine.compute_route(
+        start=(origin_lat, origin_lng),
+        waypoints=waypoints,
+        vehicle_type=veh_type,
+        objective="MANUAL",
+        provider=provider,
+        return_to_hub=False,
+        osrm_adapter=effective_osrm,
+    )
+
+    new_dist_km = round(plan.total_distance_m / 1000.0, 2)
+    new_eta_min = round(plan.total_duration_s / 60.0, 1)
+
+    if plan.geometry and len(plan.geometry) >= 2:
+        tn_ok, _ = geography_service.validate_geometry_in_tamil_nadu(plan.geometry)
+        # Keep genuine TN compliance guard when origin is inside Tamil Nadu
+        if geography_service.point_in_tamil_nadu(origin_lat, origin_lng) and not tn_ok:
+            route.deviation_status = "REROUTE_TN_BOUNDARY_VIOLATION"
+            return False, "REROUTE_EXITED_TAMIL_NADU"
+
+    prev_geometry = route.route_geometry
+    new_geom_json = json.dumps(plan.geometry) if plan.geometry else prev_geometry
+    prev_dist = float(route.remaining_distance_km or route.total_distance_km or 0.0)
+    prev_eta = float(route.remaining_duration_min or route.estimated_duration_min or 0.0)
+
+    next_rev_num = (
+        db.query(RouteRevision).filter(RouteRevision.route_id == route.id).count() + 1
+    )
+    revision = RouteRevision(
+        route_id=route.id,
+        revision_number=next_rev_num,
+        previous_geometry=prev_geometry,
+        updated_geometry=new_geom_json,
+        recalculation_reason=reason[:255],
+        trigger_source=trigger_source,
+        previous_distance_km=prev_dist,
+        updated_distance_km=new_dist_km,
+        previous_eta_min=prev_eta,
+        updated_eta_min=new_eta_min,
+        created_by_id=triggered_by_id,
+    )
+    db.add(revision)
+
+    if plan.geometry:
+        route.route_geometry = new_geom_json
+    route.remaining_distance_km = new_dist_km
+    route.remaining_duration_min = new_eta_min
+    route.current_eta_at = now + timedelta(minutes=new_eta_min)
+    if route.original_eta_at:
+        orig = route.original_eta_at
+        if orig.tzinfo is None:
+            orig = orig.replace(tzinfo=timezone.utc)
+        route.eta_delay_minutes = round((route.current_eta_at - orig).total_seconds() / 60.0, 1)
+    route.consecutive_off_route_count = 0
+    route.last_reroute_at = now
+    route.deviation_status = "REROUTED"
+    route.eta_source = f"REROUTED_{plan.provider_used.upper()}"
+    route.eta_calculated_at = now
+
+    # Resolve open off-route alert automatically after successful reroute
+    open_alerts = (
+        db.query(RouteAlert)
+        .filter(
+            RouteAlert.route_id == route.id,
+            RouteAlert.alert_type == RouteAlertType.OFF_ROUTE,
+            RouteAlert.is_resolved.is_(False),
+        )
+        .all()
+    )
+    for al in open_alerts:
+        al.is_resolved = True
+        al.resolved_at = now
+
+    route_event_broadcaster.broadcast(
+        str(route.id),
+        "ROUTE_REROUTED",
+        {
+            "route_id": route.id,
+            "revision_number": next_rev_num,
+            "reason": reason,
+            "remaining_distance_km": new_dist_km,
+            "remaining_duration_min": new_eta_min,
+            "provider_used": plan.provider_used,
+            "current_eta_ist": format_ist_iso(route.current_eta_at),
+        },
+        organization_id=route.organization_id,
+    )
+    return True, "REROUTED_SUCCESS"
+
+
+def format_ist_iso(dt: Optional[datetime]) -> Optional[str]:
+    """Convert UTC timestamp into Asia/Kolkata (IST) ISO string for India UI presentation."""
+    if not dt:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(IST_TZ).isoformat()
