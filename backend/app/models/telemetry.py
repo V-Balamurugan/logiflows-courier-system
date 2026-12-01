@@ -1,6 +1,6 @@
 """Driver location breadcrumb history and dynamic route alerts."""
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, Column, DateTime, Enum as SQLEnum, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Enum as SQLEnum, Float, ForeignKey, Integer, String, Text, text
 from sqlalchemy.orm import relationship
 
 from app.database.session import Base
@@ -23,11 +23,15 @@ class DriverLocation(Base):
 
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
+    matched_latitude = Column(Float, nullable=True)
+    matched_longitude = Column(Float, nullable=True)
     speed_kmh = Column(Float, default=0.0, nullable=False)
     heading = Column(Float, default=0.0, nullable=False)
     accuracy_m = Column(Float, nullable=True)
     battery_pct = Column(Float, nullable=True)
     is_charging = Column(Boolean, default=False, nullable=False)
+    telemetry_source = Column(String(50), default="REAL_DEVICE_GPS", server_default="REAL_DEVICE_GPS", nullable=False)
+    is_simulated = Column(Boolean, default=False, server_default=text("false"), nullable=False)
     recorded_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 

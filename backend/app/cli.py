@@ -133,12 +133,35 @@ def check_db_command() -> int:
         return 1
 
 
+def import_tn_companies_command(csv_path: str | None = None) -> int:
+    """Import all Tamil Nadu logistics company GPS records into the database."""
+    from app.services.tamil_nadu_company_service import import_tamil_nadu_companies
+
+    db = SessionLocal()
+    try:
+        res = import_tamil_nadu_companies(db, csv_path=csv_path)
+        print(
+            f"Imported Tamil Nadu companies from {res.csv_path}: "
+            f"read={res.total_rows_read}, inserted={res.inserted}, updated={res.updated}, "
+            f"total_in_db={res.total_in_database}"
+        )
+        return 0
+    except Exception as e:
+        print(f"ERROR: Failed to import Tamil Nadu companies: {e}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="LogiFlows Courier Management CLI")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     subparsers.add_parser("seed-demo", help="Seed demo and baseline data (non-production only)")
     subparsers.add_parser("check-db", help="Verify database connectivity")
+
+    tn_parser = subparsers.add_parser("import-tn-companies", help="Import Tamil Nadu logistics CSV into database")
+    tn_parser.add_argument("--csv", dest="csv_path", default=None, help="Optional path to CSV file")
 
     sim_parser = subparsers.add_parser("simulate-drivers", help="Simulate live GPS driver telemetry on active routes")
     sim_parser.add_argument("--routes", type=int, default=5, help="Maximum number of active routes to simulate (default: 5)")
@@ -151,6 +174,8 @@ def main() -> None:
         sys.exit(seed_demo_command())
     elif args.command == "check-db":
         sys.exit(check_db_command())
+    elif args.command == "import-tn-companies":
+        sys.exit(import_tn_companies_command(csv_path=args.csv_path))
     elif args.command == "simulate-drivers":
         sys.exit(simulate_drivers_command(max_routes=args.routes, steps_per_route=args.steps, delay=args.delay))
     else:

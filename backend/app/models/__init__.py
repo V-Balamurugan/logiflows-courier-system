@@ -43,11 +43,12 @@ from app.models.linehaul import (
     LinehaulManifestItem,
     TransferDiscrepancy,
 )
-from app.models.route import DeliveryRoute, RouteStop
+from app.models.route import DeliveryRoute, RouteStop, RouteRevision
 from app.models.proof_of_delivery import ProofOfDelivery
 from app.models.telemetry import DriverLocation, RouteAlert
 from app.models.notification import NotificationRecord
 from app.models.webhook import ApiKey, WebhookEndpoint, WebhookDelivery
+from app.models.logistics_company import LogisticsCompany
 
 __all__ = [
     "Base",
@@ -94,6 +95,7 @@ __all__ = [
     "TransferDiscrepancy",
     "DeliveryRoute",
     "RouteStop",
+    "RouteRevision",
     "ProofOfDelivery",
     "DriverLocation",
     "RouteAlert",
@@ -101,5 +103,6 @@ __all__ = [
     "ApiKey",
     "WebhookEndpoint",
     "WebhookDelivery",
+    "LogisticsCompany",
 ]
 

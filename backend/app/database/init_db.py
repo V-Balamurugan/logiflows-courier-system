@@ -7,6 +7,7 @@ from app.models import (
     Vehicle,
     Parcel,
     TrackingHistory,
+    LogisticsCompany,
     UserRole,
     OperatingStatus,
     VehicleType,
@@ -272,4 +273,14 @@ def init_db(db: Session) -> None:
         db.add_all([th1, th2])
 
     db.commit()
+
+    # Import Tamil Nadu logistics demo dataset idempotently if empty
+    if db.query(LogisticsCompany.id).first() is None:
+        from app.services.tamil_nadu_company_service import (
+            DEFAULT_TN_CSV_PATH,
+            import_tamil_nadu_companies,
+        )
+
+        if DEFAULT_TN_CSV_PATH.exists():
+            import_tamil_nadu_companies(db)
 

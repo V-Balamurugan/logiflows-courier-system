@@ -85,6 +85,15 @@ class DeliveryRoute(Base):
     last_telemetry_at = Column(DateTime, nullable=True)
     eta_source = Column(String(50), default="LOCAL_ESTIMATE", nullable=False)
     eta_calculated_at = Column(DateTime, nullable=True)
+    original_eta_at = Column(DateTime, nullable=True)
+    current_eta_at = Column(DateTime, nullable=True)
+    eta_delay_minutes = Column(Float, default=0.0, server_default="0", nullable=False)
+    distance_travelled_km = Column(Float, default=0.0, server_default="0", nullable=False)
+    remaining_distance_km = Column(Float, default=0.0, server_default="0", nullable=False)
+    remaining_duration_min = Column(Float, default=0.0, server_default="0", nullable=False)
+    consecutive_off_route_count = Column(Integer, default=0, server_default="0", nullable=False)
+    last_reroute_at = Column(DateTime, nullable=True)
+    deviation_status = Column(String(32), default="ON_ROUTE", server_default="ON_ROUTE", nullable=False)
     has_low_confidence_stops = Column(Boolean, default=False, nullable=False)
     low_confidence_override_reason = Column(Text, nullable=True)
     low_confidence_overridden_by_id = Column(
@@ -116,6 +125,12 @@ class DeliveryRoute(Base):
         back_populates="route",
         cascade="all, delete-orphan",
         order_by="RouteStop.sequence_order.asc()",
+    )
+    revisions = relationship(
+        "RouteRevision",
+        back_populates="route",
+        cascade="all, delete-orphan",
+        order_by="RouteRevision.revision_number.asc()",
     )
 
 
@@ -155,6 +170,8 @@ class RouteStop(Base):
     is_active = Column(Boolean, default=True, nullable=False)
 
     location_name = Column(String(255), nullable=False)
+    company_cin = Column(String(32), nullable=True, index=True)
+    is_locked = Column(Boolean, default=False, server_default=text("false"), nullable=False)
     address = Column(Text, nullable=True)
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
@@ -194,3 +211,28 @@ class RouteStop(Base):
     route = relationship("DeliveryRoute", back_populates="stops")
     parcel = relationship("Parcel", back_populates="route_stops")
     assignment = relationship("DeliveryAssignment")
+
+
+class RouteRevision(Base):
+    """Immutable revision log capturing route recalculations, reroutes, and distance/ETA deltas."""
+
+    __tablename__ = "route_revisions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    route_id = Column(
+        Integer, ForeignKey("delivery_routes.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    revision_number = Column(Integer, nullable=False)
+    previous_geometry = Column(Text, nullable=True)
+    updated_geometry = Column(Text, nullable=True)
+    recalculation_reason = Column(String(255), nullable=False)
+    trigger_source = Column(String(64), default="AUTO_DEVIATION", nullable=False)
+    previous_distance_km = Column(Float, default=0.0, nullable=False)
+    updated_distance_km = Column(Float, default=0.0, nullable=False)
+    previous_eta_min = Column(Float, default=0.0, nullable=False)
+    updated_eta_min = Column(Float, default=0.0, nullable=False)
+    created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True)
+
+    route = relationship("DeliveryRoute", back_populates="revisions")
+    created_by = relationship("User", foreign_keys=[created_by_id])
