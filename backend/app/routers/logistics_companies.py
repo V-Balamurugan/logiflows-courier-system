@@ -222,8 +222,9 @@ def simulate_tamil_nadu_dispatch(
 
 @router.post("/import", response_model=ImportDatasetResponse)
 def trigger_tamil_nadu_import(
+    dry_run: bool = Query(False, description="Validate dataset rows without writing changes to the database"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_org_admin),
 ):
     """Admin-only idempotent import and validation of Tamil_Nadu_Logistics_GPS_Demo.csv."""
-    return tn_service.import_tamil_nadu_companies(db)
+    return tn_service.import_tamil_nadu_companies(db, dry_run=dry_run)

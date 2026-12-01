@@ -245,8 +245,16 @@
 - **Removed Unnecessary Dashboard Files:** Removed `ReportsPage.tsx` (`/reports`), `CustomersPage.tsx` (`/customers`), `StatCard.tsx`, `LogisticsFlow.tsx`, and `ThemeToggle.tsx` after confirming zero test/component dependencies.
 - **Verification Gates:** `oxlint` (`0` errors), `tsc -b` (`0` errors), `vite build` (clean lazy-split chunks), `vitest` (**52/52 passed** across 11 files), `playwright` (**57/57 passed** across Desktop Chrome, Mobile Chrome, and Tablet), `npm audit --audit-level=high` (`0` vulnerabilities).
 
-## 11. Next Steps for Phase 16
+## 11. Tamil Nadu Rebuild, Track & Custody Hardening & Phase 15 Completion (`feature/tamil-nadu-logistics-rebuild`)
 
-1. Review and merge Phase 15 PR (`phase-15/route-optimization` $\rightarrow$ `hardening/phase-11`) once user authorizes merge.
-2. Create branch `phase-16/delay-prediction` from verified `hardening/phase-11` head.
-3. Implement Phase 16: AI Delay Prediction & Machine Learning (feature engineering, scikit-learn pipeline, model inference service, and predictive delay intelligence UI).
+- **Safe Backup & Branching:** Created backup branch `backup/pre-tn-rebuild` (`3cc0d72`) + database backup `artifacts/backups/logiflows_pre_rebuild.db` and branched `feature/tamil-nadu-logistics-rebuild`.
+- **Schema & Alembic Migration (`9b2c3d4e5f7a`):** Expanded `VehicleType` (11 classes including `LIGHT_COMMERCIAL`, `MEDIUM_TRUCK`, `HEAVY_TRUCK`, `CONTAINER_TRUCK`), `ParcelStatus` (`PICKUP_FAILED`, `SORTED`, `AT_ORIGIN_HUB`, `AT_DESTINATION_HUB`, `RETURN_IN_TRANSIT`, `RETURNED_TO_SENDER`), `ScanType`, `Branch` hub capacity metrics, `CustodyScan` chain-of-custody actor/location/vehicle/idempotency fields, and added `AuditLog`.
+- **Track & Custody & POD Integrity:** Hardened `CustodyService.process_scan` single-transaction atomicity (`commit=False` + `scan_reference` duplicate HTTP 409 guard + `AuditLog` append) and repaired `PodService.submit_pod` `ShipmentStateMachine` parameter mapping.
+- **CSV Dry-Run & Configurable TN Seeding:** Verified `import-tn-companies --dry-run` (`2,238` rows, `0` outside TN, `32` invalid PINs flagged) and `seed-tn --profile standard` (`29` orgs across all `29` TN cities, `8` regional hubs, `29` branches, `219` individual `@logiflow.example` accounts with unique random passwords saved to `.gitignore`d `artifacts/private/demo_credentials.csv`, `148` `DEMO-TN` vehicles, and `500` classified sample parcels across the 8 required scenarios).
+- **Phase 15 Solvers & Multi-Vehicle Dispatch:** Added weighted-graph **Dijkstra** & admissible-heuristic **A\*** (`routing/graph_solvers.py`), real fuel/cost savings metrics, and capacitated multi-vehicle allocation with explicit `unassigned_parcels` reason reporting across 12 intercity & 5 intracity Tamil Nadu routes and 100-parcel benchmarks.
+- **Final Verification Evidence:** `alembic upgrade/downgrade/upgrade/check` (`0` drift), `pytest` (**169/169 passed**, `88%` total coverage), `oxlint` (`0` errors), `tsc -b && vite build` (`0` errors, `1.56s`), `vitest` (**56/56 passed across 11 files**), `playwright` (**60/60 passed** across Desktop Chrome, Mobile Chrome, and Tablet), `pip-audit` (`0` vulnerabilities), `npm audit --audit-level=high` (`0` vulnerabilities).
+
+## 12. Next Steps for Phase 16
+
+1. Review Phase 15 PR / `feature/tamil-nadu-logistics-rebuild` before merging once authorized by user.
+2. Only start Phase 16 (AI Delay Prediction & Machine Learning) after Phase 15 sign-off.

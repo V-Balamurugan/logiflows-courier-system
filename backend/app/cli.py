@@ -136,22 +136,72 @@ def check_db_command() -> int:
         return 1
 
 
-def import_tn_companies_command(csv_path: str | None = None) -> int:
-    """Import all Tamil Nadu logistics company GPS records into the database."""
+def import_tn_companies_command(csv_path: str | None = None, dry_run: bool = False) -> int:
+    """Import or dry-run validate all Tamil Nadu logistics company GPS records into the database."""
     from app.services.tamil_nadu_company_service import import_tamil_nadu_companies
 
     db = SessionLocal()
     try:
-        res = import_tamil_nadu_companies(db, csv_path=csv_path)
+        res = import_tamil_nadu_companies(db, csv_path=csv_path, dry_run=dry_run)
+        mode = "DRY-RUN VALIDATION" if dry_run else "IMPORT"
         print(
-            f"Imported Tamil Nadu companies from {res.csv_path}: "
+            f"[{mode}] {res.csv_path}: "
             f"read={res.total_rows_read}, inserted={res.inserted}, updated={res.updated}, "
-            f"total_in_db={res.total_in_database}"
+            f"skipped_dups={res.skipped_duplicates}, outside_tn={res.outside_tn_count}, "
+            f"invalid_pins={res.invalid_pincode_count}, total_in_db={res.total_in_database}"
         )
-        return 0
+        return 0 if res.outside_tn_count == 0 else 1
     except Exception as e:
         print(f"ERROR: Failed to import Tamil Nadu companies: {e}", file=sys.stderr)
         return 1
+    finally:
+        db.close()
+
+
+def seed_tn_platform_command(
+    profile: str = "standard",
+    max_companies: int | None = None,
+    staff_scale: str = "compact",
+    parcels: int | None = None,
+) -> int:
+    """Seed small/standard/full Tamil Nadu operational profiles + private credentials CSV."""
+    env = (settings.ENVIRONMENT or "").strip().lower()
+    if env == "production":
+        print("ERROR: Demo data seeding is strictly prohibited in PRODUCTION environment.", file=sys.stderr)
+        return 1
+    from app.services.demo_seed_service import seed_tamil_nadu_platform
+
+    db = SessionLocal()
+    try:
+        stats = seed_tamil_nadu_platform(
+            db,
+            profile=profile,
+            max_companies=max_companies,
+            staff_scale=staff_scale,
+            parcel_count=parcels,
+        )
+        print(f"Tamil Nadu '{profile}' profile seeded: {stats}")
+        return 0
+    except Exception as e:
+        print(f"ERROR: Failed to seed Tamil Nadu profile: {e}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()
+
+
+def cleanup_tn_demo_command() -> int:
+    """Remove is_demo=True operational records safely without modifying verified data."""
+    env = (settings.ENVIRONMENT or "").strip().lower()
+    if env == "production":
+        print("ERROR: Cleanup command disabled in production.", file=sys.stderr)
+        return 1
+    from app.services.demo_seed_service import cleanup_tamil_nadu_demo_data
+
+    db = SessionLocal()
+    try:
+        res = cleanup_tamil_nadu_demo_data(db)
+        print(f"Demo data cleaned safely: {res}")
+        return 0
     finally:
         db.close()
 
@@ -208,8 +258,17 @@ def main() -> None:
     tn_demo_parser.add_argument("--shipments", type=int, default=8)
     subparsers.add_parser("check-db", help="Verify database connectivity")
 
-    tn_parser = subparsers.add_parser("import-tn-companies", help="Import Tamil Nadu logistics CSV into database")
+    tn_parser = subparsers.add_parser("import-tn-companies", help="Import or validate Tamil Nadu logistics CSV into database")
     tn_parser.add_argument("--csv", dest="csv_path", default=None, help="Optional path to CSV file")
+    tn_parser.add_argument("--dry-run", action="store_true", help="Validate CSV without persisting database writes")
+
+    seed_tn_parser = subparsers.add_parser("seed-tn", help="Provision small/standard/full Tamil Nadu operational profile")
+    seed_tn_parser.add_argument("--profile", choices=["small", "standard", "full"], default="standard")
+    seed_tn_parser.add_argument("--max-companies", type=int, default=None)
+    seed_tn_parser.add_argument("--staff-scale", choices=["compact", "full"], default="compact")
+    seed_tn_parser.add_argument("--parcels", type=int, default=None)
+
+    subparsers.add_parser("cleanup-tn-demo", help="Safely remove synthetic is_demo records without deleting verified data")
 
     sim_parser = subparsers.add_parser("simulate-drivers", help="Simulate live GPS driver telemetry on active routes")
     sim_parser.add_argument("--routes", type=int, default=5, help="Maximum number of active routes to simulate (default: 5)")
@@ -234,7 +293,18 @@ def main() -> None:
     elif args.command == "check-db":
         sys.exit(check_db_command())
     elif args.command == "import-tn-companies":
-        sys.exit(import_tn_companies_command(csv_path=args.csv_path))
+        sys.exit(import_tn_companies_command(csv_path=args.csv_path, dry_run=args.dry_run))
+    elif args.command == "seed-tn":
+        sys.exit(
+            seed_tn_platform_command(
+                profile=args.profile,
+                max_companies=args.max_companies,
+                staff_scale=args.staff_scale,
+                parcels=args.parcels,
+            )
+        )
+    elif args.command == "cleanup-tn-demo":
+        sys.exit(cleanup_tn_demo_command())
     elif args.command == "simulate-drivers":
         sys.exit(simulate_drivers_command(max_routes=args.routes, steps_per_route=args.steps, delay=args.delay))
     else:

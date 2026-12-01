@@ -33,21 +33,28 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
       case 'EN_ROUTE':
       case 'SEALED':
       case 'ARRIVED':
+      case 'RETURN_IN_TRANSIT':
         return 'bg-[#eef3f8] text-[var(--status-info)] border-[#c2d4e4]';
 
-      // Pending / Booked / Inbound
+      // Pending / Booked / Inbound / Sorting
       case 'BOOKED':
       case 'PICKUP_SCHEDULED':
       case 'PICKED_UP':
       case 'AT_ORIGIN_BRANCH':
+      case 'SORTED':
+      case 'AT_ORIGIN_HUB':
+      case 'AT_DESTINATION_HUB':
       case 'AT_DESTINATION_BRANCH':
       case 'PENDING':
       case 'ON_HOLD':
       case 'MAINTENANCE':
+      case 'RETURN_TO_ORIGIN':
+      case 'RETURNED_TO_SENDER':
         return 'bg-[var(--status-warning-subtle)] text-[var(--status-warning)] border-[#ead5b0]';
 
       // Failed / Missing / Damaged / High severity
       case 'DELIVERY_FAILED':
+      case 'PICKUP_FAILED':
       case 'CANCELLED':
       case 'RETIRED':
       case 'MISSING':

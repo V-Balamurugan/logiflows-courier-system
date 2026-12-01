@@ -87,6 +87,17 @@ class Parcel(Base):
     delivery_status = Column(SQLEnum(ParcelStatus), default=ParcelStatus.BOOKED, nullable=False, index=True)
     version_id = Column(Integer, default=1, nullable=False)
     current_location = Column(String(255), nullable=True)
+    current_custodian_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL", use_alter=True, name="fk_parcels_custodian"), nullable=True
+    )
+    current_branch_id = Column(
+        Integer, ForeignKey("branches.id", ondelete="SET NULL", use_alter=True, name="fk_parcels_curr_branch"), nullable=True
+    )
+    current_vehicle_id = Column(
+        Integer, ForeignKey("vehicles.id", ondelete="SET NULL", use_alter=True, name="fk_parcels_curr_vehicle"), nullable=True
+    )
+    parcel_category = Column(String(50), nullable=True)
+    priority = Column(String(32), default="NORMAL", server_default="NORMAL", nullable=False)
     qr_code_data = Column(Text, nullable=True)
     notes = Column(Text, nullable=True)
 

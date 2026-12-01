@@ -32,13 +32,13 @@ const ORDERED_STAGES: StageConfig[] = [
   {
     key: 'ORIGIN_BRANCH',
     label: 'Origin Branch',
-    statuses: ['AT_ORIGIN_BRANCH'],
+    statuses: ['AT_ORIGIN_BRANCH', 'SORTED'],
     icon: Building2,
   },
   {
     key: 'SORTING_HUB',
     label: 'Sorting Hub',
-    statuses: [], // Completed when parcel traverses hub_outward or inter-branch transit
+    statuses: ['AT_ORIGIN_HUB', 'AT_DESTINATION_HUB'],
     icon: Warehouse,
   },
   {
@@ -82,7 +82,13 @@ export const ShipmentLifecycle: React.FC<ShipmentLifecycleProps> = ({ parcel, co
     return includeHub ? ORDERED_STAGES : ORDERED_STAGES.filter((s) => s.key !== 'SORTING_HUB');
   }, [parcel.origin_branch_id, parcel.dest_branch_id, history]);
 
-  const isFailed = status === 'DELIVERY_FAILED' || status === 'CANCELLED' || status === 'RETURN_TO_ORIGIN';
+  const isFailed =
+    status === 'DELIVERY_FAILED' ||
+    status === 'PICKUP_FAILED' ||
+    status === 'CANCELLED' ||
+    status === 'RETURN_TO_ORIGIN' ||
+    status === 'RETURN_IN_TRANSIT' ||
+    status === 'RETURNED_TO_SENDER';
   const isDelayed = status === 'ON_HOLD';
 
   const currentStageIndex = useMemo(() => {
@@ -90,13 +96,16 @@ export const ShipmentLifecycle: React.FC<ShipmentLifecycleProps> = ({ parcel, co
     if (status === 'OUT_FOR_DELIVERY') {
       return applicableStages.findIndex((s) => s.key === 'OUT_FOR_DELIVERY');
     }
-    if (status === 'AT_DESTINATION_BRANCH') {
+    if (status === 'AT_DESTINATION_BRANCH' || status === 'AT_DESTINATION_HUB') {
       return applicableStages.findIndex((s) => s.key === 'DEST_BRANCH');
     }
     if (status === 'IN_TRANSIT') {
       return applicableStages.findIndex((s) => s.key === 'IN_TRANSIT');
     }
-    if (status === 'AT_ORIGIN_BRANCH') {
+    if (status === 'AT_ORIGIN_HUB') {
+      return applicableStages.findIndex((s) => s.key === 'SORTING_HUB');
+    }
+    if (status === 'AT_ORIGIN_BRANCH' || status === 'SORTED') {
       return applicableStages.findIndex((s) => s.key === 'ORIGIN_BRANCH');
     }
     if (isDelayed || isFailed) {

@@ -12,10 +12,14 @@ const VEHICLE_TYPE_OPTIONS: { value: VehicleType; label: string }[] = [
   { value: 'MOTORCYCLE', label: 'Motorcycle' },
   { value: 'SCOOTER', label: 'Scooter' },
   { value: 'THREE_WHEELER', label: 'Three-Wheeler' },
-  { value: 'BIKE', label: 'Bike (Legacy)' },
+  { value: 'BIKE', label: 'Two-Wheeler' },
   { value: 'VAN', label: 'Delivery Van' },
+  { value: 'LIGHT_COMMERCIAL', label: 'Light Commercial (LCV)' },
   { value: 'MINI_TRUCK', label: 'Mini Truck' },
-  { value: 'TRUCK', label: 'Heavy Truck' },
+  { value: 'MEDIUM_TRUCK', label: 'Medium Truck' },
+  { value: 'TRUCK', label: 'Standard Truck' },
+  { value: 'HEAVY_TRUCK', label: 'Heavy Truck' },
+  { value: 'CONTAINER_TRUCK', label: 'Container Truck' },
 ];
 
 export const VehiclesPage: React.FC = () => {
@@ -148,8 +152,10 @@ export const VehiclesPage: React.FC = () => {
     },
     {
       id: 'TRUCKS',
-      label: 'Mini & Heavy Trucks',
-      count: vehicles.filter((v) => ['MINI_TRUCK', 'TRUCK'].includes(v.vehicle_type)).length,
+      label: 'Commercial & Trucks',
+      count: vehicles.filter((v) =>
+        ['LIGHT_COMMERCIAL', 'MINI_TRUCK', 'MEDIUM_TRUCK', 'TRUCK', 'HEAVY_TRUCK', 'CONTAINER_TRUCK'].includes(v.vehicle_type),
+      ).length,
     },
   ];
 
@@ -159,7 +165,7 @@ export const VehiclesPage: React.FC = () => {
       return ['BIKE', 'MOTORCYCLE', 'SCOOTER', 'THREE_WHEELER'].includes(v.vehicle_type);
     }
     if (typeFilter === 'TRUCKS') {
-      return ['MINI_TRUCK', 'TRUCK'].includes(v.vehicle_type);
+      return ['LIGHT_COMMERCIAL', 'MINI_TRUCK', 'MEDIUM_TRUCK', 'TRUCK', 'HEAVY_TRUCK', 'CONTAINER_TRUCK'].includes(v.vehicle_type);
     }
     return v.vehicle_type === typeFilter;
   });

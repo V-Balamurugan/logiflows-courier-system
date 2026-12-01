@@ -190,6 +190,8 @@ class MultiStopComparison(BaseModel):
     original_duration_min: float
     optimized_duration_min: float
     time_saved_min: float
+    fuel_saved_liters: float = 0.0
+    cost_saved_inr: float = 0.0
     optimization_runtime_ms: float
     matrix_source: str
 
@@ -279,9 +281,13 @@ class ImportDatasetResponse(BaseModel):
     """Summary returned after importing & validating the Tamil Nadu CSV dataset."""
 
     csv_path: str
+    dry_run: bool = False
     total_rows_read: int
     inserted: int
     updated: int
+    skipped_duplicates: int = 0
+    outside_tn_count: int = 0
     total_in_database: int
     invalid_pincode_count: int = 0
     duplicate_coord_hubs: int = 0
+    errors: List[str] = Field(default_factory=list)

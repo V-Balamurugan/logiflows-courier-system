@@ -8,14 +8,20 @@ export type UserRole =
 export type ParcelStatus = 
   | 'BOOKED'
   | 'PICKUP_SCHEDULED'
+  | 'PICKUP_FAILED'
   | 'PICKED_UP'
   | 'AT_ORIGIN_BRANCH'
+  | 'SORTED'
+  | 'AT_ORIGIN_HUB'
   | 'IN_TRANSIT'
+  | 'AT_DESTINATION_HUB'
   | 'AT_DESTINATION_BRANCH'
   | 'OUT_FOR_DELIVERY'
   | 'DELIVERED'
   | 'DELIVERY_FAILED'
   | 'RETURN_TO_ORIGIN'
+  | 'RETURN_IN_TRANSIT'
+  | 'RETURNED_TO_SENDER'
   | 'CANCELLED'
   | 'ON_HOLD';
 
@@ -27,18 +33,27 @@ export type VehicleType =
   | 'SCOOTER'
   | 'THREE_WHEELER'
   | 'VAN'
+  | 'LIGHT_COMMERCIAL'
   | 'MINI_TRUCK'
-  | 'TRUCK';
+  | 'MEDIUM_TRUCK'
+  | 'TRUCK'
+  | 'HEAVY_TRUCK'
+  | 'CONTAINER_TRUCK';
 export type VehicleStatus = 'AVAILABLE' | 'ASSIGNED' | 'IN_TRANSIT' | 'MAINTENANCE' | 'RETIRED';
 export type AssignmentType = 'PICKUP' | 'TRANSFER' | 'LAST_MILE';
 export type AssignmentStatus = 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 export type ScanType = 
   | 'PICKUP_VERIFICATION' 
   | 'ORIGIN_INWARD' 
+  | 'SORTING'
+  | 'ORIGIN_HUB_INWARD'
   | 'HUB_OUTWARD' 
+  | 'DEST_HUB_INWARD'
+  | 'BRANCH_OUTWARD'
   | 'DEST_INWARD' 
   | 'OUT_FOR_DELIVERY' 
-  | 'DELIVERY_CONFIRMATION';
+  | 'DELIVERY_CONFIRMATION'
+  | 'RETURN_SCAN';
 
 export interface LinkedCompanySummary {
   cin: string;
@@ -1008,6 +1023,8 @@ export interface MultiStopComparison {
   original_duration_min: number;
   optimized_duration_min: number;
   time_saved_min: number;
+  fuel_saved_liters?: number;
+  cost_saved_inr?: number;
   optimization_runtime_ms: number;
   matrix_source: string;
 }

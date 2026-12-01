@@ -329,6 +329,153 @@ def resolve_route_alert(
     return RouteService.resolve_alert(db, current_user, alert_id)
 
 
+@router.get("/corridor-shortest-path")
+def compute_tn_corridor_shortest_path(
+    origin_city: str = Query(..., description="Origin Tamil Nadu city or hub"),
+    dest_city: str = Query(..., description="Destination Tamil Nadu city or hub"),
+    algorithm: str = Query("astar", pattern="^(dijkstra|astar)$"),
+    vehicle_type: str = Query("VAN"),
+    objective: str = Query("FASTEST", pattern="^(FASTEST|SHORTEST_DISTANCE)$"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Run Dijkstra or A* shortest-path graph solver across Tamil Nadu logistics hubs/city nodes."""
+    from app.models.logistics_company import LogisticsCompany
+    from app.models.enums import VehicleType
+    from app.services.routing.graph_solvers import (
+        CorridorNode,
+        astar_shortest_path,
+        build_tamil_nadu_corridor_graph,
+        dijkstra_shortest_path,
+    )
+
+    try:
+        vtype = VehicleType(vehicle_type.upper())
+    except ValueError:
+        vtype = VehicleType.VAN
+
+    city_rows = (
+        db.query(LogisticsCompany.demo_city, LogisticsCompany.latitude, LogisticsCompany.longitude)
+        .filter(
+            LogisticsCompany.state == "Tamil Nadu",
+            LogisticsCompany.is_fallback_location.is_(False),
+        )
+        .distinct(LogisticsCompany.demo_city)
+        .all()
+    )
+    city_coords = {}
+    for c_name, lat, lng in city_rows:
+        if c_name and c_name not in city_coords:
+            city_coords[c_name] = CorridorNode(node_id=c_name, name=c_name, latitude=float(lat), longitude=float(lng))
+
+    if origin_city not in city_coords or dest_city not in city_coords:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Origin '{origin_city}' or destination '{dest_city}' not found in Tamil Nadu city network.",
+        )
+
+    node_map, adj = build_tamil_nadu_corridor_graph(list(city_coords.values()), k_nearest=6, vehicle_type=vtype)
+    if algorithm == "dijkstra":
+        res = dijkstra_shortest_path(node_map, adj, origin_city, dest_city, objective=objective)
+    else:
+        res = astar_shortest_path(node_map, adj, origin_city, dest_city, objective=objective)
+
+    return {
+        "algorithm": res.algorithm,
+        "origin_city": origin_city,
+        "dest_city": dest_city,
+        "path_cities": res.path_ids,
+        "total_distance_km": res.total_distance_km,
+        "total_duration_min": res.total_duration_min,
+        "edges_explored": res.edges_explored,
+    }
+
+
+@router.post("/multi-vehicle-plan")
+def run_multi_vehicle_capacity_plan(
+    branch_id: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_branch_manager_or_higher),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
+):
+    """Allocate eligible parcels across available company vehicles with explicit unassigned reason reporting."""
+    from app.models.branch import Branch
+    from app.models.parcel import Parcel
+    from app.models.vehicle import Vehicle
+    from app.models.enums import ParcelStatus, VehicleStatus
+    from app.services.routing.graph_solvers import (
+        DispatchCandidateParcel,
+        DispatchCandidateVehicle,
+        plan_multi_vehicle_dispatch,
+    )
+
+    veh_q = db.query(Vehicle).filter(Vehicle.is_active.is_(True))
+    p_q = db.query(Parcel).filter(
+        Parcel.delivery_status.in_(
+            [ParcelStatus.BOOKED, ParcelStatus.AT_ORIGIN_BRANCH, ParcelStatus.SORTED, ParcelStatus.AT_ORIGIN_HUB]
+        )
+    )
+    if scoped_org_id is not None:
+        veh_q = veh_q.filter(Vehicle.organization_id == scoped_org_id)
+        p_q = p_q.join(Branch, Parcel.origin_branch_id == Branch.id).filter(Branch.organization_id == scoped_org_id)
+    if branch_id is not None:
+        veh_q = veh_q.filter(Vehicle.branch_id == branch_id)
+        p_q = p_q.filter(Parcel.origin_branch_id == branch_id)
+
+    veh_rows = veh_q.all()
+    parcel_rows = p_q.limit(250).all()
+
+    candidates_v = [
+        DispatchCandidateVehicle(
+            vehicle_id=v.id,
+            vehicle_number=v.vehicle_number,
+            vehicle_type=v.vehicle_type,
+            max_weight_kg=float(v.max_weight_kg or 0.0),
+            status=v.status,
+        )
+        for v in veh_rows
+    ]
+    candidates_p = [
+        DispatchCandidateParcel(
+            parcel_id=p.id,
+            tracking_number=p.tracking_number,
+            weight_kg=float(p.weight_kg or 1.0),
+            latitude=p.dest_latitude if p.dest_latitude is not None else p.origin_latitude,
+            longitude=p.dest_longitude if p.dest_longitude is not None else p.origin_longitude,
+            priority=p.priority or "NORMAL",
+        )
+        for p in parcel_rows
+    ]
+
+    assigned, unassigned = plan_multi_vehicle_dispatch(candidates_v, candidates_p)
+    return {
+        "total_eligible_parcels": len(candidates_p),
+        "available_vehicles_count": sum(1 for v in candidates_v if v.status == VehicleStatus.AVAILABLE),
+        "assigned_vehicles": [
+            {
+                "vehicle_id": a.vehicle_id,
+                "vehicle_number": a.vehicle_number,
+                "vehicle_type": a.vehicle_type,
+                "assigned_parcel_count": len(a.assigned_parcel_ids),
+                "assigned_parcel_ids": a.assigned_parcel_ids,
+                "total_weight_kg": a.total_weight_kg,
+                "max_weight_kg": a.max_weight_kg,
+                "utilization_pct": a.utilization_pct,
+            }
+            for a in assigned
+        ],
+        "unassigned_parcels": [
+            {
+                "parcel_id": u.parcel_id,
+                "tracking_number": u.tracking_number,
+                "reason_code": u.reason_code,
+                "explanation": u.explanation,
+            }
+            for u in unassigned
+        ],
+    }
+
+
 @router.get("/{route_id}", response_model=DeliveryRouteResponse)
 def get_route(
     route_id: int,

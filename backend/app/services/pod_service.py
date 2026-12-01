@@ -96,21 +96,19 @@ class PodService:
         # Update Parcel status & custody history if associated
         if route_stop.parcel:
             parcel = route_stop.parcel
-            try:
-                ShipmentStateMachine.transition(
-                    db=db,
-                    parcel=parcel,
-                    to_status=ParcelStatus.DELIVERED,
-                    actor=current_user,
-                    remarks=f"Delivered to {req.recipient_name}. POD recorded.",
-                    location=route_stop.location_name,
-                    latitude=req.latitude,
-                    longitude=req.longitude,
-                )
-            except Exception as e:
-                logger.warning("ShipmentStateMachine transition exception handled: %s", e)
-                parcel.delivery_status = ParcelStatus.DELIVERED
-                parcel.actual_delivery_date = now
+            ShipmentStateMachine.transition(
+                db=db,
+                current_user=current_user,
+                parcel=parcel,
+                to_status=ParcelStatus.DELIVERED,
+                remarks=f"Delivered to {req.recipient_name}. POD recorded.",
+                location_name=route_stop.location_name,
+                branch_id=route.branch_id,
+                latitude=req.latitude,
+                longitude=req.longitude,
+                source="POD_SUBMISSION",
+                commit=False,
+            )
 
             # Broadcast parcel milestone
             milestone_broadcaster.broadcast(

@@ -79,8 +79,8 @@ Use the quick 1-click buttons on the Login page or log in with these credentials
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, React Router v7, TanStack Query, Axios, Lucide React, Leaflet.js with OpenStreetMap.
 - **Backend:** Python 3.12+, FastAPI, SQLAlchemy 2.x, Pydantic v2, Alembic, PyJWT, Bcrypt, ReportLab, QRCode.
 - **Databases:** PostgreSQL 16 (Production) / SQLite with WAL & StaticPool (Local Dev / Pytest).
-- **Testing:** Pytest (Backend: 161 tests, 89.01% coverage), Vitest & RTL (Frontend: 52 tests across 11 files), Playwright (E2E: 57 tests across Desktop Chrome, Mobile Chrome, Tablet).
-- **Security & Quality:** pip-audit (0 vulnerabilities), npm audit (0 high/critical), Oxlint (0 errors), tsc (0 errors).
+- **Testing:** Pytest (Backend: 169 tests, 88% coverage), Vitest & RTL (Frontend: 56 tests across 11 files), Playwright (E2E: 60 tests across Desktop Chrome, Mobile Chrome, Tablet).
+- **Security & Quality:** pip-audit (0 vulnerabilities), npm audit (0 high/critical vulnerabilities), Oxlint (0 errors), tsc (0 errors).
 - **DevOps:** Docker Compose with automated one-shot migration service, Nginx reverse proxy with security headers (CSP, HSTS, X-Frame-Options), GitHub Actions CI.
 
 ---
@@ -121,21 +121,21 @@ Web application will be live at `http://localhost:5173`.
 cd backend
 .\venv\Scripts\pytest -v --cov=app --cov-report=term-missing
 ```
-*Current test suite: 161/161 tests passing (89.01% total coverage; auth, security, state machine, tenant isolation, Tamil Nadu GIS, routing, deviation/rerouting, and RBAC matrix).*
+*Current test suite: 169/169 tests passing (88% total coverage; auth, security, state machine, tenant isolation, Track & Custody atomicity, Tamil Nadu GIS, Dijkstra/A*/2-Opt/OR-Tools routing, multi-vehicle dispatch, and RBAC matrix).*
 
 ### Frontend Component Tests (Vitest)
 ```bash
 cd frontend
 npm test
 ```
-*Current test suite: 52/52 tests passing across 11 test files.*
+*Current test suite: 56/56 tests passing across 11 test files.*
 
 ### End-to-End User Journeys (Playwright)
 ```bash
 cd frontend
 npx playwright test
 ```
-*Current test suite: 57/57 tests passing across Desktop Chrome (19), Mobile Chrome (19), and Tablet (19).*
+*Current test suite: 60/60 tests passing across Desktop Chrome (20), Mobile Chrome (20), and Tablet (20).*
 
 ### Security & Linter Verification
 ```bash

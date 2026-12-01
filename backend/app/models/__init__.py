@@ -49,6 +49,7 @@ from app.models.telemetry import DriverLocation, RouteAlert
 from app.models.notification import NotificationRecord
 from app.models.webhook import ApiKey, WebhookEndpoint, WebhookDelivery
 from app.models.logistics_company import LogisticsCompany
+from app.models.audit_log import AuditLog
 
 __all__ = [
     "Base",
@@ -104,5 +105,6 @@ __all__ = [
     "WebhookEndpoint",
     "WebhookDelivery",
     "LogisticsCompany",
+    "AuditLog",
 ]
 

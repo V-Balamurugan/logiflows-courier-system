@@ -14,6 +14,7 @@ from app.schemas.custody import (
     ChainVerificationRecord,
     CustodyChainVerificationResponse
 )
+from app.services.audit_service import record_audit_log
 from app.services.state_machine import ShipmentStateMachine
 from app.utils.qr_security import verify_secure_qr_payload
 
@@ -22,10 +23,15 @@ class CustodyService:
     SCAN_STATUS_MAPPING = {
         ScanType.PICKUP_VERIFICATION: ParcelStatus.PICKED_UP,
         ScanType.ORIGIN_INWARD: ParcelStatus.AT_ORIGIN_BRANCH,
+        ScanType.SORTING: ParcelStatus.SORTED,
+        ScanType.ORIGIN_HUB_INWARD: ParcelStatus.AT_ORIGIN_HUB,
         ScanType.HUB_OUTWARD: ParcelStatus.IN_TRANSIT,
+        ScanType.DEST_HUB_INWARD: ParcelStatus.AT_DESTINATION_HUB,
+        ScanType.BRANCH_OUTWARD: ParcelStatus.IN_TRANSIT,
         ScanType.DEST_INWARD: ParcelStatus.AT_DESTINATION_BRANCH,
         ScanType.OUT_FOR_DELIVERY: ParcelStatus.OUT_FOR_DELIVERY,
         ScanType.DELIVERY_CONFIRMATION: ParcelStatus.DELIVERED,
+        ScanType.RETURN_SCAN: ParcelStatus.RETURN_IN_TRANSIT,
     }
 
     @staticmethod
@@ -89,13 +95,24 @@ class CustodyService:
                 db.commit()
                 raise HTTPException(status_code=404, detail="Parcel not found")
 
-        # 4. Map Scan Type to Status
+        # 4. Duplicate scan_reference idempotency check
+        clean_ref = req.scan_reference.strip() if req.scan_reference else None
+        if clean_ref:
+            dup = db.query(CustodyScan).filter(CustodyScan.scan_reference == clean_ref).first()
+            if dup:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Duplicate custody scan reference '{clean_ref}' already processed.",
+                )
+
+        # 5. Map Scan Type to Status
         new_status = CustodyService.SCAN_STATUS_MAPPING.get(req.scan_type)
         if not new_status:
             scan_failed = CustodyScan(
                 parcel_id=parcel.id,
                 scanned_by_id=current_user.id,
                 branch_id=branch_id,
+                employee_role=current_user.role.value,
                 scan_type=req.scan_type,
                 is_successful=False,
                 failure_reason="Unsupported scan type",
@@ -107,9 +124,11 @@ class CustodyService:
             db.commit()
             raise HTTPException(status_code=400, detail="Unsupported scan type")
 
+        prev_custodian_id = parcel.current_custodian_id
+        prev_location = parcel.current_location
         location_desc = f"Branch #{branch_id}" if branch_id else f"Scanned by {current_user.full_name}"
 
-        # 5. Route Status Mutation Through Centralized State Machine
+        # 6. Route Status Mutation Through Centralized State Machine atomically (commit=False)
         try:
             ShipmentStateMachine.transition(
                 db=db,
@@ -121,7 +140,8 @@ class CustodyService:
                 branch_id=branch_id,
                 latitude=req.latitude,
                 longitude=req.longitude,
-                source="QR_SCAN"
+                source="QR_SCAN",
+                commit=False,
             )
         except HTTPException as exc:
             # Audit log failed scan attempt with transition error
@@ -129,6 +149,12 @@ class CustodyService:
                 parcel_id=parcel.id,
                 scanned_by_id=current_user.id,
                 branch_id=branch_id,
+                previous_custodian_id=prev_custodian_id,
+                new_custodian_id=current_user.id,
+                previous_location=prev_location,
+                new_location=location_desc,
+                employee_role=current_user.role.value,
+                vehicle_id=req.vehicle_id,
                 scan_type=req.scan_type,
                 is_successful=False,
                 failure_reason=str(exc.detail),
@@ -140,7 +166,14 @@ class CustodyService:
             db.commit()
             raise
 
-        # 6. Cryptographic Chain-of-Custody Hash Linking
+        # Update parcel active custody pointers atomically within the same transaction
+        parcel.current_custodian_id = current_user.id
+        if branch_id is not None:
+            parcel.current_branch_id = branch_id
+        if req.vehicle_id is not None:
+            parcel.current_vehicle_id = req.vehicle_id
+
+        # 7. Cryptographic Chain-of-Custody Hash Linking
         latest_scan = (
             db.query(CustodyScan)
             .filter(CustodyScan.parcel_id == parcel.id, CustodyScan.is_successful == True)
@@ -160,6 +193,14 @@ class CustodyService:
             parcel_id=parcel.id,
             scanned_by_id=current_user.id,
             branch_id=branch_id,
+            previous_custodian_id=prev_custodian_id,
+            new_custodian_id=current_user.id,
+            previous_location=prev_location,
+            new_location=location_desc,
+            employee_role=current_user.role.value,
+            vehicle_id=req.vehicle_id,
+            scan_reference=clean_ref,
+            evidence_reference=req.evidence_reference,
             scan_type=req.scan_type,
             is_successful=True,
             failure_reason=None,
@@ -171,8 +212,34 @@ class CustodyService:
             created_at=scan_time
         )
         db.add(scan_record)
+        org_id = parcel.origin_branch.organization_id if parcel.origin_branch else current_user.organization_id
+        record_audit_log(
+            db,
+            action=f"CUSTODY_SCAN_{req.scan_type.value}",
+            resource_type="PARCEL",
+            resource_id=parcel.tracking_number,
+            actor=current_user,
+            organization_id=org_id,
+            details={
+                "scan_type": req.scan_type.value,
+                "new_status": new_status.value,
+                "branch_id": branch_id,
+                "vehicle_id": req.vehicle_id,
+                "scan_reference": clean_ref,
+            },
+        )
         db.commit()
         db.refresh(scan_record)
+
+        ShipmentStateMachine.broadcast_milestone(
+            tracking_number=parcel.tracking_number,
+            to_status=new_status,
+            location=location_desc,
+            latitude=req.latitude,
+            longitude=req.longitude,
+            remarks=f"Custody verified via QR Scan ({req.scan_type.value}).",
+            timestamp=scan_time,
+        )
 
         return CustodyScanResponse(
             id=scan_record.id,
@@ -182,7 +249,15 @@ class CustodyService:
             new_parcel_status=new_status,
             scanned_by_id=current_user.id,
             scanned_by_name=current_user.full_name,
+            employee_role=scan_record.employee_role,
             branch_id=branch_id,
+            vehicle_id=scan_record.vehicle_id,
+            previous_custodian_id=scan_record.previous_custodian_id,
+            new_custodian_id=scan_record.new_custodian_id,
+            previous_location=scan_record.previous_location,
+            new_location=scan_record.new_location,
+            scan_reference=scan_record.scan_reference,
+            evidence_reference=scan_record.evidence_reference,
             notes=scan_record.notes,
             previous_hash=scan_record.previous_hash,
             record_hash=scan_record.record_hash,

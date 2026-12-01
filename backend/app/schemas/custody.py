@@ -9,6 +9,9 @@ class CustodyScanRequest(BaseModel):
     tracking_number: str = Field(..., min_length=5)
     scan_type: ScanType
     branch_id: Optional[int] = None
+    vehicle_id: Optional[int] = None
+    scan_reference: Optional[str] = Field(None, max_length=120)
+    evidence_reference: Optional[str] = Field(None, max_length=255)
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     notes: Optional[str] = None
@@ -53,7 +56,15 @@ class CustodyScanResponse(BaseModel):
     new_parcel_status: ParcelStatus
     scanned_by_id: int
     scanned_by_name: str
+    employee_role: Optional[str] = None
     branch_id: Optional[int] = None
+    vehicle_id: Optional[int] = None
+    previous_custodian_id: Optional[int] = None
+    new_custodian_id: Optional[int] = None
+    previous_location: Optional[str] = None
+    new_location: Optional[str] = None
+    scan_reference: Optional[str] = None
+    evidence_reference: Optional[str] = None
     notes: Optional[str] = None
     previous_hash: Optional[str] = None
     record_hash: Optional[str] = None

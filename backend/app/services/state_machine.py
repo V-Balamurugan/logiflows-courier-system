@@ -48,6 +48,10 @@ TRANSITION_TABLE: Dict[Tuple[ParcelStatus, ParcelStatus], TransitionRule] = {
         allowed_roles={UserRole.DELIVERY_AGENT, UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
         description="Agent confirmed pickup from consignor."
     ),
+    (ParcelStatus.PICKUP_SCHEDULED, ParcelStatus.PICKUP_FAILED): TransitionRule(
+        allowed_roles={UserRole.DELIVERY_AGENT, UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        description="Pickup attempt failed (sender unavailable or incorrect address)."
+    ),
     (ParcelStatus.PICKUP_SCHEDULED, ParcelStatus.CANCELLED): TransitionRule(
         allowed_roles={UserRole.CUSTOMER, UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
         description="Booking cancelled prior to physical pickup."
@@ -55,6 +59,14 @@ TRANSITION_TABLE: Dict[Tuple[ParcelStatus, ParcelStatus], TransitionRule] = {
     (ParcelStatus.PICKUP_SCHEDULED, ParcelStatus.BOOKED): TransitionRule(
         allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
         description="Pickup rescheduled; reverted to booked status."
+    ),
+    (ParcelStatus.PICKUP_FAILED, ParcelStatus.PICKUP_SCHEDULED): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        description="Rescheduled pickup attempt after prior failure."
+    ),
+    (ParcelStatus.PICKUP_FAILED, ParcelStatus.CANCELLED): TransitionRule(
+        allowed_roles={UserRole.CUSTOMER, UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        description="Booking cancelled following failed pickup."
     ),
 
     # From PICKED_UP
@@ -68,7 +80,31 @@ TRANSITION_TABLE: Dict[Tuple[ParcelStatus, ParcelStatus], TransitionRule] = {
         description="Direct local delivery dispatch following pickup."
     ),
 
-    # From AT_ORIGIN_BRANCH
+    # From AT_ORIGIN_BRANCH (supports both hub-based sorting and direct branch-to-branch)
+    (ParcelStatus.AT_ORIGIN_BRANCH, ParcelStatus.SORTED): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN, UserRole.DELIVERY_AGENT},
+        description="Parcel sorted at origin branch for hub or direct linehaul dispatch."
+    ),
+    (ParcelStatus.AT_ORIGIN_BRANCH, ParcelStatus.AT_ORIGIN_HUB): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN, UserRole.DELIVERY_AGENT},
+        description="Transferred from origin branch to regional origin sorting hub."
+    ),
+    (ParcelStatus.SORTED, ParcelStatus.AT_ORIGIN_HUB): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN, UserRole.DELIVERY_AGENT},
+        description="Sorted parcel received at regional origin hub."
+    ),
+    (ParcelStatus.SORTED, ParcelStatus.IN_TRANSIT): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        description="Dispatched from origin branch following sorting."
+    ),
+    (ParcelStatus.AT_ORIGIN_HUB, ParcelStatus.SORTED): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN, UserRole.DELIVERY_AGENT},
+        description="Sorted and consolidated at origin hub."
+    ),
+    (ParcelStatus.AT_ORIGIN_HUB, ParcelStatus.IN_TRANSIT): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        description="Dispatched from regional origin hub on intercity linehaul."
+    ),
     (ParcelStatus.AT_ORIGIN_BRANCH, ParcelStatus.IN_TRANSIT): TransitionRule(
         allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
         description="Dispatched from origin hub for inter-branch transit."
@@ -84,6 +120,14 @@ TRANSITION_TABLE: Dict[Tuple[ParcelStatus, ParcelStatus], TransitionRule] = {
     ),
 
     # From IN_TRANSIT
+    (ParcelStatus.IN_TRANSIT, ParcelStatus.AT_DESTINATION_HUB): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN, UserRole.DELIVERY_AGENT},
+        description="Linehaul arrived at regional destination sorting hub."
+    ),
+    (ParcelStatus.AT_DESTINATION_HUB, ParcelStatus.AT_DESTINATION_BRANCH): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN, UserRole.DELIVERY_AGENT},
+        description="Transferred from destination hub to final local delivery branch."
+    ),
     (ParcelStatus.IN_TRANSIT, ParcelStatus.AT_DESTINATION_BRANCH): TransitionRule(
         allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
         description="Inward scan upon arrival at destination branch."
@@ -158,12 +202,22 @@ TRANSITION_TABLE: Dict[Tuple[ParcelStatus, ParcelStatus], TransitionRule] = {
         allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
         description="Hold unresolved or damaged; initiating return."
     ),
+
+    # Return-to-origin lifecycle
+    (ParcelStatus.RETURN_TO_ORIGIN, ParcelStatus.RETURN_IN_TRANSIT): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN, UserRole.DELIVERY_AGENT},
+        description="Return parcel dispatched back toward origin branch."
+    ),
+    (ParcelStatus.RETURN_IN_TRANSIT, ParcelStatus.RETURNED_TO_SENDER): TransitionRule(
+        allowed_roles={UserRole.DELIVERY_AGENT, UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        description="Returned parcel handed back to original sender."
+    ),
 }
 
 TERMINAL_STATES = {
     ParcelStatus.DELIVERED,
     ParcelStatus.CANCELLED,
-    ParcelStatus.RETURN_TO_ORIGIN
+    ParcelStatus.RETURNED_TO_SENDER,
 }
 
 

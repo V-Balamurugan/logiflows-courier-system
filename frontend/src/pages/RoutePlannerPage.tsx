@@ -496,9 +496,13 @@ export const RoutePlannerPage: React.FC = () => {
                 <option value="MOTORCYCLE">Motorcycle</option>
                 <option value="SCOOTER">Scooter</option>
                 <option value="THREE_WHEELER">Three-Wheeler</option>
-                <option value="MINI_TRUCK">Mini Truck</option>
                 <option value="VAN">Delivery Van</option>
+                <option value="LIGHT_COMMERCIAL">Light Commercial</option>
+                <option value="MINI_TRUCK">Mini Truck</option>
+                <option value="MEDIUM_TRUCK">Medium Truck</option>
                 <option value="TRUCK">Truck</option>
+                <option value="HEAVY_TRUCK">Heavy Truck</option>
+                <option value="CONTAINER_TRUCK">Container Truck</option>
               </select>
             </div>
             <div>
@@ -556,10 +560,17 @@ export const RoutePlannerPage: React.FC = () => {
               </div>
 
               {routeResult.comparison && (
-                <p className="text-[11px] text-slate-600 font-mono">
-                  Original {routeResult.comparison.original_distance_km} km → Optimized{' '}
-                  {routeResult.comparison.optimized_distance_km} km
-                </p>
+                <div className="space-y-0.5 text-[11px] text-slate-600 font-mono">
+                  <p>
+                    Original {routeResult.comparison.original_distance_km} km → Optimized{' '}
+                    {routeResult.comparison.optimized_distance_km} km
+                  </p>
+                  {((routeResult.comparison.fuel_saved_liters ?? 0) > 0 || (routeResult.comparison.cost_saved_inr ?? 0) > 0) && (
+                    <p className="text-emerald-700">
+                      Est. Savings: {routeResult.comparison.fuel_saved_liters ?? 0} L · ₹{routeResult.comparison.cost_saved_inr ?? 0}
+                    </p>
+                  )}
+                </div>
               )}
 
               <div className="space-y-1">

@@ -21,6 +21,11 @@ class Branch(Base):
         nullable=True,
     )
     handling_capacity_kg = Column(Float, nullable=True)
+    sorting_capacity_per_hr = Column(Float, nullable=True)
+    storage_capacity_kg = Column(Float, nullable=True)
+    loading_capacity_kg = Column(Float, nullable=True)
+    operating_hours = Column(String(64), default="08:00-22:00", server_default="08:00-22:00", nullable=True)
+    serviceable_pincodes = Column(String(1000), nullable=True)
     address = Column(String(500), nullable=False)
     pincode = Column(String(20), nullable=False, index=True)
     city = Column(String(100), nullable=False, index=True)

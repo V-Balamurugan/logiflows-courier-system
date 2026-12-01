@@ -40,6 +40,7 @@ from app.services import geography_service
 from app.services.geocoding_service import GeocodingService, normalize_address
 from app.services.routing.base import STOP_SERVICE_MINUTES, VEHICLE_SPEED_KMH, Waypoint
 from app.services.routing.engine import RoutingEngine
+from app.services.routing.graph_solvers import estimate_fuel_and_cost_savings
 from app.services.routing.local import haversine_km
 from app.services.routing.osrm import OSRMAdapter
 
@@ -89,17 +90,41 @@ TRANSPORT_TARIFF_INR: Dict[VehicleType, Dict[str, float]] = {
         "toll_per_100km": 140.0,
         "fuel_surcharge_pct": 0.08,
     },
+    VehicleType.LIGHT_COMMERCIAL: {
+        "base": 330.0,
+        "per_km": 28.0,
+        "toll_per_100km": 175.0,
+        "fuel_surcharge_pct": 0.09,
+    },
     VehicleType.MINI_TRUCK: {
         "base": 420.0,
         "per_km": 32.0,
         "toll_per_100km": 210.0,
         "fuel_surcharge_pct": 0.10,
     },
+    VehicleType.MEDIUM_TRUCK: {
+        "base": 540.0,
+        "per_km": 37.0,
+        "toll_per_100km": 270.0,
+        "fuel_surcharge_pct": 0.11,
+    },
     VehicleType.TRUCK: {
         "base": 650.0,
         "per_km": 42.0,
         "toll_per_100km": 320.0,
         "fuel_surcharge_pct": 0.12,
+    },
+    VehicleType.HEAVY_TRUCK: {
+        "base": 820.0,
+        "per_km": 49.0,
+        "toll_per_100km": 390.0,
+        "fuel_surcharge_pct": 0.13,
+    },
+    VehicleType.CONTAINER_TRUCK: {
+        "base": 1050.0,
+        "per_km": 58.0,
+        "toll_per_100km": 450.0,
+        "fuel_surcharge_pct": 0.14,
     },
 }
 
@@ -257,7 +282,7 @@ def _compute_validation_metadata(
 
 
 def import_tamil_nadu_companies(
-    db: Session, csv_path: Optional[str] = None
+    db: Session, csv_path: Optional[str] = None, dry_run: bool = False
 ) -> ImportDatasetResponse:
     """Idempotently import, clean, validate, and enrich all Tamil Nadu logistics company rows."""
     target = Path(csv_path) if csv_path else DEFAULT_TN_CSV_PATH
@@ -270,7 +295,7 @@ def import_tamil_nadu_companies(
     # Count shared regional centroids across valid rows
     coord_counter: Counter = Counter()
     for row in raw_rows:
-        cin = (row.get("cin") or "").strip()
+        cin = " ".join((row.get("cin") or "").strip().split())
         if not cin:
             continue
         lat = _parse_float(row.get("latitude"))
@@ -283,27 +308,42 @@ def import_tamil_nadu_companies(
 
     inserted = 0
     updated = 0
+    skipped_duplicates = 0
+    outside_tn_count = 0
     total_rows = 0
     invalid_pin_count = 0
     seen_cins = set()
     new_objects: List[LogisticsCompany] = []
+    errors: List[str] = []
 
-    for row in raw_rows:
+    for row_idx, row in enumerate(raw_rows, start=2):
         total_rows += 1
-        cin = (row.get("cin") or "").strip()
-        company_name = (row.get("company_name") or "").strip()
-        if not cin or not company_name or cin in seen_cins:
+        cin = " ".join((row.get("cin") or "").strip().split())
+        company_name = " ".join((row.get("company_name") or "").strip().split())
+        if not cin or not company_name:
+            errors.append(f"Row {row_idx}: Missing CIN or company name")
+            continue
+        if cin in seen_cins:
+            skipped_duplicates += 1
+            errors.append(f"Row {row_idx}: Duplicate CIN {cin}")
             continue
         seen_cins.add(cin)
 
         lat = _parse_float(row.get("latitude"))
         lng = _parse_float(row.get("longitude"))
-        state = (row.get("state") or "Tamil Nadu").strip()
-        validate_tamil_nadu_point(lat, lng, state=state, label=f"Company {cin}")
+        state = " ".join((row.get("state") or "Tamil Nadu").strip().split())
+        try:
+            validate_tamil_nadu_point(lat, lng, state=state, label=f"Company {cin}")
+        except HTTPException as exc:
+            outside_tn_count += 1
+            if not dry_run:
+                raise
+            errors.append(f"Row {row_idx} ({cin}): {exc.detail}")
+            continue
 
-        address = (row.get("registered_address") or "").strip()
+        address = " ".join((row.get("registered_address") or "").strip().split())
         pincode = (row.get("pincode") or "").strip()
-        demo_city = (row.get("demo_city") or "").strip()
+        demo_city = " ".join((row.get("demo_city") or "").strip().split())
         gps_method = (row.get("gps_method") or "").strip()
         gps_is_synthetic = _parse_bool(row.get("gps_is_synthetic", "true"))
         is_fallback = gps_method == FALLBACK_GPS_METHOD
@@ -351,32 +391,39 @@ def import_tamil_nadu_companies(
 
         existing = existing_by_cin.get(cin)
         if existing is not None:
-            # Preserve any manual operational pin already verified by an authorized user
-            preserve_verified = existing.verification_status == "VERIFIED" and existing.resolved_latitude is not None
-            for key, val in fields.items():
-                if preserve_verified and key in {"coordinate_source", "verification_status", "geocoding_confidence"}:
-                    continue
-                setattr(existing, key, val)
+            if not dry_run:
+                # Preserve any manual operational pin already verified by an authorized user
+                preserve_verified = existing.verification_status == "VERIFIED" and existing.resolved_latitude is not None
+                for key, val in fields.items():
+                    if preserve_verified and key in {"coordinate_source", "verification_status", "geocoding_confidence"}:
+                        continue
+                    setattr(existing, key, val)
             updated += 1
         else:
-            obj = LogisticsCompany(**fields)
-            new_objects.append(obj)
-            existing_by_cin[cin] = obj
+            if not dry_run:
+                obj = LogisticsCompany(**fields)
+                new_objects.append(obj)
+                existing_by_cin[cin] = obj
             inserted += 1
 
-    if new_objects:
-        db.add_all(new_objects)
-    db.commit()
+    if not dry_run:
+        if new_objects:
+            db.add_all(new_objects)
+        db.commit()
 
     total_in_db = int(db.query(func.count(LogisticsCompany.id)).scalar() or 0)
     return ImportDatasetResponse(
         csv_path=str(target),
+        dry_run=dry_run,
         total_rows_read=total_rows,
         inserted=inserted,
         updated=updated,
+        skipped_duplicates=skipped_duplicates,
+        outside_tn_count=outside_tn_count,
         total_in_database=total_in_db,
         invalid_pincode_count=invalid_pin_count,
         duplicate_coord_hubs=sum(1 for cnt in coord_counter.values() if cnt > 1),
+        errors=errors[:50],
     )
 
 
@@ -1031,15 +1078,19 @@ def compute_company_route(
         opt_d_km = round(_matrix_cost(stop_sequence, dist_matrix, id_to_idx) / 1000.0, 2)
         orig_dur_min = round(_matrix_cost(original_seq, dur_matrix, id_to_idx) / 60.0, 1)
         opt_dur_min = round(_matrix_cost(stop_sequence, dur_matrix, id_to_idx) / 60.0, 1)
+        dist_saved = round(max(0.0, orig_d_km - opt_d_km), 2)
+        fuel_saved, cost_saved = estimate_fuel_and_cost_savings(dist_saved, vehicle_type)
         comparison = MultiStopComparison(
             original_stop_order=[c.id for c in original_seq],
             optimized_stop_order=[c.id for c in stop_sequence],
             original_distance_km=orig_d_km,
             optimized_distance_km=opt_d_km,
-            distance_saved_km=round(max(0.0, orig_d_km - opt_d_km), 2),
+            distance_saved_km=dist_saved,
             original_duration_min=orig_dur_min,
             optimized_duration_min=opt_dur_min,
             time_saved_min=round(max(0.0, orig_dur_min - opt_dur_min), 1),
+            fuel_saved_liters=fuel_saved,
+            cost_saved_inr=cost_saved,
             optimization_runtime_ms=round((time.perf_counter() - t0) * 1000.0, 2),
             matrix_source=matrix_src,
         )

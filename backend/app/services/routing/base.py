@@ -32,8 +32,12 @@ VEHICLE_SPEED_KMH = {
     VehicleType.SCOOTER: 26.0,
     VehicleType.THREE_WHEELER: 32.0,
     VehicleType.VAN: 38.0,
+    VehicleType.LIGHT_COMMERCIAL: 40.0,
     VehicleType.MINI_TRUCK: 42.0,
+    VehicleType.MEDIUM_TRUCK: 45.0,
     VehicleType.TRUCK: 48.0,
+    VehicleType.HEAVY_TRUCK: 46.0,
+    VehicleType.CONTAINER_TRUCK: 44.0,
 }
 
 ORS_PROFILES = {
@@ -42,8 +46,12 @@ ORS_PROFILES = {
     VehicleType.SCOOTER: "driving-car",
     VehicleType.THREE_WHEELER: "driving-car",
     VehicleType.VAN: "driving-car",
+    VehicleType.LIGHT_COMMERCIAL: "driving-car",
     VehicleType.MINI_TRUCK: "driving-hgv",
+    VehicleType.MEDIUM_TRUCK: "driving-hgv",
     VehicleType.TRUCK: "driving-hgv",
+    VehicleType.HEAVY_TRUCK: "driving-hgv",
+    VehicleType.CONTAINER_TRUCK: "driving-hgv",
 }
 
 RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}

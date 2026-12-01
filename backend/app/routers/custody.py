@@ -1,5 +1,5 @@
-from typing import List
-from fastapi import APIRouter, Depends, status, HTTPException
+from typing import List, Optional
+from fastapi import APIRouter, Depends, status, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
@@ -8,12 +8,13 @@ from app.schemas.custody import (
     CustodyScanResponse,
     CustodyChainVerificationResponse
 )
+from app.models.audit_log import AuditLog
 from app.models.user import User
 from app.models.custody import CustodyScan
 from app.models.parcel import Parcel
 from app.models.enums import UserRole
 from app.services.custody_service import CustodyService
-from app.dependencies.auth_deps import require_staff, get_current_user
+from app.dependencies.auth_deps import require_staff, require_org_admin, resolve_scoped_org_id, get_current_user
 
 router = APIRouter(prefix="/custody", tags=["QR Custody"])
 
@@ -62,13 +63,55 @@ def get_custody_history(
         {
             "id": s.id,
             "scan_type": s.scan_type.value,
+            "is_successful": s.is_successful,
+            "failure_reason": s.failure_reason,
             "scanned_by": s.scanned_by.full_name if s.scanned_by else None,
+            "employee_role": s.employee_role,
+            "previous_custodian_id": s.previous_custodian_id,
+            "new_custodian_id": s.new_custodian_id,
+            "previous_location": s.previous_location,
+            "new_location": s.new_location,
             "branch": s.branch.branch_name if s.branch else None,
+            "branch_id": s.branch_id,
+            "vehicle_id": s.vehicle_id,
+            "scan_reference": s.scan_reference,
+            "evidence_reference": s.evidence_reference,
             "latitude": s.latitude,
             "longitude": s.longitude,
             "notes": s.notes,
             "created_at": s.created_at
         }
         for s in scans
+    ]
+
+
+@router.get("/audit-logs")
+def list_audit_logs(
+    limit: int = Query(50, ge=1, le=200),
+    action: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_org_admin),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
+):
+    """Returns append-only security and custody audit logs scoped to the active company."""
+    query = db.query(AuditLog)
+    if scoped_org_id is not None:
+        query = query.filter(AuditLog.organization_id == scoped_org_id)
+    if action:
+        query = query.filter(AuditLog.action.ilike(f"%{action.strip()}%"))
+    logs = query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(limit).all()
+    return [
+        {
+            "id": log.id,
+            "organization_id": log.organization_id,
+            "actor_id": log.actor_id,
+            "actor_role": log.actor_role,
+            "action": log.action,
+            "resource_type": log.resource_type,
+            "resource_id": log.resource_id,
+            "details": log.details,
+            "created_at": log.created_at,
+        }
+        for log in logs
     ]
 
