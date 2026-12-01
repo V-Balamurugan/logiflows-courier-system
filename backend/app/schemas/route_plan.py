@@ -64,6 +64,30 @@ class RouteProvenance(BaseModel):
     version: str = "2.0.0"
 
 
+class RouteStep(BaseModel):
+    """Turn-by-turn maneuver instruction returned by a road routing provider."""
+
+    instruction: str
+    maneuver_type: str = "continue"
+    maneuver_modifier: Optional[str] = None
+    road_name: str = ""
+    distance_m: float = Field(default=0.0, ge=0.0)
+    duration_s: float = Field(default=0.0, ge=0.0)
+    location: Optional[List[float]] = None  # [lat, lng]
+
+
+class AlternativeRouteResult(BaseModel):
+    """Alternative road route option with distance, duration, road summary, and geometry."""
+
+    route_index: int
+    distance_m: float = Field(..., ge=0.0)
+    duration_s: float = Field(..., ge=0.0)
+    geometry: List[List[float]] = Field(default_factory=list)
+    road_names: List[str] = Field(default_factory=list)
+    steps: List[RouteStep] = Field(default_factory=list)
+    label: str = "Alternative Route"
+
+
 class RoutePlanResult(BaseModel):
     """Standardized normalized contract returned by all routing optimization providers."""
 
@@ -81,6 +105,10 @@ class RoutePlanResult(BaseModel):
     warnings: List[str] = Field(default_factory=list)
     provenance: RouteProvenance
     baseline_distance_m: float = 0.0
+    steps: List[RouteStep] = Field(default_factory=list)
+    alternatives: List[AlternativeRouteResult] = Field(default_factory=list)
+    matrix_used: bool = False
+    algorithm_notes: Optional[str] = None
 
     # Backward compatibility properties for existing RouteComputationResult callers
     @property

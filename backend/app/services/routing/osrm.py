@@ -8,12 +8,14 @@ import httpx
 from app.core.config import settings
 from app.models.enums import VehicleType
 from app.schemas.route_plan import (
+    AlternativeRouteResult,
     DistanceBasis,
     OptimizationStatus,
     PerStopETAResult,
     RouteLegResult,
     RoutePlanResult,
     RouteProvenance,
+    RouteStep,
 )
 from app.services.routing.base import (
     STOP_SERVICE_MINUTES,
@@ -25,6 +27,60 @@ from app.services.routing.local import LocalHaversineOptimizer
 from app.services.routing.ors import _request_with_retry
 
 logger = logging.getLogger(__name__)
+
+
+def _format_maneuver_instruction(step: dict) -> RouteStep:
+    """Convert an OSRM step object into a clean turn-by-turn navigation instruction."""
+    maneuver = step.get("maneuver") or {}
+    m_type = str(maneuver.get("type") or "continue").lower()
+    modifier = maneuver.get("modifier")
+    road_name = str(step.get("name") or step.get("ref") or "").strip()
+    road_suffix = f" onto {road_name}" if road_name else ""
+
+    if m_type == "depart":
+        text = f"Depart{road_suffix}"
+    elif m_type == "arrive":
+        text = f"Arrive at destination{f' ({road_name})' if road_name else ''}"
+    elif m_type in {"roundabout", "rotary"}:
+        exit_num = maneuver.get("exit")
+        exit_str = f" take exit {exit_num}" if exit_num else ""
+        text = f"Enter roundabout and{exit_str}{road_suffix}".strip()
+    elif m_type == "turn" and modifier:
+        text = f"Turn {modifier}{road_suffix}"
+    elif m_type == "fork" and modifier:
+        text = f"Keep {modifier} at fork{road_suffix}"
+    elif modifier and "uturn" in str(modifier).lower():
+        text = f"Make a U-turn{road_suffix}"
+    elif modifier:
+        text = f"{m_type.title()} {modifier}{road_suffix}"
+    else:
+        text = f"Continue{road_suffix}"
+
+    raw_loc = maneuver.get("location")
+    loc = [round(float(raw_loc[1]), 6), round(float(raw_loc[0]), 6)] if isinstance(raw_loc, list) and len(raw_loc) >= 2 else None
+    return RouteStep(
+        instruction=text,
+        maneuver_type=m_type,
+        maneuver_modifier=str(modifier) if modifier else None,
+        road_name=road_name,
+        distance_m=max(0.0, float(step.get("distance", 0.0))),
+        duration_s=max(0.0, float(step.get("duration", 0.0))),
+        location=loc,
+    )
+
+
+def _extract_steps_and_roads(route_obj: dict) -> Tuple[List[RouteStep], List[str]]:
+    steps: List[RouteStep] = []
+    roads: List[str] = []
+    seen_roads = set()
+    for leg in route_obj.get("legs") or []:
+        for raw_step in leg.get("steps") or []:
+            parsed = _format_maneuver_instruction(raw_step)
+            steps.append(parsed)
+            if parsed.road_name and parsed.road_name not in seen_roads:
+                seen_roads.add(parsed.road_name)
+                roads.append(parsed.road_name)
+    return steps, roads
 
 
 class OSRMAdapter(BaseRoutingProvider):
@@ -94,15 +150,22 @@ class OSRMAdapter(BaseRoutingProvider):
 
         coords = [f"{start[1]},{start[0]}"] + [f"{wp.longitude},{wp.latitude}" for wp in waypoints]
         normalized_obj = (objective or "FASTEST").strip().upper()
+        alternatives_list: List[AlternativeRouteResult] = []
+        algo_note: Optional[str] = None
 
         try:
             with httpx.Client(timeout=self.timeout_seconds, transport=self.transport) as client:
-                if normalized_obj == "MANUAL":
-                    if return_to_hub:
+                if normalized_obj in {"MANUAL", "SHORTEST", "SHORTEST_DISTANCE"} or len(waypoints) == 1:
+                    if return_to_hub and normalized_obj == "MANUAL":
                         coords.append(f"{start[1]},{start[0]}")
                     coord_str = ";".join(coords)
                     url = f"{self.base_url}/route/v1/driving/{coord_str}"
-                    params = {"overview": "full", "geometries": "geojson"}
+                    params = {
+                        "overview": "full",
+                        "geometries": "geojson",
+                        "steps": "true",
+                        "alternatives": "true",
+                    }
                     resp = _request_with_retry(
                         client,
                         "GET",
@@ -115,7 +178,48 @@ class OSRMAdapter(BaseRoutingProvider):
                     routes = data.get("routes") or []
                     if not routes:
                         raise ValueError("OSRM route returned empty routes")
-                    route_obj = routes[0]
+
+                    for r_idx, cand in enumerate(routes):
+                        cand_raw = cand.get("geometry", {}).get("coordinates") or []
+                        cand_geom = [
+                            [round(float(pt[1]), 6), round(float(pt[0]), 6)]
+                            for pt in cand_raw
+                            if len(pt) >= 2
+                        ]
+                        cand_steps, cand_roads = _extract_steps_and_roads(cand)
+                        alternatives_list.append(
+                            AlternativeRouteResult(
+                                route_index=r_idx,
+                                distance_m=float(cand.get("distance", 0.0)),
+                                duration_s=float(cand.get("duration", 0.0)),
+                                geometry=cand_geom,
+                                road_names=cand_roads[:6],
+                                steps=cand_steps,
+                                label=(
+                                    f"Route {r_idx + 1}: via {cand_roads[0]}"
+                                    if cand_roads
+                                    else f"Route Option {r_idx + 1}"
+                                ),
+                            )
+                        )
+
+                    if normalized_obj in {"SHORTEST", "SHORTEST_DISTANCE"} and len(routes) > 1:
+                        selected_idx = min(
+                            range(len(routes)),
+                            key=lambda i: float(routes[i].get("distance", float("inf"))),
+                        )
+                        route_obj = routes[selected_idx]
+                        algo_note = (
+                            "Selected shortest road-distance route among OSRM alternatives; "
+                            "standard OSRM car profile uses travel-time hierarchy."
+                        )
+                    else:
+                        selected_idx = min(
+                            range(len(routes)),
+                            key=lambda i: float(routes[i].get("duration", float("inf"))),
+                        )
+                        route_obj = routes[selected_idx] if normalized_obj != "MANUAL" else routes[0]
+                        algo_note = "Selected fastest road route via OSRM /route/v1/driving."
                     ordered_indices = list(range(len(waypoints)))
                 else:
                     coord_str = ";".join(coords)
@@ -125,6 +229,7 @@ class OSRMAdapter(BaseRoutingProvider):
                         "roundtrip": "true" if return_to_hub else "false",
                         "overview": "full",
                         "geometries": "geojson",
+                        "steps": "true",
                     }
                     if not return_to_hub:
                         params["destination"] = "any"
@@ -142,12 +247,12 @@ class OSRMAdapter(BaseRoutingProvider):
                     if not trips or len(osrm_waypoints) != len(waypoints) + 1:
                         raise ValueError("OSRM trip response missing trips or waypoints")
                     route_obj = trips[0]
-                    # Map OSRM waypoint_index back to input stop indices
                     indexed_order = [
                         (int(osrm_waypoints[i + 1]["waypoint_index"]), i) for i in range(len(waypoints))
                     ]
                     indexed_order.sort(key=lambda pair: pair[0])
                     ordered_indices = [pair[1] for pair in indexed_order]
+                    algo_note = "Multi-stop sequence solved via OSRM /trip/v1/driving heuristic."
 
             self.circuit_breaker.record_success()
         except Exception as exc:
@@ -158,6 +263,7 @@ class OSRMAdapter(BaseRoutingProvider):
         road_geometry: List[List[float]] = [
             [round(float(pt[1]), 6), round(float(pt[0]), 6)] for pt in raw_geom if len(pt) >= 2
         ]
+        parsed_steps, _ = _extract_steps_and_roads(route_obj)
         legs_data = route_obj.get("legs") or []
         expected_legs = len(ordered_indices) + (1 if return_to_hub else 0)
         if len(legs_data) != expected_legs:
@@ -224,4 +330,68 @@ class OSRMAdapter(BaseRoutingProvider):
                 version="v5",
             ),
             baseline_distance_m=baseline_plan.baseline_distance_m,
+            steps=parsed_steps,
+            alternatives=alternatives_list,
+            algorithm_notes=algo_note,
         )
+
+    def compute_distance_duration_matrix(
+        self, points: Sequence[Tuple[float, float]]
+    ) -> Optional[Tuple[List[List[float]], List[List[float]]]]:
+        """Query OSRM /table/v1/driving for asymmetric road distance (m) and duration (s) matrices."""
+        if len(points) < 2 or len(points) > 25 or not self.circuit_breaker.can_execute():
+            return None
+        coord_str = ";".join(f"{lng},{lat}" for lat, lng in points)
+        url = f"{self.base_url}/table/v1/driving/{coord_str}"
+        try:
+            with httpx.Client(timeout=self.timeout_seconds, transport=self.transport) as client:
+                resp = _request_with_retry(
+                    client,
+                    "GET",
+                    url,
+                    max_retries=self.max_retries,
+                    sleep_fn=self.sleep_fn,
+                    params={"annotations": "distance,duration"},
+                )
+                data = resp.json()
+                distances = data.get("distances")
+                durations = data.get("durations")
+                if not distances or not durations:
+                    return None
+                return distances, durations
+        except Exception as exc:
+            logger.debug("OSRM /table matrix unavailable: %s", exc)
+            return None
+
+    def match_gps_trace(
+        self,
+        points: Sequence[Tuple[float, float]],
+        radiuses_m: Optional[Sequence[float]] = None,
+    ) -> Optional[Tuple[float, float]]:
+        """Map-match recent GPS breadcrumb trace to OSRM road network, returning latest matched (lat, lng)."""
+        if len(points) < 2 or not self.circuit_breaker.can_execute():
+            return None
+        coord_str = ";".join(f"{lng},{lat}" for lat, lng in points[-10:])
+        url = f"{self.base_url}/match/v1/driving/{coord_str}"
+        params = {"overview": "false", "tidy": "true"}
+        if radiuses_m and len(radiuses_m) >= len(points[-10:]):
+            params["radiuses"] = ";".join(str(max(5.0, min(50.0, float(r)))) for r in radiuses_m[-10:])
+        try:
+            with httpx.Client(timeout=min(2.5, self.timeout_seconds), transport=self.transport) as client:
+                resp = _request_with_retry(
+                    client,
+                    "GET",
+                    url,
+                    max_retries=0,
+                    sleep_fn=self.sleep_fn,
+                    params=params,
+                )
+                data = resp.json()
+                tracepoints = data.get("tracepoints") or []
+                for tp in reversed(tracepoints):
+                    if tp and tp.get("location") and len(tp["location"]) >= 2:
+                        lng, lat = float(tp["location"][0]), float(tp["location"][1])
+                        return (round(lat, 6), round(lng, 6))
+        except Exception as exc:
+            logger.debug("OSRM map-match unavailable: %s", exc)
+        return None
