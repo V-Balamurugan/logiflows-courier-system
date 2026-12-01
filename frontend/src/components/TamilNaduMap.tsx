@@ -286,15 +286,15 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
             interactive: false,
             style: {
               color: 'transparent',
-              fillColor: '#f4ebe0',
-              fillOpacity: 0.82,
+              fillColor: '#cbd5e1',
+              fillOpacity: 0.72,
             },
           }).addTo(bLayer);
         } else if (ftype === 'state_boundary') {
           (L as any).geoJSON(feat, {
             interactive: false,
             style: {
-              color: '#c4532d',
+              color: '#2563eb',
               weight: 2.5,
               opacity: 0.9,
               fillOpacity: 0.0,

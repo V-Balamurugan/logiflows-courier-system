@@ -1,558 +1,428 @@
-import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  Package,
-  Truck,
+  Building2,
   CheckCircle2,
   Clock,
-  AlertTriangle,
-  Users,
-  TrendingUp,
-  PackagePlus,
-  QrCode,
-  ArrowRight,
-  GitBranch,
+  ExternalLink,
   Navigation,
+  Package,
+  PackagePlus,
+  Radio,
   RefreshCw,
-  Eye,
-  Activity,
-  Layers,
-  ChevronRight
+  Truck,
 } from 'lucide-react';
-import { analyticsApi, parcelApi, routeApi, branchApi } from '../api';
-import { useAuth } from '../contexts/AuthContext';
-import { DashboardStats, Parcel, DeliveryRoute, Branch } from '../types';
-import { MetricCard } from '../design-system/components/MetricCard';
+import { analyticsApi, geographyApi, parcelApi, routeApi, tnCompaniesApi } from '../api';
 import { StatusBadge } from '../design-system/components/StatusBadge';
-import { LogisticsFlow, LOGISTICS_STAGES } from '../design-system/diagrams/LogisticsFlow';
-import { DetailDrawer } from '../design-system/components/DetailDrawer';
-import { PageHeader } from '../design-system/layouts/PageHeader';
-import { EmptyState } from '../design-system/components/EmptyState';
+import { ActiveVehiclePosition, TamilNaduMap } from '../components/TamilNaduMap';
+import { useAuth } from '../contexts/AuthContext';
+import { DashboardStats, DeliveryRoute, LogisticsCompany, Parcel } from '../types';
 
 export const DashboardPage: React.FC = () => {
   const { user } = useAuth();
-  const navigate = useNavigate();
+  const role = user?.role;
+  const isStaff = role !== 'CUSTOMER';
+  const isDispatcherOrAdmin =
+    role === 'SUPER_ADMIN' || role === 'ORG_ADMIN' || role === 'BRANCH_MANAGER';
 
   const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [recentParcels, setRecentParcels] = useState<Parcel[]>([]);
+  const [parcels, setParcels] = useState<Parcel[]>([]);
   const [activeRoutes, setActiveRoutes] = useState<DeliveryRoute[]>([]);
-  const [branches, setBranches] = useState<Branch[]>([]);
+  const [selectedRouteId, setSelectedRouteId] = useState<number | null>(null);
+  const [boundaryGeoJson, setBoundaryGeoJson] = useState<any>(null);
+  const [sampleCompanies, setSampleCompanies] = useState<LogisticsCompany[]>([]);
+  const [showCompaniesOnMap, setShowCompaniesOnMap] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Interactive Flow filter
-  const [selectedStageId, setSelectedStageId] = useState<string | null>(null);
-  const [filterStatusKeys, setFilterStatusKeys] = useState<string[]>([]);
+  const loadData = useCallback(
+    async (isManual = false) => {
+      if (isManual) setRefreshing(true);
+      else setLoading(true);
+      setError(null);
 
-  // Selected Parcel for Detail Drawer
-  const [selectedParcel, setSelectedParcel] = useState<Parcel | null>(null);
+      try {
+        const [statsRes, parcelsRes, routesRes, boundaryRes] = await Promise.all([
+          analyticsApi.getDashboard().catch(() => null),
+          parcelApi.list({ search: '' }).catch(() => []),
+          isStaff ? routeApi.listActive().catch(() => []) : Promise.resolve([]),
+          geographyApi.getTamilNaduBoundary?.().catch(() => null) ?? Promise.resolve(null),
+        ]);
 
-  const loadData = async (isManualRefresh = false) => {
-    if (isManualRefresh) setRefreshing(true);
-    else setLoading(true);
-    setError(null);
-
-    try {
-      const [statsData, parcelsData, routesData, branchesData] = await Promise.all([
-        analyticsApi.getDashboard().catch(() => null),
-        parcelApi.list({ search: '' }).catch(() => []),
-        routeApi.list().catch(() => []),
-        branchApi.list().catch(() => []),
-      ]);
-
-      setStats(statsData);
-      setRecentParcels(parcelsData);
-      setActiveRoutes(routesData);
-      setBranches(branchesData);
-    } catch (err: any) {
-      console.error('Failed to load dashboard metrics', err);
-      setError('Unable to load real-time operational telemetry. Please check API connection.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
+        setStats(statsRes);
+        setParcels(parcelsRes);
+        setActiveRoutes(routesRes);
+        if (routesRes.length > 0 && selectedRouteId === null) {
+          setSelectedRouteId(routesRes[0].id);
+        }
+        if (boundaryRes) setBoundaryGeoJson(boundaryRes);
+      } catch {
+        setError('Unable to load operational overview data. Please retry.');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [isStaff, selectedRouteId]
+  );
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
 
-  const role = user?.role;
+  // Only load clustered company sample when explicitly toggled on Overview map
+  useEffect(() => {
+    if (!showCompaniesOnMap || sampleCompanies.length > 0) return;
+    tnCompaniesApi
+      .getMapPoints({ exclude_fallback: true, limit: 150 })
+      .then((pts) => setSampleCompanies(pts))
+      .catch(() => {});
+  }, [showCompaniesOnMap, sampleCompanies.length]);
 
-  // Compute status counts map from stats.status_breakdown or parcels
-  const statusCountsMap: Record<string, number> = {};
-  if (stats?.status_breakdown) {
-    stats.status_breakdown.forEach((item) => {
-      statusCountsMap[item.status] = item.count;
-    });
-  } else if (recentParcels.length > 0) {
-    recentParcels.forEach((p) => {
-      statusCountsMap[p.delivery_status] = (statusCountsMap[p.delivery_status] || 0) + 1;
-    });
-  }
+  const activeShipmentsCount = useMemo(
+    () =>
+      parcels.filter((p) =>
+        ['BOOKED', 'PICKUP_SCHEDULED', 'PICKED_UP', 'AT_ORIGIN_BRANCH', 'IN_TRANSIT', 'AT_DESTINATION_BRANCH', 'OUT_FOR_DELIVERY'].includes(
+          p.delivery_status
+        )
+      ).length,
+    [parcels]
+  );
 
-  // Handle stage selection in the interactive logistics flow
-  const handleSelectStage = (stageId: string, statusKeys: string[]) => {
-    if (!stageId || selectedStageId === stageId) {
-      setSelectedStageId(null);
-      setFilterStatusKeys([]);
-    } else {
-      setSelectedStageId(stageId);
-      setFilterStatusKeys(statusKeys);
+  const deliveredTodayCount = useMemo(() => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayMatches = parcels.filter(
+      (p) => p.delivery_status === 'DELIVERED' && (p.actual_delivery_date || p.booking_date || '').startsWith(todayStr)
+    ).length;
+    return todayMatches || stats?.delivered_parcels || 0;
+  }, [parcels, stats?.delivered_parcels]);
+
+  const vehiclesOnRouteCount = useMemo(
+    () => activeRoutes.filter((r) => r.status === 'IN_PROGRESS' || r.status === 'DISPATCHED').length,
+    [activeRoutes]
+  );
+
+  const selectedRoute = useMemo(
+    () => activeRoutes.find((r) => r.id === selectedRouteId) || activeRoutes[0] || null,
+    [activeRoutes, selectedRouteId]
+  );
+
+  const selectedRouteGeometry = useMemo(() => {
+    return selectedRoute?.geometry_points || [];
+  }, [selectedRoute]);
+
+  const activeVehicleMarker: ActiveVehiclePosition | null = useMemo(() => {
+    if (!selectedRoute || selectedRoute.current_latitude == null || selectedRoute.current_longitude == null) {
+      return null;
     }
-  };
-
-  // Filtered parcels based on interactive stage selection
-  const filteredParcels = filterStatusKeys.length > 0
-    ? recentParcels.filter((p) => filterStatusKeys.includes(p.delivery_status))
-    : recentParcels;
-
-  // Active routes summary
-  const inProgressRoutes = activeRoutes.filter((r) => r.status === 'IN_PROGRESS');
-  const dispatchedRoutes = activeRoutes.filter((r) => r.status === 'DISPATCHED');
-  const plannedRoutes = activeRoutes.filter((r) => r.status === 'PLANNED');
+    return {
+      latitude: selectedRoute.current_latitude,
+      longitude: selectedRoute.current_longitude,
+      label: `${selectedRoute.vehicle_number || selectedRoute.route_code} · Live`,
+      isSimulated: false,
+      lastUpdated: selectedRoute.last_telemetry_at ?? undefined,
+    };
+  }, [selectedRoute]);
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center h-80 space-y-3">
-        <div className="w-8 h-8 border-3 border-[var(--accent)] border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-xs font-mono text-[var(--ink-muted)] tracking-wider uppercase">
-          Initializing Logistics Command Center...
-        </p>
+      <div className="flex flex-col items-center justify-center h-64 space-y-3">
+        <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+        <p className="text-xs font-mono text-slate-500">Loading Operations Overview…</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-200">
-      {/* Editorial Page Header */}
-      <PageHeader
-        title="Operations Dashboard"
-        subtitle="Real-time multi-branch dispatch telemetry, animated parcel lifecycle tracking, and route progression."
-        breadcrumbs={[
-          { label: 'LogiFlows', path: '/dashboard' },
-          { label: 'Control Room' },
-        ]}
-        badge={
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[var(--accent-2-subtle)] text-[var(--accent-2)] border border-[#C4DFC6]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#558A59] animate-ping" />
-            TELEMETRY LIVE
-          </span>
-        }
-        actions={
-          <>
-            <button
-              type="button"
-              onClick={() => loadData(true)}
-              disabled={refreshing}
-              className="p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors cursor-pointer"
-              title="Refresh Telemetry"
-              style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
-            >
-              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-[var(--accent)]' : ''}`} />
-            </button>
+    <div className="space-y-6">
+      {/* Section A — Clean Overview Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">
+            Operations Overview
+          </h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            {user?.organization_id
+              ? `Organization #${user.organization_id}${user.branch_id ? ` · Branch #${user.branch_id}` : ''} · Tamil Nadu Operations`
+              : 'Tamil Nadu Courier & Route Operations'}
+          </p>
+        </div>
 
-            {role !== 'DELIVERY_AGENT' && (
-              <Link
-                to="/book-parcel"
-                className="px-3.5 py-2 rounded-xl bg-[#B76E43] hover:bg-[#9E5B33] text-white font-mono font-semibold text-xs flex items-center gap-1.5 transition-colors"
-                style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
-              >
-                <PackagePlus className="w-3.5 h-3.5" />
-                <span>Book Consignment</span>
-              </Link>
-            )}
-
-            {role !== 'CUSTOMER' && (
-              <Link
-                to="/routes"
-                className="px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-2)] text-[var(--ink)] font-mono font-semibold text-xs flex items-center gap-1.5 transition-colors"
-                style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
-              >
-                <Navigation className="w-3.5 h-3.5 text-[var(--accent)]" />
-                <span>Route Workbench</span>
-              </Link>
-            )}
-
-            {role !== 'CUSTOMER' && (
-              <Link
-                to="/qr-scanner"
-                className="px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-2)] text-[var(--ink)] font-mono font-semibold text-xs flex items-center gap-1.5 transition-colors"
-                style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
-              >
-                <QrCode className="w-3.5 h-3.5" />
-                <span>Custody Scan</span>
-              </Link>
-            )}
-          </>
-        }
-      />
+        <button
+          type="button"
+          onClick={() => loadData(true)}
+          disabled={refreshing}
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer self-start sm:self-auto"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-blue-600' : ''}`} />
+          Refresh
+        </button>
+      </div>
 
       {error && (
-        <div className="p-4 rounded-xl border border-[#E6BCB8] bg-[var(--accent-subtle)] text-[var(--accent)] text-xs font-mono flex items-center justify-between">
+        <div
+          role="alert"
+          className="p-3.5 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs flex items-center justify-between"
+        >
           <span>{error}</span>
-          <button onClick={() => loadData(true)} className="underline font-bold">Retry</button>
+          <button type="button" onClick={() => loadData(true)} className="font-semibold underline cursor-pointer">
+            Retry
+          </button>
         </div>
       )}
 
-      {/* Primary KPI Metrics Grid */}
-      {stats && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <MetricCard
-            title="Total Consignments"
-            value={stats.total_parcels}
-            subtitle="Authoritative volume processed"
-            icon={Package}
-            color="rust"
-            badge="ALL HUBS"
-          />
-          <MetricCard
-            title="Delivered Successfully"
-            value={stats.delivered_parcels}
-            subtitle={`${stats.delivery_success_rate}% verified success`}
-            icon={CheckCircle2}
-            color="emerald"
-            trend={`${stats.delivery_success_rate}%`}
-            trendPositive={true}
-          />
-          <MetricCard
-            title="In-Transit / Active"
-            value={stats.pending_deliveries}
-            subtitle="Pipeline undergoing custody movements"
-            icon={Clock}
-            color="amber"
-            badge="IN MOTION"
-          />
-          {role === 'CUSTOMER' ? (
-            <MetricCard
-              title="Exceptions / Failed"
-              value={stats.failed_deliveries}
-              subtitle="Requires dispatcher investigation"
-              icon={AlertTriangle}
-              color="rose"
-            />
-          ) : (
-            <MetricCard
-              title="Ready Fleet Vehicles"
-              value={stats.available_vehicles}
-              subtitle="Ready for dispatch assignment"
-              icon={Truck}
-              color="blue"
-              badge="FLEET"
-            />
-          )}
-        </div>
-      )}
-
-      {/* Centerpiece: Interactive Logistics Lifecycle Flow */}
-      <LogisticsFlow
-        statusCounts={statusCountsMap}
-        selectedStageId={selectedStageId}
-        onSelectStage={handleSelectStage}
-      />
-
-      {/* Middle Row: Active Routes Monitor & Branch Throughput */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Active Routes & Dispatch Status */}
-        <div
-          className="lg:col-span-5 rounded-2xl border bg-[var(--surface)] border-[var(--border)] p-6 space-y-4"
-          style={{ boxShadow: 'var(--shadow-editorial)' }}
-        >
-          <div className="flex items-center justify-between pb-3 border-b border-[var(--border)]">
-            <div className="flex items-center gap-2">
-              <Navigation className="w-4 h-4 text-[var(--accent)]" />
-              <h3 className="text-sm font-bold font-mono uppercase tracking-wider text-[var(--ink)]">
-                Route Dispatch Monitor
-              </h3>
-            </div>
-            <Link
-              to="/routes"
-              className="text-xs font-mono font-semibold text-[var(--accent)] hover:underline flex items-center gap-1"
-            >
-              <span>Planner</span>
-              <ArrowRight className="w-3 h-3" />
-            </Link>
+      {/* Section B — Strictly 4 Operational Metric Cards (No Fake Percentage Trends) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
+            <span>Active Shipments</span>
+            <Package className="w-4 h-4 text-blue-600" />
           </div>
-
-          <div className="grid grid-cols-3 gap-2.5 text-center">
-            <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-              <p className="text-[10px] font-mono uppercase text-[var(--ink-muted)]">In Transit</p>
-              <p className="text-xl font-bold font-mono text-[var(--status-info)] mt-0.5">
-                {inProgressRoutes.length}
-              </p>
-            </div>
-            <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-              <p className="text-[10px] font-mono uppercase text-[var(--ink-muted)]">Dispatched</p>
-              <p className="text-xl font-bold font-mono text-[var(--status-warning)] mt-0.5">
-                {dispatchedRoutes.length}
-              </p>
-            </div>
-            <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-              <p className="text-[10px] font-mono uppercase text-[var(--ink-muted)]">Planned</p>
-              <p className="text-xl font-bold font-mono text-[var(--ink-muted)] mt-0.5">
-                {plannedRoutes.length}
-              </p>
-            </div>
-          </div>
-
-          {/* Active routes preview list */}
-          <div className="space-y-2 pt-2">
-            {activeRoutes.length === 0 ? (
-              <p className="text-xs font-mono text-[var(--ink-muted)] py-6 text-center">
-                No active routes running. Click Route Workbench to plan.
-              </p>
-            ) : (
-              activeRoutes.slice(0, 3).map((r) => (
-                <div
-                  key={r.id}
-                  onClick={() => navigate('/routes')}
-                  className="p-3 rounded-xl border border-[var(--border)]/80 bg-[var(--bg)]/50 hover:bg-[var(--surface-2)]/60 cursor-pointer transition-colors flex items-center justify-between text-xs"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-[var(--ink)]">{r.route_code}</span>
-                      <StatusBadge status={r.status} size="sm" />
-                    </div>
-                    <p className="text-[11px] font-mono text-[var(--ink-muted)] mt-1">
-                      {r.total_stops} stops · {r.total_distance_km ? `${r.total_distance_km} km` : 'Pending calculation'}
-                    </p>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-[var(--ink-subtle)]" />
-                </div>
-              ))
-            )}
-          </div>
+          <p className="text-2xl font-semibold text-slate-900 mt-2">{activeShipmentsCount}</p>
         </div>
 
-        {/* Branch Network Throughput */}
-        <div
-          className="lg:col-span-7 rounded-2xl border bg-[var(--surface)] border-[var(--border)] p-6 space-y-4"
-          style={{ boxShadow: 'var(--shadow-editorial)' }}
-        >
-          <div className="flex items-center justify-between pb-3 border-b border-[var(--border)]">
-            <div className="flex items-center gap-2">
-              <GitBranch className="w-4 h-4 text-[var(--accent)]" />
-              <h3 className="text-sm font-bold font-mono uppercase tracking-wider text-[var(--ink)]">
-                Operating Branch Throughput & Completion
-              </h3>
-            </div>
-            <Link
-              to="/branches"
-              className="text-xs font-mono font-semibold text-[var(--accent)] hover:underline flex items-center gap-1"
-            >
-              <span>All Branches</span>
-              <ArrowRight className="w-3 h-3" />
-            </Link>
+        <div className="bg-white border border-slate-200 rounded-xl p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
+            <span>Vehicles on Route</span>
+            <Truck className="w-4 h-4 text-blue-600" />
           </div>
+          <p className="text-2xl font-semibold text-slate-900 mt-2">
+            {isStaff ? vehiclesOnRouteCount : '—'}
+          </p>
+        </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs font-mono">
-              <thead>
-                <tr className="border-b border-[var(--border)] text-[var(--ink-muted)] uppercase font-semibold">
-                  <th className="pb-2.5">Branch Hub</th>
-                  <th className="pb-2.5">Code</th>
-                  <th className="pb-2.5">Handled</th>
-                  <th className="pb-2.5">Delivered</th>
-                  <th className="pb-2.5 text-right">Completion</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#DDD3C5]/60 font-medium">
-                {stats?.branch_performance && stats.branch_performance.length > 0 ? (
-                  stats.branch_performance.map((b) => {
-                    const compRate = b.parcels_handled > 0 ? Math.round((b.deliveries_completed / b.parcels_handled) * 100) : 100;
-                    return (
-                      <tr key={b.branch_id} className="hover:bg-[var(--bg)]/50 transition-colors">
-                        <td className="py-2.5 font-bold text-[var(--ink)]">
-                          {b.branch_name}
-                        </td>
-                        <td className="py-2.5 text-[var(--ink-muted)]">{b.branch_code}</td>
-                        <td className="py-2.5 text-[var(--ink)]">{b.parcels_handled}</td>
-                        <td className="py-2.5 text-[var(--accent-2)] font-bold">{b.deliveries_completed}</td>
-                        <td className="py-2.5 text-right font-bold text-[var(--ink)]">{compRate}%</td>
-                      </tr>
-                    );
-                  })
-                ) : (
-                  <tr>
-                    <td colSpan={5} className="py-6 text-center text-[var(--ink-muted)]">
-                      No branch performance records available.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+        <div className="bg-white border border-slate-200 rounded-xl p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
+            <span>Pending Deliveries</span>
+            <Clock className="w-4 h-4 text-amber-600" />
           </div>
+          <p className="text-2xl font-semibold text-slate-900 mt-2">
+            {stats?.pending_deliveries ?? activeShipmentsCount}
+          </p>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
+            <span>Delivered Today</span>
+            <CheckCircle2 className="w-4 h-4 text-green-600" />
+          </div>
+          <p className="text-2xl font-semibold text-slate-900 mt-2">{deliveredTodayCount}</p>
         </div>
       </div>
 
-      {/* Operational Parcel Ledger Table */}
-      <div
-        className="rounded-2xl border bg-[var(--surface)] border-[var(--border)] p-6 space-y-4"
-        style={{ boxShadow: 'var(--shadow-editorial)' }}
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
-          <div>
-            <div className="flex items-center gap-2">
-              <Package className="w-4 h-4 text-[var(--accent)]" />
-              <h3 className="text-sm font-bold font-mono uppercase tracking-wider text-[var(--ink)]">
-                Operational Parcel Ledger
-              </h3>
-              {filterStatusKeys.length > 0 && (
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#B76E43] text-white">
-                  Filtered by Stage ({filteredParcels.length})
-                </span>
-              )}
+      {/* Section C — Primary Live Tamil Nadu Fleet Map (Staff) or Track Hint (Customer) */}
+      {isStaff && (
+        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Live Tamil Nadu Fleet Map
+              </h2>
+              <p className="text-xs text-slate-500">
+                {selectedRoute
+                  ? `Showing ${selectedRoute.route_code} (${selectedRoute.status})`
+                  : 'No active vehicles are currently on route.'}
+              </p>
             </div>
-            <p className="text-xs text-[var(--ink-muted)] mt-0.5">
-              Click any parcel row for quick inspection drawer or tracking timeline.
-            </p>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {activeRoutes.length > 0 && (
+                <select
+                  aria-label="Select active route"
+                  value={selectedRoute?.id ?? ''}
+                  onChange={(e) => setSelectedRouteId(Number(e.target.value))}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700"
+                >
+                  {activeRoutes.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.route_code} ({r.status})
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50">
+                <input
+                  type="checkbox"
+                  checked={showCompaniesOnMap}
+                  onChange={(e) => setShowCompaniesOnMap(e.target.checked)}
+                  className="accent-blue-600"
+                />
+                Show Company Hubs
+              </label>
+
+              <Link
+                to="/live-tracking"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium"
+              >
+                <Radio className="w-3.5 h-3.5" />
+                Open Live Tracking
+              </Link>
+            </div>
           </div>
 
+          <TamilNaduMap
+            boundaryGeoJson={boundaryGeoJson}
+            companies={showCompaniesOnMap ? sampleCompanies : []}
+            primaryGeometry={selectedRouteGeometry}
+            activeVehicle={activeVehicleMarker}
+            heightClassName="h-[360px]"
+          />
+        </div>
+      )}
+
+      {/* Section D — Strictly 4 Quick Actions */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {isDispatcherOrAdmin ? (
+          <Link
+            to="/route-planner"
+            className="flex items-center justify-between p-4 rounded-xl border border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                <Navigation className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Plan Route</p>
+                <p className="text-xs text-slate-500">Optimize TN stops</p>
+              </div>
+            </div>
+            <ExternalLink className="w-4 h-4 text-slate-400" />
+          </Link>
+        ) : (
           <Link
             to="/parcels"
-            className="text-xs font-mono font-semibold text-[var(--accent)] hover:underline flex items-center gap-1 shrink-0"
+            className="flex items-center justify-between p-4 rounded-xl border border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
           >
-            <span>View Full Ledger</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                <Package className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-slate-900">View Shipments</p>
+                <p className="text-xs text-slate-500">Assigned parcels</p>
+              </div>
+            </div>
+            <ExternalLink className="w-4 h-4 text-slate-400" />
+          </Link>
+        )}
+
+        <Link
+          to={isStaff ? '/live-tracking' : '/tracking'}
+          className="flex items-center justify-between p-4 rounded-xl border border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
+              <Radio className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-slate-900">
+                {isStaff ? 'Track Vehicle' : 'Track Shipment'}
+              </p>
+              <p className="text-xs text-slate-500">Live GPS &amp; ETA</p>
+            </div>
+          </div>
+          <ExternalLink className="w-4 h-4 text-slate-400" />
+        </Link>
+
+        {role !== 'DELIVERY_AGENT' && (
+          <Link
+            to="/book-parcel"
+            className="flex items-center justify-between p-4 rounded-xl border border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-green-50 text-green-600 flex items-center justify-center">
+                <PackagePlus className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Book Parcel</p>
+                <p className="text-xs text-slate-500">New consignment</p>
+              </div>
+            </div>
+            <ExternalLink className="w-4 h-4 text-slate-400" />
+          </Link>
+        )}
+
+        {isDispatcherOrAdmin && (
+          <Link
+            to="/logistics-companies"
+            className="flex items-center justify-between p-4 rounded-xl border border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+                <Building2 className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Find Logistics Company</p>
+                <p className="text-xs text-slate-500">2,238 TN directory</p>
+              </div>
+            </div>
+            <ExternalLink className="w-4 h-4 text-slate-400" />
+          </Link>
+        )}
+      </div>
+
+      {/* Section E — Compact Active Deliveries Table (Max 5 rows + View All) */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-900">Active Deliveries</h2>
+          <Link
+            to="/parcels"
+            className="text-xs font-medium text-blue-600 hover:text-blue-700 hover:underline"
+          >
+            View All
           </Link>
         </div>
 
-        {filteredParcels.length === 0 ? (
-          <EmptyState
-            title="No Matching Shipments Found"
-            description="There are currently no parcels in this lifecycle stage."
-            action={{
-              label: 'View All Parcels',
-              onClick: () => {
-                setSelectedStageId(null);
-                setFilterStatusKeys([]);
-              },
-            }}
-          />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs font-mono">
-              <thead>
-                <tr className="border-b border-[var(--border)] text-[var(--ink-muted)] uppercase font-semibold">
-                  <th className="pb-3">Tracking #</th>
-                  <th className="pb-3">Sender</th>
-                  <th className="pb-3">Destination City</th>
-                  <th className="pb-3">Service</th>
-                  <th className="pb-3">Status</th>
-                  <th className="pb-3 text-right">Fee</th>
-                  <th className="pb-3 text-right">Action</th>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-medium">
+                <th className="py-2.5 px-3 sm:px-4">ID</th>
+                <th className="hidden sm:table-cell py-2.5 px-4">Destination</th>
+                <th className="py-2.5 px-3 sm:px-4">Status</th>
+                <th className="py-2.5 px-3 sm:px-4 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {parcels.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-8 text-center text-slate-500">
+                    No active shipments recorded yet.
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-[#DDD3C5]/60 font-medium">
-                {filteredParcels.slice(0, 8).map((parcel) => (
-                  <tr
-                    key={parcel.id}
-                    onClick={() => setSelectedParcel(parcel)}
-                    className="hover:bg-[var(--bg)]/80 transition-colors cursor-pointer group"
-                  >
-                    <td className="py-3 font-bold text-[var(--ink)] flex items-center gap-2">
-                      <span className="text-[var(--accent)] group-hover:underline">
-                        {parcel.tracking_number}
-                      </span>
+              ) : (
+                parcels.slice(0, 5).map((parcel) => (
+                  <tr key={parcel.id} className="hover:bg-slate-50">
+                    <td className="py-2.5 px-3 sm:px-4 font-mono font-semibold text-slate-900">
+                      <div>{parcel.tracking_number}</div>
+                      <div className="sm:hidden font-sans font-normal text-[11px] text-slate-500">
+                        {parcel.receiver_city}, {parcel.receiver_state}
+                      </div>
                     </td>
-                    <td className="py-3 text-[var(--ink-muted)] truncate max-w-[140px]">
-                      {parcel.sender_name}
+                    <td className="hidden sm:table-cell py-2.5 px-4 text-slate-700">
+                      {parcel.receiver_city}, {parcel.receiver_state}
                     </td>
-                    <td className="py-3 text-[var(--ink)]">
-                      {parcel.receiver_city}
-                    </td>
-                    <td className="py-3">
-                      <span className="px-1.5 py-0.5 rounded text-[10px] uppercase font-bold bg-[var(--surface-2)] text-[var(--ink-muted)]">
-                        {parcel.service_type}
-                      </span>
-                    </td>
-                    <td className="py-3">
+                    <td className="py-2.5 px-3 sm:px-4">
                       <StatusBadge status={parcel.delivery_status} size="sm" />
                     </td>
-                    <td className="py-3 text-right font-bold text-[var(--ink)]">
-                      ₹{parcel.total_charge}
-                    </td>
-                    <td className="py-3 text-right">
+                    <td className="py-2.5 px-3 sm:px-4 text-right whitespace-nowrap">
                       <Link
                         to={`/parcels/${parcel.tracking_number}`}
-                        onClick={(e) => e.stopPropagation()}
-                        className="p-1 rounded-md text-[var(--ink-muted)] hover:text-[var(--accent)] inline-block"
-                        title="View Full Detail"
+                        className="text-blue-600 hover:underline font-medium"
                       >
-                        <Eye className="w-3.5 h-3.5" />
+                        View
                       </Link>
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
-
-      {/* Quick Inspection Slide-Over Drawer */}
-      <DetailDrawer
-        isOpen={selectedParcel !== null}
-        onClose={() => setSelectedParcel(null)}
-        title={selectedParcel?.tracking_number || 'Parcel Details'}
-        subtitle={`Booked on ${selectedParcel ? new Date(selectedParcel.booking_date).toLocaleDateString() : ''}`}
-        badge={selectedParcel ? <StatusBadge status={selectedParcel.delivery_status} size="sm" /> : undefined}
-        footer={
-          selectedParcel && (
-            <Link
-              to={`/parcels/${selectedParcel.tracking_number}`}
-              className="px-4 py-2 rounded-xl bg-[#B76E43] hover:bg-[#9E5B33] text-white font-mono font-semibold text-xs flex items-center gap-1.5 transition-colors"
-              style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
-            >
-              <span>Open Detailed Journey & QR Custody</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          )
-        }
-      >
-        {selectedParcel && (
-          <div className="space-y-6 text-xs font-mono">
-            {/* Sender & Receiver Card */}
-            <div className="grid grid-cols-2 gap-3 p-4 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-              <div>
-                <p className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Shipper (Origin)</p>
-                <p className="font-bold text-[var(--ink)] mt-0.5">{selectedParcel.sender_name}</p>
-                <p className="text-[var(--ink-muted)] mt-0.5">{selectedParcel.sender_city}, {selectedParcel.sender_pincode}</p>
-                <p className="text-[var(--ink-subtle)] text-[11px] mt-0.5">{selectedParcel.sender_phone}</p>
-              </div>
-              <div>
-                <p className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Consignee (Dest)</p>
-                <p className="font-bold text-[var(--ink)] mt-0.5">{selectedParcel.receiver_name}</p>
-                <p className="text-[var(--ink-muted)] mt-0.5">{selectedParcel.receiver_city}, {selectedParcel.receiver_pincode}</p>
-                <p className="text-[var(--ink-subtle)] text-[11px] mt-0.5">{selectedParcel.receiver_phone}</p>
-              </div>
-            </div>
-
-            {/* Dimensions & Rates */}
-            <div className="grid grid-cols-3 gap-3">
-              <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-                <p className="text-[10px] uppercase text-[var(--ink-muted)]">Dead Weight</p>
-                <p className="text-sm font-bold text-[var(--ink)] mt-0.5">{selectedParcel.weight_kg} kg</p>
-              </div>
-              <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-                <p className="text-[10px] uppercase text-[var(--ink-muted)]">Service Type</p>
-                <p className="text-sm font-bold text-[var(--ink)] mt-0.5">{selectedParcel.service_type}</p>
-              </div>
-              <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-                <p className="text-[10px] uppercase text-[var(--ink-muted)]">Total Charge</p>
-                <p className="text-sm font-bold text-[var(--accent-2)] mt-0.5">₹{selectedParcel.total_charge}</p>
-              </div>
-            </div>
-
-            {/* Address */}
-            <div className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-              <p className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Delivery Address</p>
-              <p className="text-[var(--ink)] mt-1">{selectedParcel.receiver_address}</p>
-            </div>
-          </div>
-        )}
-      </DetailDrawer>
     </div>
   );
 };

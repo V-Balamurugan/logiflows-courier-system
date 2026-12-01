@@ -133,7 +133,7 @@ export const BranchesPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-[#B76E43] hover:bg-[#9E5B33] text-white font-mono font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-mono font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
             style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
           >
             <Plus className="w-4 h-4" />
@@ -401,7 +401,7 @@ export const BranchesPage: React.FC = () => {
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-lg bg-[#B76E43] hover:bg-[#9E5B33] text-white font-semibold"
+              className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold"
             >
               Save Branch
             </button>

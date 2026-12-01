@@ -80,7 +80,7 @@ export const ProfilePage: React.FC = () => {
         {/* User Card */}
         <div className="md:col-span-5 bg-[var(--surface)] p-6 rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-6">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-[#B76E43] text-white font-extrabold text-xl flex items-center justify-center shadow-[1.5px_2px_0_#7C3E1D] font-mono">
+            <div className="w-14 h-14 rounded-2xl bg-blue-600 text-white font-extrabold text-xl flex items-center justify-center shadow-xs font-mono">
               {user.full_name.charAt(0)}
             </div>
             <div>
@@ -177,7 +177,7 @@ export const ProfilePage: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 rounded-xl bg-[#B76E43] hover:bg-[#A35D35] text-white font-bold text-xs shadow-[1.5px_2px_0_#7C3E1D] transition-transform active:translate-y-0.5 mt-2"
+              className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-transform active:translate-y-0.5 mt-2"
             >
               {loading ? 'Updating Password...' : 'Save New Password'}
             </button>
@@ -256,7 +256,7 @@ export const ProfilePage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={profileLoading}
-                  className="px-5 py-2.5 rounded-xl bg-[#B76E43] hover:bg-[#A35D35] text-white font-bold text-xs shadow-[1.5px_2px_0_#7C3E1D] transition-transform active:translate-y-0.5 inline-flex items-center gap-2"
+                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-transform active:translate-y-0.5 inline-flex items-center gap-2"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>{profileLoading ? 'Saving Address Book...' : 'Save Customer Details'}</span>

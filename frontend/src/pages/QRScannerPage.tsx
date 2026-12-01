@@ -143,7 +143,7 @@ export const QRScannerPage: React.FC = () => {
                 onClick={() => setScanType(cp.id)}
                 className={`p-3 rounded-xl border text-left transition-all ${
                   isSelected
-                    ? 'bg-[#EFE6D6] border-[var(--accent)] shadow-[1.5px_2px_0_#B76E43]'
+                    ? 'bg-blue-50 border-[var(--accent)] shadow-xs'
                     : 'bg-[var(--bg)]/50 border-[var(--border)] hover:border-[var(--accent)]'
                 }`}
               >
@@ -151,8 +151,8 @@ export const QRScannerPage: React.FC = () => {
                   <div
                     className={`w-6 h-6 rounded-lg flex items-center justify-center ${
                       isSelected
-                        ? 'bg-[#B76E43] text-white'
-                        : 'bg-[#EFE6D6] text-[var(--ink-muted)]'
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-blue-50 text-[var(--ink-muted)]'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -185,7 +185,7 @@ export const QRScannerPage: React.FC = () => {
             <div className="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-[var(--accent)]" />
 
             {/* Sweep laser line animation */}
-            <div className="absolute inset-x-0 h-0.5 bg-gradient-to-r from-transparent via-[#B76E43] to-transparent animate-bounce opacity-75" />
+            <div className="absolute inset-x-0 h-0.5 bg-gradient-to-r from-transparent via-blue-600 to-transparent animate-bounce opacity-75" />
 
             <div className="flex flex-col items-center gap-2">
               <Scan className="w-12 h-12 text-[var(--accent)] opacity-80" />
@@ -275,7 +275,7 @@ export const QRScannerPage: React.FC = () => {
                     value={trackingNumber}
                     onChange={(e) => setTrackingNumber(e.target.value)}
                     placeholder="Scan or enter LF-2026-..."
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)]/50 text-sm font-mono text-[var(--ink)] focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[#B76E43]"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)]/50 text-sm font-mono text-[var(--ink)] focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-blue-500"
                   />
                 </div>
               </div>
@@ -314,7 +314,7 @@ export const QRScannerPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3 px-4 rounded-xl bg-[#B76E43] hover:bg-[#A35D35] text-white font-bold text-xs shadow-[1.5px_2px_0_#7C3E1D] transition-transform active:translate-y-0.5 flex items-center justify-center gap-2 mt-4"
+                className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-transform active:translate-y-0.5 flex items-center justify-center gap-2 mt-4"
               >
                 {loading ? 'Validating Barcode Scan...' : 'Confirm Custody Scan'}
                 <ArrowRight className="w-4 h-4" />

@@ -13,7 +13,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
 
     // Verify redirected to dashboard
     await expect(page).toHaveURL(/.*dashboard/);
-    await expect(page.locator('text=Operations Dashboard')).toBeVisible();
+    await expect(page.locator('h1:has-text("Operations Overview")')).toBeVisible();
 
     // Navigate to parcel booking
     await page.goto('/book-parcel');
@@ -183,8 +183,8 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     await expect(page).toHaveURL(/.*dashboard/);
 
     await page.goto('/vehicles');
-    await expect(page.locator('text=Fleet & Vehicle Management')).toBeVisible();
-    await expect(page.locator('text=Register Vehicle')).toBeVisible();
+    await expect(page.locator('h1:has-text("Vehicles")')).toBeVisible();
+    await expect(page.locator('button:has-text("Add Vehicle")')).toBeVisible();
   });
 
   test('Journey 13: Customer profile address book and billing details interface', async ({ page }) => {
@@ -302,10 +302,12 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
 
     // Filter Madurai origin and Coimbatore destination cleanly
     const citySelect = page.getByLabel('Filter by Tamil Nadu City');
+    await expect(citySelect.locator('option[value="Madurai"]')).toBeAttached({ timeout: 10000 });
     await citySelect.selectOption('Madurai');
     await expect(page.locator('tbody')).toContainText('Madurai', { timeout: 10000 });
     await page.locator('tbody button:has-text("Source")').first().click();
 
+    await expect(citySelect.locator('option[value="Coimbatore"]')).toBeAttached({ timeout: 10000 });
     await citySelect.selectOption('Coimbatore');
     await expect(page.locator('tbody')).toContainText('Coimbatore', { timeout: 10000 });
     await page.locator('tbody button:has-text("Dest")').first().click();
@@ -319,6 +321,41 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     await expect(page.locator('text=Telemetry Operating Mode')).toBeVisible();
     await page.getByRole('tab', { name: /Route History/i }).click();
     await expect(page.getByTestId('route-history-panel')).toBeVisible();
+  });
+
+  test('Journey 19: Simplified Dashboard Navigation, Route Planner, Live Tracking & Companies', async ({ page }) => {
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill('orgadmin@logiflows.com');
+    await page.locator('input[type="password"]').fill('OrgAdmin@123');
+    await page.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/.*dashboard/);
+
+    // Verify simplified Overview & 4 Quick Actions
+    await expect(page.locator('h1:has-text("Operations Overview")')).toBeVisible();
+    await expect(page.locator('text=Live Tamil Nadu Fleet Map')).toBeVisible();
+    await expect(page.locator('a:has-text("Plan Route")')).toBeVisible();
+
+    // Removed Reports & Customers links must not appear in Sidebar
+    await expect(page.locator('aside >> text=Reports & Export')).toBeHidden();
+    await expect(page.locator('aside >> text=Customers')).toBeHidden();
+
+    // Navigate to Logistics Companies directory
+    await page.goto('/logistics-companies');
+    await expect(page.locator('h1:has-text("Tamil Nadu Logistics Companies")')).toBeVisible();
+    await expect(page.locator('text=2,238').first()).toBeVisible({ timeout: 15000 });
+
+    // Navigate to Route Planner workspace
+    await page.goto('/route-planner');
+    await expect(page.locator('h1:has-text("Route Planner")')).toBeVisible();
+    await expect(page.locator('button:has-text("Optimize Route")')).toBeVisible();
+
+    // Navigate to Live Tracking HUD & Route History
+    await page.goto('/live-tracking');
+    await expect(page.locator('button:has-text("Switch to Demo Mode")')).toBeVisible();
+    await expect(page.locator('button:has-text("Start Authorized GPS Tracking")')).toBeVisible();
+
+    await page.goto('/route-history');
+    await expect(page.locator('h1:has-text("Route History")')).toBeVisible();
   });
 
 });

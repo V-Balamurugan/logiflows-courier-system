@@ -231,7 +231,21 @@
 - **Consolidated Frontend Workspace:** Built `TamilNaduMap.tsx` + 3-mode `TamilNaduLogisticsPage.tsx` (**Route Planner**, **Live Tracking & Navigation**, **Route History**) and enhanced mobile `DriverModePage.tsx`.
 - **Latest Verification Evidence:** `alembic check` (`0` drift), `pytest` (**161/161 passed**, `89.01%` coverage), `oxlint` (`0` errors), `tsc -b` (`0` errors), `vitest` (**46/46 passed**), Playwright E2E (**54/54 passed** across Desktop Chrome, Mobile Chrome, Tablet), `pip-audit` (`0` vulns), `npm audit` (`0` vulns).
 
-## 10. Next Steps for Phase 16
+## 10. Dashboard Simplification, UI/UX Redesign & Feature Cleanup Addendum
+
+- **Visual System (`index.css`, `TamilNaduMap.tsx`, Dashboard Subpages):** Transitioned the dashboard workspace to a light-neutral & professional-blue SaaS theme (`#f8fafc` background, `#ffffff` cards, `#e2e8f0` subtle borders, `#0f172a` slate text, `#2563eb` primary blue accents, green/amber/red status pills).
+- **Unified Role-Based Sidebar & Header (`Sidebar.tsx`, `Navbar.tsx`, `DashboardLayout.tsx`):** Organized navigation into `Main Workspace` (`Overview`, `Shipments`, `Route Planner`, `Live Tracking`, `Vehicles`, `Logistics Companies`, `Branches`, `Route History`) and `Administration` (`Employees`, `Settings`). Added working top-bar shipment tracking/search redirect and role-aware gating.
+- **Focused Operational Workspaces (`AppRoutes.tsx` lazy-loaded):**
+  - `DashboardPage.tsx` (`Overview`): 4 operational KPI cards (`Active Shipments`, `Vehicles on Route`, `Pending Deliveries`, `Delivered Today`), Live Tamil Nadu Fleet Map (`TamilNaduMap`), 4 Quick Actions, and compact Active Deliveries table.
+  - `RoutePlannerPage.tsx` (`/route-planner`): 30%/70% split layout with Origin, Destination, Intermediate Stops, Current Location, Vehicle selection, Fastest/Shortest optimization, alternatives, and Start Trip handoff.
+  - `LiveTrackingPage.tsx` (`/live-tracking`): Google Maps–style navigation HUD, status states (`Live`, `Offline`, `GPS unavailable`, `Recalculating route`, `Route completed`), authorized real GPS toggle vs separated Demo Mode.
+  - `LogisticsCompaniesPage.tsx` (`/logistics-companies`): Server-paginated 2,238 company directory with search, city/district/category filters, View on Map + verification drawer, and planner handoff actions.
+  - `RouteHistoryPage.tsx` (`/route-history`): Completed & cancelled routes list with geometry and `RouteRevision` inspection drawer.
+  - `ParcelsPage.tsx` & `VehiclesPage.tsx`: Status tabs + consolidated Shipment action links (`Assignments`, `QR Custody`, `Linehaul Transfers`, `Book Parcel`) and streamlined fleet registrations/driver/active-route table.
+- **Removed Unnecessary Dashboard Files:** Removed `ReportsPage.tsx` (`/reports`), `CustomersPage.tsx` (`/customers`), `StatCard.tsx`, `LogisticsFlow.tsx`, and `ThemeToggle.tsx` after confirming zero test/component dependencies.
+- **Verification Gates:** `oxlint` (`0` errors), `tsc -b` (`0` errors), `vite build` (clean lazy-split chunks), `vitest` (**52/52 passed** across 11 files), `playwright` (**57/57 passed** across Desktop Chrome, Mobile Chrome, and Tablet), `npm audit --audit-level=high` (`0` vulnerabilities).
+
+## 11. Next Steps for Phase 16
 
 1. Review and merge Phase 15 PR (`phase-15/route-optimization` $\rightarrow$ `hardening/phase-11`) once user authorizes merge.
 2. Create branch `phase-16/delay-prediction` from verified `hardening/phase-11` head.

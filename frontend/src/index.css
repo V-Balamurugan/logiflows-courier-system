@@ -3,35 +3,35 @@
 @import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 
 @theme {
-  --color-paper:       #f4ebe0; /* page background (from reference theme-color) */
-  --color-paper-2:     #faf4ea; /* sidebar, subtle bands */
-  --color-surface:     #fffdf8; /* cards, modals, inputs */
-  --color-line:        #e6d9c6; /* borders, dividers */
-  --color-line-strong: #d4c3a8;
-  --color-ink:         #231c14; /* primary text */
-  --color-ink-2:       #5f5446; /* secondary text */
-  --color-ink-3:       #8a7d6c; /* hints, placeholders */
-  --color-accent:      #c4532d; /* primary action (assumed) */
-  --color-accent-600:  #a84322;
-  --color-accent-50:   #fbece5;
-  --color-info:        #2f6f8f;
-  --color-info-50:     #e6f1f6;
-  --color-success:     #3f7d4e;
-  --color-success-50:  #e8f3ea;
-  --color-warning:     #b7791f;
-  --color-warning-50:  #fbf1de;
-  --color-danger:      #b3392f;
-  --color-danger-50:   #fbe9e6;
+  --color-paper:       #f8fafc; /* light neutral page background (slate-50) */
+  --color-paper-2:     #f1f5f9; /* subtle neutral band / sidebar surface (slate-100) */
+  --color-surface:     #ffffff; /* crisp white cards, modals, inputs */
+  --color-line:        #e2e8f0; /* subtle card borders & dividers (slate-200) */
+  --color-line-strong: #cbd5e1; /* slate-300 */
+  --color-ink:         #0f172a; /* dark slate primary text (slate-900) */
+  --color-ink-2:       #475569; /* muted slate secondary text (slate-600) */
+  --color-ink-3:       #64748b; /* hints, placeholders (slate-500) */
+  --color-accent:      #2563eb; /* professional primary blue (blue-600) */
+  --color-accent-600:  #1d4ed8; /* blue-700 */
+  --color-accent-50:   #eff6ff; /* blue-50 */
+  --color-info:        #0284c7; /* sky-600 */
+  --color-info-50:     #f0f9ff;
+  --color-success:     #16a34a; /* green-600 */
+  --color-success-50:  #f0fdf4;
+  --color-warning:     #d97706; /* amber-600 */
+  --color-warning-50:  #fffbeb;
+  --color-danger:      #dc2626; /* red-600 */
+  --color-danger-50:   #fef2f2;
 
-  --font-display: "Fraunces", "Georgia", serif;          /* headings */
-  --font-sans:    "Inter", system-ui, sans-serif;        /* UI/body */
-  --font-mono:    "JetBrains Mono", ui-monospace, monospace; /* tracking numbers, codes */
+  --font-display: "Inter", system-ui, -apple-system, sans-serif;
+  --font-sans:    "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono:    "JetBrains Mono", ui-monospace, monospace;
 
-  --radius-card:    16px;
-  --radius-control: 10px;
+  --radius-card:    12px;
+  --radius-control: 8px;
   --radius-pill:    999px;
-  --shadow-card:    0 1px 0 rgba(60,40,20,.04), 0 6px 20px -12px rgba(60,40,20,.18);
-  --shadow-pop:     0 18px 50px -20px rgba(60,40,20,.35);
+  --shadow-card:    0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-pop:     0 8px 24px -6px rgba(15, 23, 42, 0.14);
 }
 
 :root {
@@ -63,7 +63,7 @@
   --accent-primary-subtle: var(--color-accent-50);
   --accent-2: var(--color-success);
   --accent-secondary: var(--color-success);
-  --accent-2-hover: #346841;
+  --accent-2-hover: #15803d;
   --accent-2-subtle: var(--color-success-50);
   --status-info: var(--color-info);
   --status-info-subtle: var(--color-info-50);
@@ -149,7 +149,7 @@ html, body {
 
 .card-warm-interactive:hover {
   transform: translateY(-1px);
-  box-shadow: 0 10px 24px -10px rgba(60,40,20,.24);
+  box-shadow: 0 6px 16px -6px rgba(15, 23, 42, 0.12);
   border-color: var(--color-line-strong);
 }
 

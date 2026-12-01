@@ -162,7 +162,7 @@ export const AssignmentsPage: React.FC = () => {
           isStaff ? (
             <button
               onClick={() => setIsModalOpen(true)}
-              className="px-4 py-2.5 rounded-xl bg-[#B76E43] hover:bg-[#A35D35] text-white font-bold text-xs shadow-[1.5px_2px_0_#7C3E1D] flex items-center gap-2 transition-transform active:translate-y-0.5"
+              className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs flex items-center gap-2 transition-transform active:translate-y-0.5"
             >
               <Plus className="w-4 h-4" />
               <span>Create Assignment</span>
@@ -240,7 +240,7 @@ export const AssignmentsPage: React.FC = () => {
                     </td>
                     <td className="py-4 px-4 text-stone-600">
                       {a.vehicle_number ? (
-                        <span className="font-mono bg-[#EFE6D6] text-[var(--ink)] px-2 py-0.5 rounded text-[11px] border border-[var(--border)]">
+                        <span className="font-mono bg-blue-50 text-[var(--ink)] px-2 py-0.5 rounded text-[11px] border border-[var(--border)]">
                           {a.vehicle_number}
                         </span>
                       ) : (
@@ -255,7 +255,7 @@ export const AssignmentsPage: React.FC = () => {
                       {a.status === 'ASSIGNED' && (
                         <button
                           onClick={() => handleUpdateStatus(a.id, 'IN_PROGRESS')}
-                          className="px-2.5 py-1 rounded-lg bg-[#EFE6D6] hover:border-[var(--accent)] border border-[var(--border)] text-[var(--ink)] font-semibold text-[11px] transition-colors"
+                          className="px-2.5 py-1 rounded-lg bg-blue-50 hover:border-[var(--accent)] border border-[var(--border)] text-[var(--ink)] font-semibold text-[11px] transition-colors"
                         >
                           Start Run
                         </button>

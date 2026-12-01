@@ -380,7 +380,7 @@ export const LinehaulPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setManifestModalOpen(true)}
-                className="inline-flex items-center gap-2 px-3.5 py-2 bg-[#B76E43] hover:bg-[#A35D35] text-white font-bold text-xs rounded-xl shadow-[1.5px_2px_0_#7C3E1D] transition-transform active:translate-y-0.5"
+                className="inline-flex items-center gap-2 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition-transform active:translate-y-0.5"
               >
                 <Plus className="w-4 h-4" />
                 Create Linehaul Manifest
@@ -608,7 +608,7 @@ export const LinehaulPage: React.FC = () => {
                                   setAttachBagTarget(bag);
                                   setSelectedBagParcelIds([]);
                                 }}
-                                className="px-3 py-1.5 rounded-lg bg-[#EFE6D6] text-[var(--ink)] hover:border-[var(--accent)] border border-[var(--border)] text-xs font-semibold"
+                                className="px-3 py-1.5 rounded-lg bg-blue-50 text-[var(--ink)] hover:border-[var(--accent)] border border-[var(--border)] text-xs font-semibold"
                               >
                                 Add Parcels
                               </button>
@@ -701,7 +701,7 @@ export const LinehaulPage: React.FC = () => {
                                   release_parcel_to_dest: false,
                                 });
                               }}
-                              className="px-3 py-1.5 rounded-lg bg-[#EFE6D6] hover:border-[var(--accent)] border border-[var(--border)] text-[var(--ink)] text-xs font-semibold"
+                              className="px-3 py-1.5 rounded-lg bg-blue-50 hover:border-[var(--accent)] border border-[var(--border)] text-[var(--ink)] text-xs font-semibold"
                             >
                               Resolve
                             </button>

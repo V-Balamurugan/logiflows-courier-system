@@ -1,46 +1,66 @@
-import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { 
-  Package, 
-  Search, 
-  Filter, 
-  Download, 
-  Eye, 
-  XCircle, 
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import {
   ArrowRight,
+  ClipboardList,
+  Download,
+  Eye,
+  Package,
   PackagePlus,
-  Compass
+  QrCode,
+  Search,
+  Truck,
+  XCircle,
 } from 'lucide-react';
 import { parcelApi } from '../api';
+import { useAuth } from '../contexts/AuthContext';
 import { Parcel } from '../types';
 import { StatusBadge } from '../design-system/components/StatusBadge';
-import { MetricCard } from '../design-system/components/MetricCard';
 import { Modal } from '../components/Modal';
-import { PageHeader } from '../design-system/layouts/PageHeader';
 import { EmptyState } from '../design-system/components/EmptyState';
 import { DetailDrawer } from '../design-system/components/DetailDrawer';
 
+type ShipmentTab = 'ALL' | 'PENDING' | 'IN_TRANSIT' | 'DELIVERED' | 'EXCEPTIONS';
+
+const STATUS_GROUP: Record<ShipmentTab, string[]> = {
+  ALL: [],
+  PENDING: ['BOOKED', 'PICKUP_SCHEDULED'],
+  IN_TRANSIT: [
+    'PICKED_UP',
+    'AT_ORIGIN_BRANCH',
+    'IN_TRANSIT',
+    'DISPATCHED',
+    'AT_DESTINATION_BRANCH',
+    'OUT_FOR_DELIVERY',
+  ],
+  DELIVERED: ['DELIVERED'],
+  EXCEPTIONS: ['DELIVERY_FAILED', 'RETURNED', 'CANCELLED'],
+};
+
 export const ParcelsPage: React.FC = () => {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
   const [parcels, setParcels] = useState<Parcel[]>([]);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [search, setSearch] = useState(searchParams.get('search') || '');
+  const [activeTab, setActiveTab] = useState<ShipmentTab>('ALL');
   const [loading, setLoading] = useState(true);
 
-  // Cancellation modal state
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [selectedParcel, setSelectedParcel] = useState<Parcel | null>(null);
   const [cancellationReason, setCancellationReason] = useState('');
-
-  // Slide-over inspection drawer
   const [drawerParcel, setDrawerParcel] = useState<Parcel | null>(null);
 
-  const loadParcels = async () => {
+  useEffect(() => {
+    const paramSearch = searchParams.get('search') || '';
+    setSearch(paramSearch);
+  }, [searchParams]);
+
+  const loadParcels = async (q: string) => {
     setLoading(true);
     try {
-      const data = await parcelApi.list({
-        search,
-        status: statusFilter || undefined,
-      });
+      const data = await parcelApi.list({ search: q || undefined });
       setParcels(data);
     } catch (err) {
       console.error(err);
@@ -50,14 +70,23 @@ export const ParcelsPage: React.FC = () => {
   };
 
   useEffect(() => {
-    loadParcels();
-  }, [search, statusFilter]);
+    loadParcels(search);
+  }, [search]);
+
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    if (value.trim()) {
+      setSearchParams({ search: value }, { replace: true });
+    } else {
+      setSearchParams({}, { replace: true });
+    }
+  };
 
   const handleDownloadLabel = async (trackingNo: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     try {
       await parcelApi.downloadLabel(trackingNo);
-    } catch (err) {
+    } catch {
       alert('Failed to download shipping label PDF.');
     }
   };
@@ -69,193 +98,215 @@ export const ParcelsPage: React.FC = () => {
       await parcelApi.cancel(selectedParcel.tracking_number, cancellationReason);
       setCancelModalOpen(false);
       setCancellationReason('');
-      loadParcels();
+      loadParcels(search);
     } catch (err: any) {
       alert(err.response?.data?.detail || 'Failed to cancel parcel');
     }
   };
 
-  // Metrics
-  const deliveredCount = parcels.filter((p) => p.delivery_status === 'DELIVERED').length;
-  const inTransitCount = parcels.filter((p) => ['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'PICKED_UP', 'DISPATCHED'].includes(p.delivery_status)).length;
-  const bookedCount = parcels.filter((p) => p.delivery_status === 'BOOKED').length;
+  const tabCounts = useMemo(
+    () => ({
+      ALL: parcels.length,
+      PENDING: parcels.filter((p) => STATUS_GROUP.PENDING.includes(p.delivery_status)).length,
+      IN_TRANSIT: parcels.filter((p) => STATUS_GROUP.IN_TRANSIT.includes(p.delivery_status)).length,
+      DELIVERED: parcels.filter((p) => STATUS_GROUP.DELIVERED.includes(p.delivery_status)).length,
+      EXCEPTIONS: parcels.filter((p) => STATUS_GROUP.EXCEPTIONS.includes(p.delivery_status)).length,
+    }),
+    [parcels],
+  );
+
+  const visibleParcels = useMemo(() => {
+    if (activeTab === 'ALL') return parcels;
+    return parcels.filter((p) => STATUS_GROUP[activeTab].includes(p.delivery_status));
+  }, [parcels, activeTab]);
+
+  const canBook =
+    user?.role === 'SUPER_ADMIN' ||
+    user?.role === 'ORG_ADMIN' ||
+    user?.role === 'BRANCH_MANAGER' ||
+    user?.role === 'CUSTOMER';
+  const isOpsStaff =
+    user?.role === 'SUPER_ADMIN' ||
+    user?.role === 'ORG_ADMIN' ||
+    user?.role === 'BRANCH_MANAGER' ||
+    user?.role === 'DELIVERY_AGENT';
+
+  const tabs: { id: ShipmentTab; label: string; count: number }[] = [
+    { id: 'ALL', label: 'All', count: tabCounts.ALL },
+    { id: 'PENDING', label: 'Pending', count: tabCounts.PENDING },
+    { id: 'IN_TRANSIT', label: 'In Transit', count: tabCounts.IN_TRANSIT },
+    { id: 'DELIVERED', label: 'Delivered', count: tabCounts.DELIVERED },
+    { id: 'EXCEPTIONS', label: 'Exceptions', count: tabCounts.EXCEPTIONS },
+  ];
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      <PageHeader
-        title="Shipment & Consignment Registry"
-        subtitle="Master ledger of all booked, manifested, in-transit, and delivered customer shipments across hub networks."
-        breadcrumbs={[
-          { label: 'LogiFlows', path: '/dashboard' },
-          { label: 'Consignment Registry' },
-        ]}
-        actions={
-          <Link
-            to="/book-parcel"
-            className="px-3.5 py-2 rounded-xl bg-[#B76E43] hover:bg-[#9E5B33] text-white font-mono font-semibold text-xs flex items-center gap-1.5 transition-colors"
-            style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
-          >
-            <PackagePlus className="w-4 h-4" />
-            <span>Book New Shipment</span>
-          </Link>
-        }
-      />
-
-      {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <MetricCard
-          title="Total Shipments"
-          value={parcels.length}
-          subtitle="All recorded consignments"
-          icon={Package}
-          color="rust"
-        />
-        <MetricCard
-          title="In Transit"
-          value={inTransitCount}
-          subtitle="Under active transport"
-          icon={Compass}
-          color="blue"
-        />
-        <MetricCard
-          title="Awaiting Dispatch"
-          value={bookedCount}
-          subtitle="At origin sortation depots"
-          icon={Filter}
-          color="amber"
-        />
-        <MetricCard
-          title="Completed Deliveries"
-          value={deliveredCount}
-          subtitle="Handover confirmed"
-          icon={Download}
-          color="emerald"
-        />
-      </div>
-
-      {/* Filter and Search Toolbar */}
-      <div
-        className="rounded-xl border bg-[var(--surface)] border-[var(--border)] p-4 flex flex-col sm:flex-row items-center justify-between gap-3"
-        style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
-      >
-        <div className="relative w-full sm:max-w-md">
-          <Search className="w-4 h-4 text-[var(--ink-subtle)] absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search tracking #, sender, recipient, destination city..."
-            className="w-full pl-9 pr-4 py-1.5 bg-[var(--bg)] border border-[var(--border)] rounded-lg text-xs font-mono text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus:outline-hidden focus:border-[var(--accent)]"
-          />
+    <div className="space-y-6">
+      {/* Page Header & Consolidated Shipment Actions */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Shipments</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Manage courier bookings, status progression, QR custody scans, linehaul transfers, and proof of delivery.
+          </p>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <span className="text-xs font-mono text-[var(--ink-muted)]">Filter:</span>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-1.5 bg-[var(--bg)] border border-[var(--border)] rounded-lg text-xs font-mono text-[var(--ink)]"
-          >
-            <option value="">All Statuses</option>
-            <option value="BOOKED">Booked</option>
-            <option value="PICKED_UP">Picked Up</option>
-            <option value="AT_ORIGIN_BRANCH">At Origin Branch</option>
-            <option value="IN_TRANSIT">In Transit</option>
-            <option value="AT_DESTINATION_BRANCH">At Destination Branch</option>
-            <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
-            <option value="DELIVERED">Delivered</option>
-            <option value="DELIVERY_FAILED">Delivery Failed</option>
-            <option value="CANCELLED">Cancelled</option>
-          </select>
+        <div className="flex flex-wrap items-center gap-2">
+          {isOpsStaff && (
+            <>
+              <Link
+                to="/assignments"
+                className="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-1.5"
+              >
+                <ClipboardList className="w-3.5 h-3.5 text-slate-500" />
+                <span>Assignments</span>
+              </Link>
+              <Link
+                to="/qr-scanner"
+                className="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-1.5"
+              >
+                <QrCode className="w-3.5 h-3.5 text-slate-500" />
+                <span>QR Custody</span>
+              </Link>
+              <Link
+                to="/linehaul"
+                className="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-1.5"
+              >
+                <Truck className="w-3.5 h-3.5 text-slate-500" />
+                <span>Linehaul Transfers</span>
+              </Link>
+            </>
+          )}
+          {canBook && (
+            <Link
+              to="/book-parcel"
+              className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs"
+            >
+              <PackagePlus className="w-4 h-4" />
+              <span>Book Parcel</span>
+            </Link>
+          )}
         </div>
       </div>
 
-      {/* Main Ledger Table */}
+      {/* Status Tabs & Search Toolbar */}
+      <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {tabs.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
+                    active
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                      active ? 'bg-blue-500 text-white' : 'bg-white text-slate-600'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative w-full sm:w-80">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              placeholder="Search tracking #, customer, city..."
+              className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-blue-500 focus:bg-white"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Consignments Table */}
       {loading ? (
-        <div className="flex items-center justify-center h-48">
-          <div className="w-6 h-6 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin"></div>
+        <div className="rounded-xl border border-slate-200 bg-white p-12 flex items-center justify-center">
+          <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
         </div>
-      ) : parcels.length === 0 ? (
+      ) : visibleParcels.length === 0 ? (
         <EmptyState
-          title="No Consignments Found"
-          description="No shipment records matched your active filter or search criteria."
-          action={{
-            label: 'Book New Parcel',
-            onClick: () => {},
-            icon: PackagePlus,
-          }}
+          title="No Shipments Found"
+          description="No consignments matched your selected status tab or search filter."
+          icon={Package}
+          action={
+            canBook
+              ? {
+                  label: 'Book Parcel',
+                  onClick: () => navigate('/book-parcel'),
+                  icon: PackagePlus,
+                }
+              : undefined
+          }
         />
       ) : (
-        <div
-          className="rounded-2xl border bg-[var(--surface)] border-[var(--border)] p-5 overflow-hidden"
-          style={{ boxShadow: 'var(--shadow-editorial)' }}
-        >
+        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs font-mono">
+            <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-[var(--border)] text-[var(--ink-muted)] uppercase font-semibold">
-                  <th className="pb-3">Tracking #</th>
-                  <th className="pb-3">Customer / Shipper</th>
-                  <th className="pb-3">Destination</th>
-                  <th className="pb-3">Service</th>
-                  <th className="pb-3">Status</th>
-                  <th className="pb-3">Payload</th>
-                  <th className="pb-3 text-right">Fee</th>
-                  <th className="pb-3 text-right">Actions</th>
+                <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 uppercase font-semibold">
+                  <th className="px-4 py-3">Tracking #</th>
+                  <th className="px-4 py-3">Sender</th>
+                  <th className="px-4 py-3">Destination</th>
+                  <th className="px-4 py-3">Service</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Weight</th>
+                  <th className="px-4 py-3 text-right">Fee</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#DDD3C5]/60 font-medium">
-                {parcels.map((parcel) => (
+              <tbody className="divide-y divide-slate-100">
+                {visibleParcels.map((parcel) => (
                   <tr
                     key={parcel.id}
                     onClick={() => setDrawerParcel(parcel)}
-                    className="hover:bg-[var(--bg)]/80 transition-colors cursor-pointer group"
+                    className="hover:bg-slate-50 transition-colors cursor-pointer group"
                   >
-                    <td className="py-3 font-bold text-[var(--ink)]">
-                      <span className="text-[var(--accent)] group-hover:underline">
-                        {parcel.tracking_number}
-                      </span>
+                    <td className="px-4 py-3 font-mono font-semibold text-blue-600 group-hover:underline">
+                      {parcel.tracking_number}
                     </td>
-                    <td className="py-3 text-[var(--ink-muted)] truncate max-w-[150px]">
-                      {parcel.sender_name}
-                    </td>
-                    <td className="py-3 text-[var(--ink)]">
-                      {parcel.receiver_city}
-                    </td>
-                    <td className="py-3">
-                      <span className="px-1.5 py-0.5 rounded text-[10px] uppercase font-bold bg-[var(--surface-2)] text-[var(--ink-muted)]">
+                    <td className="px-4 py-3 text-slate-700 truncate max-w-[160px]">{parcel.sender_name}</td>
+                    <td className="px-4 py-3 text-slate-900 font-medium">{parcel.receiver_city}</td>
+                    <td className="px-4 py-3">
+                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold uppercase">
                         {parcel.service_type}
                       </span>
                     </td>
-                    <td className="py-3">
+                    <td className="px-4 py-3">
                       <StatusBadge status={parcel.delivery_status} size="sm" />
                     </td>
-                    <td className="py-3 text-[var(--ink-muted)]">
-                      {parcel.weight_kg} kg
-                    </td>
-                    <td className="py-3 text-right font-bold text-[var(--ink)]">
-                      ₹{parcel.total_charge}
-                    </td>
-                    <td className="py-3 text-right">
+                    <td className="px-4 py-3 text-slate-600">{parcel.weight_kg} kg</td>
+                    <td className="px-4 py-3 text-right font-semibold text-slate-900">₹{parcel.total_charge}</td>
+                    <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={(e) => handleDownloadLabel(parcel.tracking_number, e)}
-                          className="p-1 rounded text-[var(--ink-muted)] hover:text-[var(--accent)] transition-colors"
+                          className="p-1.5 rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
                           title="Download Shipping Label PDF"
                         >
                           <Download className="w-3.5 h-3.5" />
                         </button>
-
                         <Link
                           to={`/parcels/${parcel.tracking_number}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="p-1 rounded text-[var(--ink-muted)] hover:text-[var(--accent)] transition-colors"
-                          title="View Full Journey Timeline"
+                          className="p-1.5 rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                          title="Inspect Timeline & POD"
                         >
                           <Eye className="w-3.5 h-3.5" />
                         </Link>
-
                         {['BOOKED', 'PICKUP_SCHEDULED'].includes(parcel.delivery_status) && (
                           <button
                             type="button"
@@ -264,7 +315,7 @@ export const ParcelsPage: React.FC = () => {
                               setSelectedParcel(parcel);
                               setCancelModalOpen(true);
                             }}
-                            className="p-1 rounded text-[#B65349] hover:bg-[#F9ECEB] transition-colors"
+                            className="p-1.5 rounded-md text-red-600 hover:bg-red-50 transition-colors"
                             title="Cancel Shipment"
                           >
                             <XCircle className="w-3.5 h-3.5" />
@@ -280,7 +331,7 @@ export const ParcelsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Slide-over Inspection Drawer */}
+      {/* Inspection Drawer */}
       <DetailDrawer
         isOpen={drawerParcel !== null}
         onClose={() => setDrawerParcel(null)}
@@ -291,70 +342,71 @@ export const ParcelsPage: React.FC = () => {
           drawerParcel && (
             <Link
               to={`/parcels/${drawerParcel.tracking_number}`}
-              className="px-4 py-2 rounded-xl bg-[#B76E43] hover:bg-[#9E5B33] text-white font-mono font-semibold text-xs flex items-center gap-1.5 transition-colors"
-              style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
+              className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-1.5"
             >
-              <span>Inspect Full Lifecycle & Custody</span>
+              <span>View Lifecycle & POD</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           )
         }
       >
         {drawerParcel && (
-          <div className="space-y-6 text-xs font-mono">
-            {/* Sender / Receiver Overview */}
-            <div className="grid grid-cols-2 gap-3 p-4 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-2 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
               <div>
-                <p className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Sender</p>
-                <p className="font-bold text-[var(--ink)] mt-0.5">{drawerParcel.sender_name}</p>
-                <p className="text-[var(--ink-muted)] mt-0.5">{drawerParcel.sender_city}, {drawerParcel.sender_pincode}</p>
-                <p className="text-[var(--ink-subtle)] text-[11px] mt-0.5">{drawerParcel.sender_phone}</p>
+                <p className="text-[10px] uppercase font-semibold text-slate-500">Sender</p>
+                <p className="font-semibold text-slate-900 mt-0.5">{drawerParcel.sender_name}</p>
+                <p className="text-slate-600 mt-0.5">
+                  {drawerParcel.sender_city}, {drawerParcel.sender_pincode}
+                </p>
+                <p className="text-slate-500 mt-0.5">{drawerParcel.sender_phone}</p>
               </div>
               <div>
-                <p className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Recipient</p>
-                <p className="font-bold text-[var(--ink)] mt-0.5">{drawerParcel.receiver_name}</p>
-                <p className="text-[var(--ink-muted)] mt-0.5">{drawerParcel.receiver_city}, {drawerParcel.receiver_pincode}</p>
-                <p className="text-[var(--ink-subtle)] text-[11px] mt-0.5">{drawerParcel.receiver_phone}</p>
+                <p className="text-[10px] uppercase font-semibold text-slate-500">Recipient</p>
+                <p className="font-semibold text-slate-900 mt-0.5">{drawerParcel.receiver_name}</p>
+                <p className="text-slate-600 mt-0.5">
+                  {drawerParcel.receiver_city}, {drawerParcel.receiver_pincode}
+                </p>
+                <p className="text-slate-500 mt-0.5">{drawerParcel.receiver_phone}</p>
               </div>
             </div>
 
-            {/* Specifications */}
             <div className="grid grid-cols-3 gap-3">
-              <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-                <p className="text-[10px] uppercase text-[var(--ink-muted)]">Dead Weight</p>
-                <p className="text-sm font-bold text-[var(--ink)] mt-0.5">{drawerParcel.weight_kg} kg</p>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <p className="text-[10px] uppercase text-slate-500">Dead Weight</p>
+                <p className="text-sm font-bold text-slate-900 mt-0.5">{drawerParcel.weight_kg} kg</p>
               </div>
-              <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-                <p className="text-[10px] uppercase text-[var(--ink-muted)]">Volumetric</p>
-                <p className="text-sm font-bold text-[var(--ink)] mt-0.5">{drawerParcel.volumetric_weight_kg} kg</p>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <p className="text-[10px] uppercase text-slate-500">Volumetric</p>
+                <p className="text-sm font-bold text-slate-900 mt-0.5">{drawerParcel.volumetric_weight_kg} kg</p>
               </div>
-              <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-                <p className="text-[10px] uppercase text-[var(--ink-muted)]">Fare Charged</p>
-                <p className="text-sm font-bold text-[var(--accent-2)] mt-0.5">₹{drawerParcel.total_charge}</p>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <p className="text-[10px] uppercase text-slate-500">Charge</p>
+                <p className="text-sm font-bold text-blue-600 mt-0.5">₹{drawerParcel.total_charge}</p>
               </div>
             </div>
 
-            <div className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-              <p className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Shipping Destination Address</p>
-              <p className="text-[var(--ink)] mt-1">{drawerParcel.receiver_address}</p>
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+              <p className="text-[10px] uppercase font-semibold text-slate-500">Delivery Address</p>
+              <p className="text-slate-800 mt-1">{drawerParcel.receiver_address}</p>
             </div>
           </div>
         )}
       </DetailDrawer>
 
-      {/* Modal: Cancel Shipment */}
+      {/* Cancel Modal */}
       <Modal
         isOpen={cancelModalOpen}
         onClose={() => setCancelModalOpen(false)}
-        title="Cancel Shipment Consignment"
+        title="Cancel Shipment"
       >
-        <form onSubmit={handleCancelSubmit} className="space-y-4 text-xs font-mono">
-          <p className="text-[var(--ink-muted)]">
-            Are you sure you want to cancel consignment <strong className="text-[var(--ink)]">{selectedParcel?.tracking_number}</strong>? This action is permanent and recorded in the custody audit log.
+        <form onSubmit={handleCancelSubmit} className="space-y-4 text-xs">
+          <p className="text-slate-600">
+            Confirm cancellation of consignment{' '}
+            <strong className="text-slate-900 font-mono">{selectedParcel?.tracking_number}</strong>.
           </p>
-
           <div>
-            <label className="block text-[var(--ink-muted)] uppercase font-semibold mb-1">
+            <label className="block text-slate-600 uppercase font-semibold mb-1">
               Cancellation Reason *
             </label>
             <textarea
@@ -362,22 +414,21 @@ export const ParcelsPage: React.FC = () => {
               rows={3}
               value={cancellationReason}
               onChange={(e) => setCancellationReason(e.target.value)}
-              placeholder="e.g. Shipper requested cancellation before dispatch / damaged packaging"
-              className="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[var(--ink)]"
+              placeholder="e.g. Sender requested cancellation prior to dispatch"
+              className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-900"
             />
           </div>
-
-          <div className="pt-4 border-t border-[var(--border)] flex justify-end gap-2">
+          <div className="pt-3 border-t border-slate-200 flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setCancelModalOpen(false)}
-              className="px-4 py-2 rounded-lg border border-[var(--border)] text-[var(--ink-muted)]"
+              className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
             >
               Close
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-lg bg-[#B65349] hover:bg-[#9E3E34] text-white font-semibold"
+              className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold"
             >
               Confirm Cancellation
             </button>

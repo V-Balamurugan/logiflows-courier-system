@@ -134,7 +134,7 @@ export const EmployeesPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-[#B76E43] hover:bg-[#9E5B33] text-white font-mono font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-mono font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
             style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
           >
             <UserPlus className="w-4 h-4" />
@@ -381,7 +381,7 @@ export const EmployeesPage: React.FC = () => {
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-lg bg-[#B76E43] hover:bg-[#9E5B33] text-white font-semibold"
+              className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold"
             >
               Save Member
             </button>
@@ -412,7 +412,7 @@ export const EmployeesPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCopyInvite}
-                className="px-3 py-1.5 rounded-lg bg-[#B76E43] hover:bg-[#9E5B33] text-white font-semibold flex items-center gap-1 shrink-0"
+                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center gap-1 shrink-0"
               >
                 {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copied ? 'Copied' : 'Copy'}</span>

@@ -538,7 +538,7 @@ export const BookParcelPage: React.FC = () => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3.5 px-4 rounded-xl bg-[#B76E43] hover:bg-[#A35D35] text-white font-bold text-xs shadow-[1.5px_2px_0_#7C3E1D] transition-transform active:translate-y-0.5 flex items-center justify-center gap-2"
+            className="w-full py-3.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-transform active:translate-y-0.5 flex items-center justify-center gap-2"
           >
             {loading ? 'Processing Consignment...' : 'Confirm & Book Shipment'}
             <ArrowRight className="w-4 h-4" />

@@ -144,7 +144,7 @@ export const ParcelDetailPage: React.FC = () => {
             <button
               type="button"
               onClick={handleDownloadPdf}
-              className="px-3.5 py-2 rounded-xl bg-[#B76E43] hover:bg-[#9E5B33] text-white font-mono font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-mono font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
               style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
             >
               <Download className="w-4 h-4" />
@@ -182,7 +182,7 @@ export const ParcelDetailPage: React.FC = () => {
                   key={stage.key}
                   className={`rounded-xl border p-3 text-center flex flex-col items-center justify-between transition-all select-none ${
                     isCurrent
-                      ? 'bg-[var(--accent-subtle)] border-[var(--accent)] ring-1 ring-[#B76E43]'
+                      ? 'bg-[var(--accent-subtle)] border-[var(--accent)] ring-1 ring-blue-500'
                       : isPast
                       ? 'bg-[var(--accent-2-subtle)] border-[#C4DFC6] text-[var(--accent-2)]'
                       : 'bg-[var(--bg)]/40 border-[var(--border)]/60 text-[var(--ink-subtle)]'
@@ -195,7 +195,7 @@ export const ParcelDetailPage: React.FC = () => {
 
                   <div className={`p-2 rounded-lg my-1.5 ${
                     isCurrent
-                      ? 'bg-[#B76E43] text-white'
+                      ? 'bg-blue-600 text-white'
                       : isPast
                       ? 'bg-[#558A59] text-white'
                       : 'bg-[var(--surface-2)] text-[var(--ink-muted)]'

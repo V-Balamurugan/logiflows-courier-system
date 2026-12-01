@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { PublicLayout } from '../layouts/PublicLayout';
 import { DashboardLayout } from '../layouts/DashboardLayout';
@@ -8,83 +8,141 @@ import { LandingPage } from '../pages/LandingPage';
 import { LoginPage } from '../pages/LoginPage';
 import { RegisterPage } from '../pages/RegisterPage';
 import { PublicTrackingPage } from '../pages/PublicTrackingPage';
-import { DashboardPage } from '../pages/DashboardPage';
-import { BookParcelPage } from '../pages/BookParcelPage';
-import { ParcelsPage } from '../pages/ParcelsPage';
-import { ParcelDetailPage } from '../pages/ParcelDetailPage';
-import { AssignmentsPage } from '../pages/AssignmentsPage';
-import { RoutesPage } from '../pages/RoutesPage';
-import { FleetLiveMapPage } from '../pages/FleetLiveMapPage';
-import { DriverModePage } from '../pages/DriverModePage';
-import { LinehaulPage } from '../pages/LinehaulPage';
-import { QRScannerPage } from '../pages/QRScannerPage';
-import { BranchesPage } from '../pages/BranchesPage';
-import { EmployeesPage } from '../pages/EmployeesPage';
-import { CustomersPage } from '../pages/CustomersPage';
-import { VehiclesPage } from '../pages/VehiclesPage';
-import { ReportsPage } from '../pages/ReportsPage';
-import { ProfilePage } from '../pages/ProfilePage';
-import { TamilNaduLogisticsPage } from '../pages/TamilNaduLogisticsPage';
+
+const DashboardPage = lazy(() =>
+  import('../pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+);
+const BookParcelPage = lazy(() =>
+  import('../pages/BookParcelPage').then((m) => ({ default: m.BookParcelPage })),
+);
+const ParcelsPage = lazy(() =>
+  import('../pages/ParcelsPage').then((m) => ({ default: m.ParcelsPage })),
+);
+const ParcelDetailPage = lazy(() =>
+  import('../pages/ParcelDetailPage').then((m) => ({ default: m.ParcelDetailPage })),
+);
+const AssignmentsPage = lazy(() =>
+  import('../pages/AssignmentsPage').then((m) => ({ default: m.AssignmentsPage })),
+);
+const RoutesPage = lazy(() =>
+  import('../pages/RoutesPage').then((m) => ({ default: m.RoutesPage })),
+);
+const FleetLiveMapPage = lazy(() =>
+  import('../pages/FleetLiveMapPage').then((m) => ({ default: m.FleetLiveMapPage })),
+);
+const DriverModePage = lazy(() =>
+  import('../pages/DriverModePage').then((m) => ({ default: m.DriverModePage })),
+);
+const LinehaulPage = lazy(() =>
+  import('../pages/LinehaulPage').then((m) => ({ default: m.LinehaulPage })),
+);
+const QRScannerPage = lazy(() =>
+  import('../pages/QRScannerPage').then((m) => ({ default: m.QRScannerPage })),
+);
+const BranchesPage = lazy(() =>
+  import('../pages/BranchesPage').then((m) => ({ default: m.BranchesPage })),
+);
+const EmployeesPage = lazy(() =>
+  import('../pages/EmployeesPage').then((m) => ({ default: m.EmployeesPage })),
+);
+const VehiclesPage = lazy(() =>
+  import('../pages/VehiclesPage').then((m) => ({ default: m.VehiclesPage })),
+);
+const ProfilePage = lazy(() =>
+  import('../pages/ProfilePage').then((m) => ({ default: m.ProfilePage })),
+);
+const TamilNaduLogisticsPage = lazy(() =>
+  import('../pages/TamilNaduLogisticsPage').then((m) => ({ default: m.TamilNaduLogisticsPage })),
+);
+const RoutePlannerPage = lazy(() =>
+  import('../pages/RoutePlannerPage').then((m) => ({ default: m.RoutePlannerPage })),
+);
+const LiveTrackingPage = lazy(() =>
+  import('../pages/LiveTrackingPage').then((m) => ({ default: m.LiveTrackingPage })),
+);
+const LogisticsCompaniesPage = lazy(() =>
+  import('../pages/LogisticsCompaniesPage').then((m) => ({ default: m.LogisticsCompaniesPage })),
+);
+const RouteHistoryPage = lazy(() =>
+  import('../pages/RouteHistoryPage').then((m) => ({ default: m.RouteHistoryPage })),
+);
+
+const RouteFallback: React.FC = () => (
+  <div className="min-h-[50vh] flex items-center justify-center">
+    <div className="flex flex-col items-center gap-2">
+      <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+      <p className="text-xs font-medium text-slate-500">Loading workspace module...</p>
+    </div>
+  </div>
+);
 
 export const AppRoutes: React.FC = () => {
   return (
-    <Routes>
-      {/* Public Pages */}
-      <Route element={<PublicLayout />}>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/tracking" element={<PublicTrackingPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-      </Route>
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
+        {/* Public Pages */}
+        <Route element={<PublicLayout />}>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/tracking" element={<PublicTrackingPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+        </Route>
 
-      {/* Authenticated Dashboard Pages */}
-      <Route element={<ProtectedRoute />}>
-        <Route element={<DashboardLayout />}>
-          {/* Universal authenticated routes */}
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/tn-logistics" element={<TamilNaduLogisticsPage />} />
-          <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/parcels" element={<ParcelsPage />} />
-          <Route path="/parcels/:trackingNumber" element={<ParcelDetailPage />} />
+        {/* Authenticated Dashboard Pages */}
+        <Route element={<ProtectedRoute />}>
+          <Route element={<DashboardLayout />}>
+            {/* Universal authenticated routes */}
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/parcels" element={<ParcelsPage />} />
+            <Route path="/parcels/:trackingNumber" element={<ParcelDetailPage />} />
 
-          {/* Booking routes: Admins, Branch Managers, Customers */}
-          <Route
-            element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'CUSTOMER']} />}
-          >
-            <Route path="/book-parcel" element={<BookParcelPage />} />
-          </Route>
+            {/* Booking routes: Admins, Branch Managers, Customers */}
+            <Route
+              element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'CUSTOMER']} />}
+            >
+              <Route path="/book-parcel" element={<BookParcelPage />} />
+            </Route>
 
-          {/* Operational routes: Admins, Branch Managers, Delivery Agents */}
-          <Route
-            element={
-              <ProtectedRoute
-                allowedRoles={['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT']}
-              />
-            }
-          >
-            <Route path="/assignments" element={<AssignmentsPage />} />
-            <Route path="/driver" element={<DriverModePage />} />
-            <Route path="/routes" element={<RoutesPage />} />
-            <Route path="/linehaul" element={<LinehaulPage />} />
-            <Route path="/qr-scanner" element={<QRScannerPage />} />
-          </Route>
+            {/* Operational routes: Admins, Branch Managers, Delivery Agents */}
+            <Route
+              element={
+                <ProtectedRoute
+                  allowedRoles={['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT']}
+                />
+              }
+            >
+              <Route path="/live-tracking" element={<LiveTrackingPage />} />
+              <Route path="/assignments" element={<AssignmentsPage />} />
+              <Route path="/driver" element={<DriverModePage />} />
+              <Route path="/routes" element={<RoutesPage />} />
+              <Route path="/linehaul" element={<LinehaulPage />} />
+              <Route path="/qr-scanner" element={<QRScannerPage />} />
+            </Route>
 
-          {/* Management routes: Super Admin, Org Admin, Branch Manager */}
-          <Route
-            element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER']} />}
-          >
-            <Route path="/live" element={<FleetLiveMapPage />} />
-            <Route path="/branches" element={<BranchesPage />} />
-            <Route path="/employees" element={<EmployeesPage />} />
-            <Route path="/customers" element={<CustomersPage />} />
-            <Route path="/vehicles" element={<VehiclesPage />} />
-            <Route path="/reports" element={<ReportsPage />} />
+            {/* Management routes: Super Admin, Org Admin, Branch Manager */}
+            <Route
+              element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER']} />}
+            >
+              <Route path="/route-planner" element={<RoutePlannerPage />} />
+              <Route path="/logistics-companies" element={<LogisticsCompaniesPage />} />
+              <Route path="/route-history" element={<RouteHistoryPage />} />
+              <Route path="/tn-logistics" element={<TamilNaduLogisticsPage />} />
+              <Route path="/live" element={<FleetLiveMapPage />} />
+              <Route path="/employees" element={<EmployeesPage />} />
+              <Route path="/vehicles" element={<VehiclesPage />} />
+            </Route>
+
+            {/* Branch Administration: Super Admin & Org Admin */}
+            <Route element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ORG_ADMIN']} />}>
+              <Route path="/branches" element={<BranchesPage />} />
+            </Route>
           </Route>
         </Route>
-      </Route>
 
-      {/* Fallback */}
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        {/* Fallback */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
   );
 };

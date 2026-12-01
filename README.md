@@ -79,7 +79,7 @@ Use the quick 1-click buttons on the Login page or log in with these credentials
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, React Router v7, TanStack Query, Axios, Lucide React, Leaflet.js with OpenStreetMap.
 - **Backend:** Python 3.12+, FastAPI, SQLAlchemy 2.x, Pydantic v2, Alembic, PyJWT, Bcrypt, ReportLab, QRCode.
 - **Databases:** PostgreSQL 16 (Production) / SQLite with WAL & StaticPool (Local Dev / Pytest).
-- **Testing:** Pytest (Backend: 77 tests, 89% coverage), Vitest & RTL (Frontend: 8 tests), Playwright (E2E: 30 tests across Desktop, Mobile, Tablet).
+- **Testing:** Pytest (Backend: 161 tests, 89.01% coverage), Vitest & RTL (Frontend: 52 tests across 11 files), Playwright (E2E: 57 tests across Desktop Chrome, Mobile Chrome, Tablet).
 - **Security & Quality:** pip-audit (0 vulnerabilities), npm audit (0 high/critical), Oxlint (0 errors), tsc (0 errors).
 - **DevOps:** Docker Compose with automated one-shot migration service, Nginx reverse proxy with security headers (CSP, HSTS, X-Frame-Options), GitHub Actions CI.
 
@@ -128,14 +128,14 @@ cd backend
 cd frontend
 npm test
 ```
-*Current test suite: 46/46 tests passing across 10 test files.*
+*Current test suite: 52/52 tests passing across 11 test files.*
 
 ### End-to-End User Journeys (Playwright)
 ```bash
 cd frontend
 npx playwright test
 ```
-*Current test suite: 54/54 tests passing across Desktop Chrome (18), Mobile Chrome (18), and Tablet (18).*
+*Current test suite: 57/57 tests passing across Desktop Chrome (19), Mobile Chrome (19), and Tablet (19).*
 
 ### Security & Linter Verification
 ```bash
