@@ -1,0 +1,914 @@
+{
+  "type": "FeatureCollection",
+  "name": "Tamil_Nadu_Boundary_And_Districts",
+  "bounds": {
+    "min_lat": 8.07,
+    "max_lat": 13.56,
+    "min_lng": 76.28,
+    "max_lng": 80.34,
+    "center_lat": 11.1271,
+    "center_lng": 78.6569
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "state_boundary",
+        "name": "Tamil Nadu",
+        "code": "IN-TN",
+        "districts_count": 38
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              80.28,
+              13.56
+            ],
+            [
+              80.34,
+              13.15
+            ],
+            [
+              80.32,
+              12.82
+            ],
+            [
+              80.18,
+              12.52
+            ],
+            [
+              79.92,
+              12.02
+            ],
+            [
+              79.86,
+              11.74
+            ],
+            [
+              79.89,
+              11.12
+            ],
+            [
+              79.89,
+              10.28
+            ],
+            [
+              79.42,
+              9.28
+            ],
+            [
+              78.95,
+              9.1
+            ],
+            [
+              78.22,
+              8.76
+            ],
+            [
+              78.15,
+              8.45
+            ],
+            [
+              77.55,
+              8.07
+            ],
+            [
+              77.12,
+              8.28
+            ],
+            [
+              77.22,
+              8.88
+            ],
+            [
+              77.32,
+              9.55
+            ],
+            [
+              77.2,
+              10.12
+            ],
+            [
+              76.82,
+              10.6
+            ],
+            [
+              76.68,
+              11.05
+            ],
+            [
+              76.28,
+              11.42
+            ],
+            [
+              76.72,
+              11.68
+            ],
+            [
+              77.15,
+              11.82
+            ],
+            [
+              77.72,
+              12.08
+            ],
+            [
+              77.74,
+              12.66
+            ],
+            [
+              77.88,
+              12.85
+            ],
+            [
+              78.58,
+              12.98
+            ],
+            [
+              79.16,
+              13.08
+            ],
+            [
+              79.62,
+              13.28
+            ],
+            [
+              80.02,
+              13.48
+            ],
+            [
+              80.28,
+              13.56
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "exterior_mask",
+        "name": "Outside Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -180,
+              -85
+            ],
+            [
+              180,
+              -85
+            ],
+            [
+              180,
+              85
+            ],
+            [
+              -180,
+              85
+            ],
+            [
+              -180,
+              -85
+            ]
+          ],
+          [
+            [
+              80.28,
+              13.56
+            ],
+            [
+              80.02,
+              13.48
+            ],
+            [
+              79.62,
+              13.28
+            ],
+            [
+              79.16,
+              13.08
+            ],
+            [
+              78.58,
+              12.98
+            ],
+            [
+              77.88,
+              12.85
+            ],
+            [
+              77.74,
+              12.66
+            ],
+            [
+              77.72,
+              12.08
+            ],
+            [
+              77.15,
+              11.82
+            ],
+            [
+              76.72,
+              11.68
+            ],
+            [
+              76.28,
+              11.42
+            ],
+            [
+              76.68,
+              11.05
+            ],
+            [
+              76.82,
+              10.6
+            ],
+            [
+              77.2,
+              10.12
+            ],
+            [
+              77.32,
+              9.55
+            ],
+            [
+              77.22,
+              8.88
+            ],
+            [
+              77.12,
+              8.28
+            ],
+            [
+              77.55,
+              8.07
+            ],
+            [
+              78.15,
+              8.45
+            ],
+            [
+              78.22,
+              8.76
+            ],
+            [
+              78.95,
+              9.1
+            ],
+            [
+              79.42,
+              9.28
+            ],
+            [
+              79.89,
+              10.28
+            ],
+            [
+              79.89,
+              11.12
+            ],
+            [
+              79.86,
+              11.74
+            ],
+            [
+              79.92,
+              12.02
+            ],
+            [
+              80.18,
+              12.52
+            ],
+            [
+              80.32,
+              12.82
+            ],
+            [
+              80.34,
+              13.15
+            ],
+            [
+              80.28,
+              13.56
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 1,
+        "name": "Ariyalur",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          79.0786,
+          11.1401
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 2,
+        "name": "Chengalpattu",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          79.976,
+          12.6921
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 3,
+        "name": "Chennai",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          80.2707,
+          13.0827
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 4,
+        "name": "Coimbatore",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          76.9558,
+          11.0168
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 5,
+        "name": "Cuddalore",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          79.7714,
+          11.748
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 6,
+        "name": "Dharmapuri",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          78.1582,
+          12.1211
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 7,
+        "name": "Dindigul",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.9803,
+          10.3673
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 8,
+        "name": "Erode",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.7172,
+          11.341
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 9,
+        "name": "Kallakurichi",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          78.9639,
+          11.7384
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 10,
+        "name": "Kanchipuram",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          79.7036,
+          12.8342
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 11,
+        "name": "Kanyakumari",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.4119,
+          8.1833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 12,
+        "name": "Karur",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          78.0766,
+          10.9601
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 13,
+        "name": "Krishnagiri",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          78.2137,
+          12.5186
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 14,
+        "name": "Madurai",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          78.1198,
+          9.9252
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 15,
+        "name": "Mayiladuthurai",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          79.6552,
+          11.1025
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 16,
+        "name": "Nagapattinam",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          79.8449,
+          10.7672
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 17,
+        "name": "Namakkal",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          78.1674,
+          11.2189
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 18,
+        "name": "Nilgiris",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          76.695,
+          11.4102
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 19,
+        "name": "Perambalur",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          78.88,
+          11.232
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 20,
+        "name": "Pudukkottai",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          78.8208,
+          10.3797
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 21,
+        "name": "Ramanathapuram",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          78.8395,
+          9.3639
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 22,
+        "name": "Ranipet",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          79.333,
+          12.9229
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 23,
+        "name": "Salem",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          78.146,
+          11.6643
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 24,
+        "name": "Sivaganga",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          78.4809,
+          9.8433
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 25,
+        "name": "Tenkasi",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.3161,
+          8.9594
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 26,
+        "name": "Thanjavur",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          79.1378,
+          10.787
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 27,
+        "name": "Theni",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.4768,
+          10.0104
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 28,
+        "name": "Thoothukudi",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          78.1348,
+          8.7642
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 29,
+        "name": "Tiruchirappalli",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          78.7047,
+          10.7905
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 30,
+        "name": "Tirunelveli",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.7567,
+          8.7139
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 31,
+        "name": "Tirupattur",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          78.5678,
+          12.495
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 32,
+        "name": "Tiruppur",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.3411,
+          11.1085
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 33,
+        "name": "Tiruvallur",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          79.9089,
+          13.1431
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 34,
+        "name": "Tiruvannamalai",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          79.0747,
+          12.2253
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 35,
+        "name": "Tiruvarur",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          79.6344,
+          10.7661
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 36,
+        "name": "Vellore",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          79.1325,
+          12.9165
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 37,
+        "name": "Viluppuram",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          79.4861,
+          11.9401
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "feature_type": "district_hq",
+        "district_id": 38,
+        "name": "Virudhunagar",
+        "state": "Tamil Nadu"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.9624,
+          9.568
+        ]
+      }
+    }
+  ]
+}

@@ -17,6 +17,8 @@ class User(Base):
     phone = Column(String(50), nullable=True)
     role = Column(SQLEnum(UserRole), default=UserRole.CUSTOMER, nullable=False, index=True)
     is_active = Column(Boolean, default=True, nullable=False)
+    shift_start = Column(String(8), nullable=True)  # e.g. "09:00:00"
+    shift_end = Column(String(8), nullable=True)    # e.g. "18:00:00"
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 

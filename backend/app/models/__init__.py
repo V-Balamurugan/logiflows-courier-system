@@ -16,6 +16,16 @@ from app.models.enums import (
     DiscrepancyType,
     DiscrepancySeverity,
     DiscrepancyStatus,
+    RouteStatus,
+    RouteStopType,
+    RouteStopStatus,
+    RouteObjective,
+    StopPriority,
+    RouteAlertType,
+    AlertSeverity,
+    NotificationChannel,
+    NotificationStatus,
+    NotificationProvider,
 )
 from app.models.organization import Organization
 from app.models.branch import Branch
@@ -33,6 +43,12 @@ from app.models.linehaul import (
     LinehaulManifestItem,
     TransferDiscrepancy,
 )
+from app.models.route import DeliveryRoute, RouteStop, RouteRevision
+from app.models.proof_of_delivery import ProofOfDelivery
+from app.models.telemetry import DriverLocation, RouteAlert
+from app.models.notification import NotificationRecord
+from app.models.webhook import ApiKey, WebhookEndpoint, WebhookDelivery
+from app.models.logistics_company import LogisticsCompany
 
 __all__ = [
     "Base",
@@ -52,6 +68,16 @@ __all__ = [
     "DiscrepancyType",
     "DiscrepancySeverity",
     "DiscrepancyStatus",
+    "RouteStatus",
+    "RouteStopType",
+    "RouteStopStatus",
+    "RouteObjective",
+    "StopPriority",
+    "RouteAlertType",
+    "AlertSeverity",
+    "NotificationChannel",
+    "NotificationStatus",
+    "NotificationProvider",
     "Organization",
     "Branch",
     "User",
@@ -67,5 +93,16 @@ __all__ = [
     "BagItem",
     "LinehaulManifestItem",
     "TransferDiscrepancy",
+    "DeliveryRoute",
+    "RouteStop",
+    "RouteRevision",
+    "ProofOfDelivery",
+    "DriverLocation",
+    "RouteAlert",
+    "NotificationRecord",
+    "ApiKey",
+    "WebhookEndpoint",
+    "WebhookDelivery",
+    "LogisticsCompany",
 ]
 

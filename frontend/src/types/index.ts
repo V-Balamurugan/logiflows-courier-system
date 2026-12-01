@@ -304,6 +304,14 @@ export interface PublicTrackingResponse {
   current_lat?: number;
   current_lng?: number;
   current_location?: string;
+  driver_first_name?: string;
+  vehicle_type?: string;
+  live_eta_minutes?: number;
+  stops_away?: number;
+  pod_recipient_name?: string;
+  pod_delivered_at?: string;
+  pod_signature_url?: string;
+  pod_photo_url?: string;
   milestones: {
     status: ParcelStatus;
     location?: string;
@@ -436,4 +444,587 @@ export interface DashboardStats {
     parcels_handled: number;
     deliveries_completed: number;
   }[];
+}
+
+export type RouteStatus = 'PLANNED' | 'DISPATCHED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+export type RouteStopType = 'PICKUP' | 'DELIVERY';
+export type RouteStopStatus = 'PENDING' | 'EN_ROUTE' | 'ARRIVED' | 'COMPLETED' | 'SKIPPED' | 'FAILED';
+export type RouteObjective = 'FASTEST' | 'SHORTEST' | 'BALANCED' | 'MANUAL';
+
+export interface RouteStopInput {
+  parcel_id?: number;
+  stop_type: RouteStopType;
+  location_name?: string;
+  address?: string;
+  latitude?: number;
+  longitude?: number;
+  notes?: string;
+}
+
+export interface RoutePreviewStop {
+  sequence_order: number;
+  parcel_id?: number;
+  tracking_number?: string;
+  stop_type: RouteStopType;
+  location_name: string;
+  address?: string;
+  latitude: number;
+  longitude: number;
+  coords_source: string;
+  parcel_weight_kg: number;
+  distance_from_prev_km: number;
+  eta_minutes_from_start: number;
+}
+
+export interface RoutePreviewResponse {
+  branch_id: number;
+  branch_name: string;
+  start_latitude: number;
+  start_longitude: number;
+  vehicle_id?: number;
+  vehicle_number?: string;
+  vehicle_max_weight_kg?: number;
+  total_weight_kg: number;
+  utilization_pct?: number;
+  capacity_exceeded: boolean;
+  objective: RouteObjective;
+  return_to_hub: boolean;
+  provider_used: string;
+  is_fallback: boolean;
+  fallback_reason?: string;
+  baseline_distance_km: number;
+  total_distance_km: number;
+  distance_saved_km: number;
+  distance_saved_pct: number;
+  estimated_duration_min: number;
+  geometry_points: [number, number][];
+  stops: RoutePreviewStop[];
+}
+
+export interface RouteStop {
+  id: number;
+  route_id: number;
+  parcel_id?: number;
+  tracking_number?: string;
+  receiver_name?: string;
+  parcel_weight_kg?: number;
+  assignment_id?: number;
+  sequence_order: number;
+  stop_type: RouteStopType;
+  status: RouteStopStatus;
+  is_active: boolean;
+  location_name: string;
+  address?: string;
+  latitude: number;
+  longitude: number;
+  coords_source: string;
+  coordinate_source?: string;
+  confidence?: number;
+  verification_status?: string;
+  distance_from_prev_km: number;
+  eta_minutes_from_start: number;
+  estimated_arrival_at?: string;
+  arrived_at?: string;
+  completed_at?: string;
+  failure_reason?: string;
+  notes?: string;
+}
+
+export interface DeliveryRoute {
+  id: number;
+  route_code: string;
+  organization_id: number;
+  branch_id: number;
+  branch_name?: string;
+  vehicle_id?: number;
+  vehicle_number?: string;
+  vehicle_type?: string;
+  vehicle_max_weight_kg?: number;
+  driver_id?: number;
+  driver_name?: string;
+  status: RouteStatus;
+  is_active_dispatch: boolean;
+  optimization_objective: RouteObjective;
+  provider_used: string;
+  is_fallback: boolean;
+  fallback_reason?: string;
+  return_to_hub: boolean;
+  start_latitude?: number;
+  start_longitude?: number;
+  total_distance_km: number;
+  baseline_distance_km: number;
+  distance_saved_km: number;
+  distance_saved_pct: number;
+  estimated_duration_min: number;
+  total_weight_kg: number;
+  utilization_pct?: number;
+  total_stops: number;
+  completed_stops: number;
+  geometry_points: [number, number][];
+  has_low_confidence_stops?: boolean;
+  low_confidence_override_reason?: string;
+  current_latitude?: number | null;
+  current_longitude?: number | null;
+  last_telemetry_at?: string | null;
+  eta_source?: string;
+  notes?: string;
+  version_id: number;
+  dispatched_at?: string;
+  started_at?: string;
+  completed_at?: string;
+  cancelled_at?: string;
+  created_at: string;
+  updated_at?: string;
+  stops: RouteStop[];
+}
+
+export interface DriverAllocationCandidate {
+  driver_id: number;
+  driver_name: string;
+  employee_code?: string;
+  is_eligible: boolean;
+  current_active_routes: number;
+  current_active_assignments: number;
+  shift?: string;
+  score: number;
+  suitability_reasons: string[];
+  blocking_reasons: string[];
+}
+
+export interface VehicleAllocationCandidate {
+  vehicle_id: number;
+  vehicle_number: string;
+  vehicle_type: string;
+  max_weight_kg: number;
+  is_eligible: boolean;
+  capacity_utilization_pct?: number;
+  status: string;
+  score: number;
+  suitability_reasons: string[];
+  blocking_reasons: string[];
+}
+
+export interface RouteAllocationRecommendationResponse {
+  route_id: number;
+  route_code: string;
+  total_weight_kg: number;
+  estimated_duration_min: number;
+  recommended_drivers: DriverAllocationCandidate[];
+  recommended_vehicles: VehicleAllocationCandidate[];
+}
+
+export type StopPriority = 'LOW' | 'STANDARD' | 'HIGH' | 'CRITICAL';
+export type RouteAlertType = 'OFF_ROUTE' | 'LATE' | 'STOP_OVERDUE' | 'BATTERY_LOW' | 'IDLE_TIMEOUT';
+export type AlertSeverity = 'INFO' | 'WARNING' | 'CRITICAL';
+
+export interface RouteAlert {
+  id: number;
+  route_id: number;
+  driver_id?: number;
+  alert_type: RouteAlertType;
+  severity: AlertSeverity;
+  message: string;
+  metadata_json?: string;
+  is_resolved: boolean;
+  resolved_at?: string;
+  created_at: string;
+}
+
+export interface DriverBreadcrumb {
+  latitude: number;
+  longitude: number;
+  speed_kmh?: number;
+  heading?: number;
+  accuracy_m?: number;
+  recorded_at: string;
+}
+
+export interface RouteTrailResponse {
+  route_id: number;
+  total_points: number;
+  breadcrumbs: DriverBreadcrumb[];
+}
+
+export interface ProofOfDelivery {
+  id: number;
+  route_stop_id: number;
+  route_id: number;
+  parcel_id: number;
+  recipient_name: string;
+  signature_url?: string;
+  photo_url?: string;
+  notes?: string;
+  otp_verified: boolean;
+  delivered_at: string;
+}
+
+export interface ProofOfDeliveryCreateRequest {
+  recipient_name: string;
+  signature_url?: string;
+  photo_url?: string;
+  notes?: string;
+  otp_code?: string;
+}
+
+export interface RouteImportStopItem {
+  location_name: string;
+  address?: string;
+  pincode: string;
+  latitude?: number;
+  longitude?: number;
+  priority?: StopPriority;
+  service_minutes?: number;
+  parcel_id?: number;
+  notes?: string;
+}
+
+export interface RouteImportStopsRequest {
+  branch_id: number;
+  stops_data: RouteImportStopItem[];
+}
+
+export interface RouteImportStopsResponse {
+  total_submitted: number;
+  valid_stops_count: number;
+  geocoded_count: number;
+  rejected_count: number;
+  stops: RouteStopInput[];
+  rejection_errors: string[];
+}
+
+export interface RouteAutoAssignRequest {
+  branch_id: number;
+  parcel_ids: number[];
+  vehicle_ids?: number[];
+  objective?: RouteObjective;
+  return_to_hub?: boolean;
+  time_limit_seconds?: number;
+}
+
+export interface AutoAssignedRoutePlan {
+  vehicle_id?: number;
+  vehicle_number?: string;
+  total_distance_km: number;
+  total_duration_min: number;
+  total_weight_kg: number;
+  parcel_ids: number[];
+  stops_count: number;
+  created_route_id?: number;
+  created_route_code?: string;
+}
+
+export interface RouteAutoAssignResponse {
+  branch_id: number;
+  total_parcels: number;
+  assigned_parcels: number;
+  unassigned_parcels: number;
+  unassigned_parcel_ids: number[];
+  solver_status: string;
+  solve_time_ms: number;
+  total_distance_km: number;
+  total_estimated_duration_min: number;
+  routes: AutoAssignedRoutePlan[];
+}
+
+export interface StreamTokenResponse {
+  token: string;
+  expires_at: string;
+  stream_url: string;
+}
+
+export interface LogisticsCompany {
+  id: number;
+  cin: string;
+  company_name: string;
+  service_category: string;
+  cin_activity_code: string;
+  registration_date: string;
+  registered_address: string;
+  normalized_address?: string | null;
+  pincode: string;
+  is_valid_pincode?: boolean;
+  state: string;
+  district?: string | null;
+  status: string;
+  roc: string;
+  authorized_capital_inr: number;
+  paidup_capital_inr: number;
+  data_source: string;
+  classification_method: string;
+  location_verification: string;
+  demo_city: string;
+  latitude: number;
+  longitude: number;
+  resolved_latitude?: number | null;
+  resolved_longitude?: number | null;
+  effective_latitude: number;
+  effective_longitude: number;
+  operational_label?: string | null;
+  coordinate_source?: string;
+  verification_status?: string;
+  geocoding_confidence?: number;
+  last_verified_at?: string | null;
+  duplicate_coord_group_size?: number;
+  validation_issues?: string[];
+  gps_accuracy: string;
+  gps_is_synthetic: boolean;
+  gps_method: string;
+  is_demo: boolean;
+  is_fallback_location: boolean;
+  gps_label: string;
+}
+
+export interface CityClusterGroup {
+  city: string;
+  district?: string | null;
+  latitude: number;
+  longitude: number;
+  company_count: number;
+  verified_count: number;
+  approximate_count: number;
+  unverified_count: number;
+  sample_company_name: string;
+  sample_cin: string;
+}
+
+export interface CompanyVerifyLocationRequest {
+  latitude: number;
+  longitude: number;
+  operational_label?: string;
+  verification_status?: 'VERIFIED' | 'APPROXIMATE' | 'UNVERIFIED' | 'FAILED';
+  coordinate_source?: string;
+  confidence?: number;
+}
+
+export interface PaginatedCompaniesResponse {
+  items: LogisticsCompany[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+export interface CityCountItem {
+  city: string;
+  count: number;
+  fallback_count: number;
+}
+
+export interface CategoryCountItem {
+  category: string;
+  count: number;
+}
+
+export interface TamilNaduStatsResponse {
+  total_companies: number;
+  active_companies: number;
+  demo_gps_count: number;
+  verified_gps_count: number;
+  fallback_location_count: number;
+  address_matched_count: number;
+  unique_coordinate_hubs: number;
+  cities_count: number;
+  bounds: {
+    min_lat: number;
+    max_lat: number;
+    min_lng: number;
+    max_lng: number;
+    center_lat: number;
+    center_lng: number;
+  };
+  cities: CityCountItem[];
+  categories: CategoryCountItem[];
+}
+
+export interface NearestCompanyItem {
+  company: LogisticsCompany;
+  distance_km: number;
+  estimated_road_km: number;
+}
+
+export interface NearestCompaniesResponse {
+  origin_latitude: number;
+  origin_longitude: number;
+  origin_company_id?: number | null;
+  excluded_fallback: boolean;
+  total_candidates_evaluated: number;
+  results: NearestCompanyItem[];
+}
+
+export interface RouteStep {
+  instruction: string;
+  maneuver_type: string;
+  maneuver_modifier?: string | null;
+  road_name: string;
+  distance_m: number;
+  duration_s: number;
+  location?: number[] | null;
+}
+
+export interface AlternativeRouteResult {
+  route_index: number;
+  distance_m: number;
+  duration_s: number;
+  geometry: number[][];
+  road_names: string[];
+  steps: RouteStep[];
+  label: string;
+}
+
+export interface MultiStopComparison {
+  original_stop_order: number[];
+  optimized_stop_order: number[];
+  original_distance_km: number;
+  optimized_distance_km: number;
+  distance_saved_km: number;
+  original_duration_min: number;
+  optimized_duration_min: number;
+  time_saved_min: number;
+  optimization_runtime_ms: number;
+  matrix_source: string;
+}
+
+export interface CompanyRouteRequest {
+  source_company_id: number;
+  destination_company_id: number;
+  waypoint_company_ids?: number[];
+  vehicle_type: VehicleType;
+  objective?: 'FASTEST' | 'SHORTEST' | 'SHORTEST_DISTANCE' | 'BALANCED';
+  provider?: 'osrm' | 'openrouteservice' | 'local';
+  allow_fallback_simulation?: boolean;
+  strict_tamil_nadu?: boolean;
+  optimize_waypoints?: boolean;
+}
+
+export interface CostBreakdown {
+  vehicle_type: VehicleType;
+  base_dispatch_inr: number;
+  distance_charge_inr: number;
+  per_km_rate_inr: number;
+  estimated_toll_inr: number;
+  fuel_surcharge_inr: number;
+  total_cost_inr: number;
+  currency: string;
+}
+
+export interface CompanyRouteStop {
+  sequence: number;
+  role: string;
+  company: LogisticsCompany;
+}
+
+export interface CompanyRouteResponse {
+  source_company: LogisticsCompany;
+  destination_company: LogisticsCompany;
+  ordered_stops: CompanyRouteStop[];
+  distance_km: number;
+  estimated_travel_time_min: number;
+  cost_breakdown: CostBreakdown;
+  provider_used: string;
+  distance_basis: string;
+  objective_used?: string;
+  fallback_used: boolean;
+  fallback_reason?: string | null;
+  uses_fallback_locations: boolean;
+  is_demo_coordinates: boolean;
+  tamil_nadu_compliant?: boolean;
+  geometry: number[][];
+  geometry_is_straight_line_estimate: boolean;
+  steps?: RouteStep[];
+  alternatives?: AlternativeRouteResult[];
+  comparison?: MultiStopComparison | null;
+  algorithm_notes?: string | null;
+  warnings: string[];
+}
+
+export interface RouteRevision {
+  id: number;
+  route_id: number;
+  revision_number: number;
+  previous_geometry?: string | null;
+  updated_geometry?: string | null;
+  recalculation_reason: string;
+  trigger_source: string;
+  previous_distance_km: number;
+  updated_distance_km: number;
+  previous_eta_min: number;
+  updated_eta_min: number;
+  created_at: string;
+}
+
+export interface RouteETAResponse {
+  route_id: number;
+  route_code: string;
+  original_eta_utc?: string | null;
+  current_eta_utc?: string | null;
+  original_eta_ist?: string | null;
+  current_eta_ist?: string | null;
+  remaining_distance_km: number;
+  remaining_duration_min: number;
+  distance_travelled_km: number;
+  eta_delay_minutes: number;
+  eta_source: string;
+  calculated_at_utc?: string | null;
+  calculated_at_ist?: string | null;
+}
+
+export interface RouteHistoryDetailResponse {
+  route_id: number;
+  route_code: string;
+  status: RouteStatus;
+  total_distance_km: number;
+  baseline_distance_km: number;
+  distance_saved_km: number;
+  estimated_duration_min: number;
+  actual_duration_min?: number | null;
+  completed_stops: number;
+  total_stops: number;
+  started_at?: string | null;
+  completed_at?: string | null;
+  revisions: RouteRevision[];
+  telemetry_points_count: number;
+}
+
+export interface SimulateDispatchRequest {
+  source_company_id: number;
+  destination_company_id: number;
+  waypoint_company_ids?: number[];
+  vehicle_type: VehicleType;
+  cargo_weight_kg?: number;
+  provider?: 'osrm' | 'openrouteservice' | 'local';
+  allow_fallback_simulation?: boolean;
+  steps?: number;
+}
+
+export interface AllocatedVehiclePreview {
+  vehicle_id?: number | null;
+  vehicle_number: string;
+  vehicle_type: VehicleType;
+  model: string;
+  max_weight_kg: number;
+  capacity_utilization_pct: number;
+  allocation_source: string;
+  is_simulated_allocation: boolean;
+}
+
+export interface SimulatedCheckpoint {
+  step_index: number;
+  progress_pct: number;
+  latitude: number;
+  longitude: number;
+  status: string;
+  location_label: string;
+  distance_covered_km: number;
+  eta_remaining_min: number;
+  is_live_gps: boolean;
+}
+
+export interface SimulateDispatchResponse {
+  simulation_id: string;
+  is_simulation: boolean;
+  telemetry_source: string;
+  position_disclaimer: string;
+  allocated_vehicle: AllocatedVehiclePreview;
+  route: CompanyRouteResponse;
+  checkpoints: SimulatedCheckpoint[];
 }

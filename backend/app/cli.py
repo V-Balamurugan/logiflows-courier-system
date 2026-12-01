@@ -1,10 +1,104 @@
 """Command line interface for LogiFlows operations and administration."""
 import sys
 import argparse
+import time
+from datetime import datetime, timezone, timedelta
+from typing import List, Tuple
 from sqlalchemy import text
 from app.core.config import settings
 from app.database.session import SessionLocal, engine
 from app.database.init_db import init_db
+from app.models.enums import RouteStatus, UserRole
+from app.models.route import DeliveryRoute
+from app.models.user import User
+from app.schemas.route import DriverTelemetryInput
+from app.services.route_service import RouteService
+
+
+def simulate_drivers_command(max_routes: int = 5, steps_per_route: int = 5, delay: float = 0.2) -> int:
+    """Simulate live driver telemetry along planned route polylines."""
+    print(f"Starting driver telemetry simulation (max_routes={max_routes}, steps={steps_per_route}, delay={delay}s)...")
+    db = SessionLocal()
+    try:
+        active_routes = (
+            db.query(DeliveryRoute)
+            .filter(DeliveryRoute.status.in_([RouteStatus.IN_PROGRESS, RouteStatus.DISPATCHED]))
+            .limit(max_routes)
+            .all()
+        )
+
+        if not active_routes:
+            print("No DISPATCHED or IN_PROGRESS routes found to simulate. Please dispatch a route first via UI or API.")
+            return 0
+
+        # Create or fetch system user for CLI operations
+        cli_user = db.query(User).filter(User.role == UserRole.SUPER_ADMIN).first()
+        if not cli_user:
+            cli_user = User(
+                email="system_cli@logiflows.in",
+                hashed_password="cli",
+                full_name="CLI Simulator Admin",
+                role=UserRole.SUPER_ADMIN,
+                is_active=True,
+            )
+
+        simulated_count = 0
+        for route in active_routes:
+            if route.status == RouteStatus.DISPATCHED:
+                print(f"Starting dispatched route #{route.id} ({route.route_code})...")
+                RouteService.start_route(db, cli_user, route.id)
+
+            # Gather route points from geometry or stops
+            points: List[Tuple[float, float]] = []
+            if route.route_geometry:
+                parsed_pts = RouteService._parse_geometry(route.route_geometry)
+                if parsed_pts:
+                    points = [(pt[0], pt[1]) for pt in parsed_pts]
+
+            if not points:
+                if route.branch and route.branch.latitude:
+                    points.append((float(route.branch.latitude), float(route.branch.longitude)))
+                for s in sorted(route.stops, key=lambda x: x.sequence_order):
+                    if s.latitude and s.longitude:
+                        points.append((float(s.latitude), float(s.longitude)))
+
+            if len(points) < 2:
+                print(f"Route {route.route_code} has insufficient waypoints ({len(points)}). Skipping.")
+                continue
+
+            print(f"Simulating Route {route.route_code} (Driver: {route.driver_name or 'Agent'}, Stops: {len(route.stops)})...")
+
+            # Interpolate steps along path
+            slice_step = max(1, len(points) // steps_per_route)
+            sample_points = points[::slice_step][:steps_per_route]
+
+            for idx, pt in enumerate(sample_points):
+                now_ts = datetime.now(timezone.utc)
+                inp = DriverTelemetryInput(
+                    latitude=pt[0],
+                    longitude=pt[1],
+                    speed_kmh=36.5,
+                    heading_deg=90.0,
+                    accuracy_m=5.0,
+                    timestamp=now_ts,
+                )
+                res = RouteService.ingest_driver_telemetry(db, cli_user, route.id, inp)
+                print(
+                    f"  [{route.route_code}] Ping #{idx+1}/{len(sample_points)}: ({pt[0]:.4f}, {pt[1]:.4f}) "
+                    f"-> Remaining: {res.remaining_distance_km:.1f}km, ETA: {res.remaining_duration_min:.1f}min"
+                )
+                if delay > 0:
+                    time.sleep(delay)
+
+            simulated_count += 1
+
+        print(f"Simulation completed successfully for {simulated_count} routes.")
+        return 0
+    except Exception as e:
+        print(f"ERROR: Simulation failed: {e}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()
 
 
 def seed_demo_command() -> int:
@@ -39,6 +133,26 @@ def check_db_command() -> int:
         return 1
 
 
+def import_tn_companies_command(csv_path: str | None = None) -> int:
+    """Import all Tamil Nadu logistics company GPS records into the database."""
+    from app.services.tamil_nadu_company_service import import_tamil_nadu_companies
+
+    db = SessionLocal()
+    try:
+        res = import_tamil_nadu_companies(db, csv_path=csv_path)
+        print(
+            f"Imported Tamil Nadu companies from {res.csv_path}: "
+            f"read={res.total_rows_read}, inserted={res.inserted}, updated={res.updated}, "
+            f"total_in_db={res.total_in_database}"
+        )
+        return 0
+    except Exception as e:
+        print(f"ERROR: Failed to import Tamil Nadu companies: {e}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="LogiFlows Courier Management CLI")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -46,12 +160,24 @@ def main() -> None:
     subparsers.add_parser("seed-demo", help="Seed demo and baseline data (non-production only)")
     subparsers.add_parser("check-db", help="Verify database connectivity")
 
+    tn_parser = subparsers.add_parser("import-tn-companies", help="Import Tamil Nadu logistics CSV into database")
+    tn_parser.add_argument("--csv", dest="csv_path", default=None, help="Optional path to CSV file")
+
+    sim_parser = subparsers.add_parser("simulate-drivers", help="Simulate live GPS driver telemetry on active routes")
+    sim_parser.add_argument("--routes", type=int, default=5, help="Maximum number of active routes to simulate (default: 5)")
+    sim_parser.add_argument("--steps", type=int, default=5, help="Number of telemetry pings per route (default: 5)")
+    sim_parser.add_argument("--delay", type=float, default=0.2, help="Delay in seconds between pings (default: 0.2)")
+
     args = parser.parse_args()
 
     if args.command == "seed-demo":
         sys.exit(seed_demo_command())
     elif args.command == "check-db":
         sys.exit(check_db_command())
+    elif args.command == "import-tn-companies":
+        sys.exit(import_tn_companies_command(csv_path=args.csv_path))
+    elif args.command == "simulate-drivers":
+        sys.exit(simulate_drivers_command(max_routes=args.routes, steps_per_route=args.steps, delay=args.delay))
     else:
         parser.print_help()
         sys.exit(1)

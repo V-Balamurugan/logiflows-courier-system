@@ -21,6 +21,10 @@ from app.routers import (
     custody,
     analytics,
     linehaul,
+    routes,
+    webhooks,
+    logistics_companies,
+    geography,
 )
 
 
@@ -70,6 +74,11 @@ app.include_router(tracking.router, prefix=settings.API_V1_STR)
 app.include_router(custody.router, prefix=settings.API_V1_STR)
 app.include_router(analytics.router, prefix=settings.API_V1_STR)
 app.include_router(linehaul.router, prefix=settings.API_V1_STR)
+app.include_router(routes.router, prefix=settings.API_V1_STR)
+app.include_router(webhooks.router, prefix=settings.API_V1_STR)
+app.include_router(logistics_companies.router, prefix=settings.API_V1_STR)
+app.include_router(logistics_companies.companies_router, prefix=settings.API_V1_STR)
+app.include_router(geography.router, prefix=settings.API_V1_STR)
 
 
 @app.get("/", tags=["Health"])

@@ -85,6 +85,14 @@ class PublicTrackingResponse(BaseModel):
     current_lat: Optional[float] = None
     current_lng: Optional[float] = None
     current_location: Optional[str] = None
+    driver_first_name: Optional[str] = None
+    vehicle_type: Optional[str] = None
+    live_eta_minutes: Optional[float] = None
+    stops_away: Optional[int] = None
+    pod_recipient_name: Optional[str] = None
+    pod_delivered_at: Optional[datetime] = None
+    pod_signature_url: Optional[str] = None
+    pod_photo_url: Optional[str] = None
     milestones: List[PublicTrackingMilestone]
 
 

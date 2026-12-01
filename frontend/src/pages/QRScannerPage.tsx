@@ -1,7 +1,77 @@
 import React, { useState } from 'react';
-import { QrCode, CheckCircle2, AlertCircle, ArrowRight, ShieldCheck, Hash } from 'lucide-react';
+import {
+  QrCode,
+  CheckCircle2,
+  AlertCircle,
+  ArrowRight,
+  ShieldCheck,
+  Hash,
+  Scan,
+  Package,
+  Building,
+  Truck,
+  MapPin,
+  Bike,
+  CheckCheck,
+  Copy,
+  Check,
+} from 'lucide-react';
 import { custodyApi } from '../api';
 import { Badge } from '../components/Badge';
+import { PageHeader } from '../design-system/layouts/PageHeader';
+
+interface CheckpointStep {
+  id: string;
+  label: string;
+  sublabel: string;
+  icon: React.ComponentType<{ className?: string }>;
+  resultingStatus: string;
+}
+
+const CHECKPOINTS: CheckpointStep[] = [
+  {
+    id: 'PICKUP_VERIFICATION',
+    label: 'Doorstep Pickup',
+    sublabel: 'Customer Handover',
+    icon: Package,
+    resultingStatus: 'PICKED_UP',
+  },
+  {
+    id: 'ORIGIN_INWARD',
+    label: 'Origin Inward',
+    sublabel: 'Hub Receiving',
+    icon: Building,
+    resultingStatus: 'AT_ORIGIN_BRANCH',
+  },
+  {
+    id: 'HUB_OUTWARD',
+    label: 'Linehaul Outward',
+    sublabel: 'Freight Dispatch',
+    icon: Truck,
+    resultingStatus: 'IN_TRANSIT',
+  },
+  {
+    id: 'DEST_INWARD',
+    label: 'Destination Inward',
+    sublabel: 'Hub Arrival',
+    icon: MapPin,
+    resultingStatus: 'AT_DESTINATION_BRANCH',
+  },
+  {
+    id: 'OUT_FOR_DELIVERY',
+    label: 'Last-Mile Dispatch',
+    sublabel: 'Courier En-Route',
+    icon: Bike,
+    resultingStatus: 'OUT_FOR_DELIVERY',
+  },
+  {
+    id: 'DELIVERY_CONFIRMATION',
+    label: 'Proof of Delivery',
+    sublabel: 'Consignee Received',
+    icon: CheckCheck,
+    resultingStatus: 'DELIVERED',
+  },
+];
 
 export const QRScannerPage: React.FC = () => {
   const [trackingNumber, setTrackingNumber] = useState('');
@@ -10,6 +80,7 @@ export const QRScannerPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState('');
+  const [copiedHash, setCopiedHash] = useState(false);
 
   const handleScanSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,117 +105,223 @@ export const QRScannerPage: React.FC = () => {
     }
   };
 
+  const handleCopyHash = (hash: string) => {
+    navigator.clipboard?.writeText(hash);
+    setCopiedHash(true);
+    setTimeout(() => setCopiedHash(false), 2000);
+  };
+
+  const activeIndex = CHECKPOINTS.findIndex((c) => c.id === scanType);
+
   return (
-    <div className="max-w-2xl mx-auto space-y-8 animate-in fade-in duration-200">
-      <div className="text-center space-y-2">
-        <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-2">
-          <QrCode className="w-6 h-6" />
+    <div className="max-w-4xl mx-auto space-y-6 animate-in fade-in duration-300">
+      <PageHeader
+        title="QR Custody Scanner Portal"
+        badge="IMMUTABLE CHAIN"
+        subtitle="Cryptographic physical custody tracking with instant SHA-256 chain verification and custody state transitions."
+      />
+
+      {/* Interactive Handover Checkpoint Flow Pipeline */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-[var(--surface)] border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+            Interactive Handover Pipeline (Click to select event)
+          </span>
+          <span className="text-[10px] font-mono text-[var(--accent)] font-bold">
+            STEP {activeIndex + 1} OF {CHECKPOINTS.length}
+          </span>
         </div>
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">QR Custody Scanner Portal</h1>
-        <p className="text-xs text-slate-500 max-w-md mx-auto">
-          Scan or enter barcode tracking number to verify physical custody transitions and update consignment status.
-        </p>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          {CHECKPOINTS.map((cp, idx) => {
+            const Icon = cp.icon;
+            const isSelected = cp.id === scanType;
+            return (
+              <button
+                key={cp.id}
+                type="button"
+                onClick={() => setScanType(cp.id)}
+                className={`p-3 rounded-xl border text-left transition-all ${
+                  isSelected
+                    ? 'bg-blue-50 border-[var(--accent)] shadow-xs'
+                    : 'bg-[var(--bg)]/50 border-[var(--border)] hover:border-[var(--accent)]'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <div
+                    className={`w-6 h-6 rounded-lg flex items-center justify-center ${
+                      isSelected
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-blue-50 text-[var(--ink-muted)]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                  </div>
+                  <span className="font-mono text-[10px] font-bold text-[var(--ink-muted)]">
+                    0{idx + 1}
+                  </span>
+                </div>
+                <div className="font-bold text-xs text-[var(--ink)] truncate">
+                  {cp.label}
+                </div>
+                <div className="font-mono text-[10px] text-[var(--ink-muted)] truncate mt-0.5">
+                  {cp.resultingStatus}
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-xl space-y-6">
-        {error && (
-          <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 flex items-center gap-3 text-xs text-rose-700">
-            <AlertCircle className="w-5 h-5 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
+      {/* Main Workspace Split: Reticle Viewfinder & Scanner Form */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+        {/* Left: Viewfinder Graphic */}
+        <div className="md:col-span-5 p-6 rounded-2xl bg-[var(--surface)] border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] flex flex-col items-center justify-center text-center space-y-4">
+          <div className="relative w-48 h-48 rounded-2xl bg-[var(--bg)] border-2 border-dashed border-[var(--border)] flex items-center justify-center overflow-hidden">
+            {/* Viewfinder corner brackets */}
+            <div className="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-[var(--accent)]" />
+            <div className="absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 border-[var(--accent)]" />
+            <div className="absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 border-[var(--accent)]" />
+            <div className="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-[var(--accent)]" />
 
-        {result && (
-          <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-3 text-xs">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                <span>Custody Verified & Recorded Successfully!</span>
-              </div>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                Hash Chained
+            {/* Sweep laser line animation */}
+            <div className="absolute inset-x-0 h-0.5 bg-gradient-to-r from-transparent via-blue-600 to-transparent animate-bounce opacity-75" />
+
+            <div className="flex flex-col items-center gap-2">
+              <Scan className="w-12 h-12 text-[var(--accent)] opacity-80" />
+              <span className="font-mono text-[10px] font-bold text-[var(--ink-muted)] tracking-wider uppercase">
+                Ready for barcode
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-slate-700">
-              <p>
-                Parcel: <span className="font-bold text-slate-900">{result.tracking_number}</span>
-              </p>
-              <p>
-                New Status: <Badge status={result.new_parcel_status} />
-              </p>
-            </div>
-            <p className="text-slate-500 text-[11px]">
-              Scanned by: {result.scanned_by_name} at {new Date(result.created_at).toLocaleTimeString()}
+          </div>
+
+          <div className="space-y-1">
+            <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-[var(--ink)]">
+              Handheld & Web Laser Emulation
+            </h3>
+            <p className="text-[11px] text-[var(--ink-muted)] max-w-xs">
+              Connect any standard USB/Bluetooth 2D barcode scanner or type tracking identifiers directly.
             </p>
-            {result.record_hash && (
-              <div className="pt-2 border-t border-emerald-200/60 font-mono text-[10px] text-emerald-900 space-y-0.5">
-                <div className="flex items-center gap-1 text-[11px] font-semibold text-emerald-800 font-sans">
-                  <Hash className="w-3 h-3" />
-                  <span>Immutable Ledger Record</span>
-                </div>
-                <p className="truncate text-slate-600">
-                  Record SHA-256: <span className="font-bold text-slate-800">{result.record_hash}</span>
-                </p>
+          </div>
+        </div>
+
+        {/* Right: Scanner Form and Scan Result */}
+        <div className="md:col-span-7 space-y-4">
+          <div className="bg-[var(--surface)] p-6 rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-5">
+            {error && (
+              <div className="p-3.5 rounded-xl bg-rose-50/80 border border-rose-300 flex items-center gap-3 text-xs text-rose-800 shadow-[1px_1px_0_#FECDD3]">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                <span className="font-medium">{error}</span>
               </div>
             )}
-          </div>
-        )}
 
-        <form onSubmit={handleScanSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">
-              Tracking Number / Scanned Barcode *
-            </label>
-            <div className="relative">
-              <QrCode className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                required
-                value={trackingNumber}
-                onChange={(e) => setTrackingNumber(e.target.value)}
-                placeholder="Scan or enter LF-2026-..."
-                className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 text-sm font-mono focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-              />
-            </div>
-          </div>
+            {result && (
+              <div className="p-4 rounded-xl bg-emerald-50/80 border border-emerald-300 space-y-3 text-xs shadow-[1.5px_2px_0_#A7F3D0]">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-emerald-800 font-bold">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>Custody Verified & Recorded Cleanly</span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                    <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                    Hash Chained
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-[var(--ink)]">
+                  <p>
+                    Parcel: <span className="font-mono font-bold">{result.tracking_number}</span>
+                  </p>
+                  <p>
+                    New Status: <Badge status={result.new_parcel_status} />
+                  </p>
+                </div>
+                <p className="text-[var(--ink-muted)] text-[11px] font-mono">
+                  Scanned by: {result.scanned_by_name} at {new Date(result.created_at).toLocaleTimeString()}
+                </p>
+                {result.record_hash && (
+                  <div className="pt-2 border-t border-emerald-300/60 font-mono text-[10px] text-emerald-900 space-y-1">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1 font-semibold">
+                        <Hash className="w-3 h-3" />
+                        <span>Immutable Ledger Record</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyHash(result.record_hash)}
+                        className="inline-flex items-center gap-1 text-[10px] text-emerald-800 hover:underline"
+                      >
+                        {copiedHash ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                        {copiedHash ? 'Copied' : 'Copy Hash'}
+                      </button>
+                    </div>
+                    <p className="truncate text-stone-600 break-all">
+                      SHA-256: <span className="font-bold text-[var(--ink)]">{result.record_hash}</span>
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
 
-          <div>
-            <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Custody Scan Event *</label>
-            <select
-              value={scanType}
-              onChange={(e) => setScanType(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 font-medium"
-            >
-              <option value="PICKUP_VERIFICATION">📦 Doorstep Pickup Verification (Status -&gt; PICKED_UP)</option>
-              <option value="ORIGIN_INWARD">🏢 Origin Hub Inward Receiving (Status -&gt; AT_ORIGIN_BRANCH)</option>
-              <option value="HUB_OUTWARD">🚛 Linehaul Hub Outward Dispatch (Status -&gt; IN_TRANSIT)</option>
-              <option value="DEST_INWARD">📍 Destination Hub Arrival Inward (Status -&gt; AT_DESTINATION_BRANCH)</option>
-              <option value="OUT_FOR_DELIVERY">🛵 Dispatch for Last-Mile Delivery (Status -&gt; OUT_FOR_DELIVERY)</option>
-              <option value="DELIVERY_CONFIRMATION">✅ Proof of Delivery Confirmation (Status -&gt; DELIVERED)</option>
-            </select>
-          </div>
+            <form onSubmit={handleScanSubmit} className="space-y-4">
+              <div>
+                <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--ink-muted)] mb-1.5">
+                  Tracking Number / Scanned Barcode *
+                </label>
+                <div className="relative">
+                  <QrCode className="w-4 h-4 text-[var(--ink-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    required
+                    value={trackingNumber}
+                    onChange={(e) => setTrackingNumber(e.target.value)}
+                    placeholder="Scan or enter LF-2026-..."
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)]/50 text-sm font-mono text-[var(--ink)] focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
 
-          <div>
-            <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Audit Notes / Signature OTP</label>
-            <textarea
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Scanned at Bay 4 / Received by receiver personally"
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-            />
-          </div>
+              <div>
+                <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--ink-muted)] mb-1.5">
+                  Custody Scan Event *
+                </label>
+                <select
+                  value={scanType}
+                  onChange={(e) => setScanType(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] text-xs font-mono bg-[var(--bg)]/50 text-[var(--ink)]"
+                >
+                  <option value="PICKUP_VERIFICATION">📦 Doorstep Pickup Verification (Status -&gt; PICKED_UP)</option>
+                  <option value="ORIGIN_INWARD">🏢 Origin Hub Inward Receiving (Status -&gt; AT_ORIGIN_BRANCH)</option>
+                  <option value="HUB_OUTWARD">🚛 Linehaul Hub Outward Dispatch (Status -&gt; IN_TRANSIT)</option>
+                  <option value="DEST_INWARD">📍 Destination Hub Arrival Inward (Status -&gt; AT_DESTINATION_BRANCH)</option>
+                  <option value="OUT_FOR_DELIVERY">🛵 Dispatch for Last-Mile Delivery (Status -&gt; OUT_FOR_DELIVERY)</option>
+                  <option value="DELIVERY_CONFIRMATION">✅ Proof of Delivery Confirmation (Status -&gt; DELIVERED)</option>
+                </select>
+              </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 mt-4"
-          >
-            {loading ? 'Validating Barcode Scan...' : 'Confirm Custody Scan'}
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </form>
+              <div>
+                <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--ink-muted)] mb-1.5">
+                  Audit Notes / Signature OTP
+                </label>
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="e.g. Scanned at Bay 4 / Received by consignee personally"
+                  className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)]/50 text-xs text-[var(--ink)]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-transform active:translate-y-0.5 flex items-center justify-center gap-2 mt-4"
+              >
+                {loading ? 'Validating Barcode Scan...' : 'Confirm Custody Scan'}
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
+          </div>
+        </div>
       </div>
     </div>
   );
