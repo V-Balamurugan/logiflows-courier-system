@@ -288,4 +288,37 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     await expect(page.locator('button:has-text("Cancel Route")')).toBeHidden();
   });
 
+  test('Journey 18: Tamil Nadu Route Optimization & Live GPS Studio (3 Modes)', async ({ page }) => {
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill('orgadmin@logiflows.com');
+    await page.locator('input[type="password"]').fill('OrgAdmin@123');
+    await page.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/.*dashboard/);
+
+    await page.goto('/tn-logistics');
+    await expect(page.locator('text=Tamil Nadu Route Optimization')).toBeVisible();
+    await expect(page.getByTestId('kpi-total-companies')).toHaveText(/2,238/, { timeout: 15000 });
+    await expect(page.getByTestId('tn-logistics-map')).toBeVisible();
+
+    // Filter Madurai origin and Coimbatore destination cleanly
+    const citySelect = page.getByLabel('Filter by Tamil Nadu City');
+    await citySelect.selectOption('Madurai');
+    await expect(page.locator('tbody')).toContainText('Madurai', { timeout: 10000 });
+    await page.locator('tbody button:has-text("Source")').first().click();
+
+    await citySelect.selectOption('Coimbatore');
+    await expect(page.locator('tbody')).toContainText('Coimbatore', { timeout: 10000 });
+    await page.locator('tbody button:has-text("Dest")').first().click();
+
+    await page.getByLabel('Routing Engine').selectOption('local');
+    await page.locator('button:has-text("Optimize Road Route")').click();
+    await expect(page.getByTestId('route-summary-panel')).toBeVisible({ timeout: 15000 });
+
+    // Switch across Navigation & History modes
+    await page.getByRole('tab', { name: /Live Tracking & Navigation/i }).click();
+    await expect(page.locator('text=Telemetry Operating Mode')).toBeVisible();
+    await page.getByRole('tab', { name: /Route History/i }).click();
+    await expect(page.getByTestId('route-history-panel')).toBeVisible();
+  });
+
 });

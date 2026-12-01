@@ -731,3 +731,300 @@ export interface StreamTokenResponse {
   expires_at: string;
   stream_url: string;
 }
+
+export interface LogisticsCompany {
+  id: number;
+  cin: string;
+  company_name: string;
+  service_category: string;
+  cin_activity_code: string;
+  registration_date: string;
+  registered_address: string;
+  normalized_address?: string | null;
+  pincode: string;
+  is_valid_pincode?: boolean;
+  state: string;
+  district?: string | null;
+  status: string;
+  roc: string;
+  authorized_capital_inr: number;
+  paidup_capital_inr: number;
+  data_source: string;
+  classification_method: string;
+  location_verification: string;
+  demo_city: string;
+  latitude: number;
+  longitude: number;
+  resolved_latitude?: number | null;
+  resolved_longitude?: number | null;
+  effective_latitude: number;
+  effective_longitude: number;
+  operational_label?: string | null;
+  coordinate_source?: string;
+  verification_status?: string;
+  geocoding_confidence?: number;
+  last_verified_at?: string | null;
+  duplicate_coord_group_size?: number;
+  validation_issues?: string[];
+  gps_accuracy: string;
+  gps_is_synthetic: boolean;
+  gps_method: string;
+  is_demo: boolean;
+  is_fallback_location: boolean;
+  gps_label: string;
+}
+
+export interface CityClusterGroup {
+  city: string;
+  district?: string | null;
+  latitude: number;
+  longitude: number;
+  company_count: number;
+  verified_count: number;
+  approximate_count: number;
+  unverified_count: number;
+  sample_company_name: string;
+  sample_cin: string;
+}
+
+export interface CompanyVerifyLocationRequest {
+  latitude: number;
+  longitude: number;
+  operational_label?: string;
+  verification_status?: 'VERIFIED' | 'APPROXIMATE' | 'UNVERIFIED' | 'FAILED';
+  coordinate_source?: string;
+  confidence?: number;
+}
+
+export interface PaginatedCompaniesResponse {
+  items: LogisticsCompany[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+export interface CityCountItem {
+  city: string;
+  count: number;
+  fallback_count: number;
+}
+
+export interface CategoryCountItem {
+  category: string;
+  count: number;
+}
+
+export interface TamilNaduStatsResponse {
+  total_companies: number;
+  active_companies: number;
+  demo_gps_count: number;
+  verified_gps_count: number;
+  fallback_location_count: number;
+  address_matched_count: number;
+  unique_coordinate_hubs: number;
+  cities_count: number;
+  bounds: {
+    min_lat: number;
+    max_lat: number;
+    min_lng: number;
+    max_lng: number;
+    center_lat: number;
+    center_lng: number;
+  };
+  cities: CityCountItem[];
+  categories: CategoryCountItem[];
+}
+
+export interface NearestCompanyItem {
+  company: LogisticsCompany;
+  distance_km: number;
+  estimated_road_km: number;
+}
+
+export interface NearestCompaniesResponse {
+  origin_latitude: number;
+  origin_longitude: number;
+  origin_company_id?: number | null;
+  excluded_fallback: boolean;
+  total_candidates_evaluated: number;
+  results: NearestCompanyItem[];
+}
+
+export interface RouteStep {
+  instruction: string;
+  maneuver_type: string;
+  maneuver_modifier?: string | null;
+  road_name: string;
+  distance_m: number;
+  duration_s: number;
+  location?: number[] | null;
+}
+
+export interface AlternativeRouteResult {
+  route_index: number;
+  distance_m: number;
+  duration_s: number;
+  geometry: number[][];
+  road_names: string[];
+  steps: RouteStep[];
+  label: string;
+}
+
+export interface MultiStopComparison {
+  original_stop_order: number[];
+  optimized_stop_order: number[];
+  original_distance_km: number;
+  optimized_distance_km: number;
+  distance_saved_km: number;
+  original_duration_min: number;
+  optimized_duration_min: number;
+  time_saved_min: number;
+  optimization_runtime_ms: number;
+  matrix_source: string;
+}
+
+export interface CompanyRouteRequest {
+  source_company_id: number;
+  destination_company_id: number;
+  waypoint_company_ids?: number[];
+  vehicle_type: VehicleType;
+  objective?: 'FASTEST' | 'SHORTEST' | 'SHORTEST_DISTANCE' | 'BALANCED';
+  provider?: 'osrm' | 'openrouteservice' | 'local';
+  allow_fallback_simulation?: boolean;
+  strict_tamil_nadu?: boolean;
+  optimize_waypoints?: boolean;
+}
+
+export interface CostBreakdown {
+  vehicle_type: VehicleType;
+  base_dispatch_inr: number;
+  distance_charge_inr: number;
+  per_km_rate_inr: number;
+  estimated_toll_inr: number;
+  fuel_surcharge_inr: number;
+  total_cost_inr: number;
+  currency: string;
+}
+
+export interface CompanyRouteStop {
+  sequence: number;
+  role: string;
+  company: LogisticsCompany;
+}
+
+export interface CompanyRouteResponse {
+  source_company: LogisticsCompany;
+  destination_company: LogisticsCompany;
+  ordered_stops: CompanyRouteStop[];
+  distance_km: number;
+  estimated_travel_time_min: number;
+  cost_breakdown: CostBreakdown;
+  provider_used: string;
+  distance_basis: string;
+  objective_used?: string;
+  fallback_used: boolean;
+  fallback_reason?: string | null;
+  uses_fallback_locations: boolean;
+  is_demo_coordinates: boolean;
+  tamil_nadu_compliant?: boolean;
+  geometry: number[][];
+  geometry_is_straight_line_estimate: boolean;
+  steps?: RouteStep[];
+  alternatives?: AlternativeRouteResult[];
+  comparison?: MultiStopComparison | null;
+  algorithm_notes?: string | null;
+  warnings: string[];
+}
+
+export interface RouteRevision {
+  id: number;
+  route_id: number;
+  revision_number: number;
+  previous_geometry?: string | null;
+  updated_geometry?: string | null;
+  recalculation_reason: string;
+  trigger_source: string;
+  previous_distance_km: number;
+  updated_distance_km: number;
+  previous_eta_min: number;
+  updated_eta_min: number;
+  created_at: string;
+}
+
+export interface RouteETAResponse {
+  route_id: number;
+  route_code: string;
+  original_eta_utc?: string | null;
+  current_eta_utc?: string | null;
+  original_eta_ist?: string | null;
+  current_eta_ist?: string | null;
+  remaining_distance_km: number;
+  remaining_duration_min: number;
+  distance_travelled_km: number;
+  eta_delay_minutes: number;
+  eta_source: string;
+  calculated_at_utc?: string | null;
+  calculated_at_ist?: string | null;
+}
+
+export interface RouteHistoryDetailResponse {
+  route_id: number;
+  route_code: string;
+  status: RouteStatus;
+  total_distance_km: number;
+  baseline_distance_km: number;
+  distance_saved_km: number;
+  estimated_duration_min: number;
+  actual_duration_min?: number | null;
+  completed_stops: number;
+  total_stops: number;
+  started_at?: string | null;
+  completed_at?: string | null;
+  revisions: RouteRevision[];
+  telemetry_points_count: number;
+}
+
+export interface SimulateDispatchRequest {
+  source_company_id: number;
+  destination_company_id: number;
+  waypoint_company_ids?: number[];
+  vehicle_type: VehicleType;
+  cargo_weight_kg?: number;
+  provider?: 'osrm' | 'openrouteservice' | 'local';
+  allow_fallback_simulation?: boolean;
+  steps?: number;
+}
+
+export interface AllocatedVehiclePreview {
+  vehicle_id?: number | null;
+  vehicle_number: string;
+  vehicle_type: VehicleType;
+  model: string;
+  max_weight_kg: number;
+  capacity_utilization_pct: number;
+  allocation_source: string;
+  is_simulated_allocation: boolean;
+}
+
+export interface SimulatedCheckpoint {
+  step_index: number;
+  progress_pct: number;
+  latitude: number;
+  longitude: number;
+  status: string;
+  location_label: string;
+  distance_covered_km: number;
+  eta_remaining_min: number;
+  is_live_gps: boolean;
+}
+
+export interface SimulateDispatchResponse {
+  simulation_id: string;
+  is_simulation: boolean;
+  telemetry_source: string;
+  position_disclaimer: string;
+  allocated_vehicle: AllocatedVehiclePreview;
+  route: CompanyRouteResponse;
+  checkpoints: SimulatedCheckpoint[];
+}

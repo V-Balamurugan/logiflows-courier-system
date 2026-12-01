@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
+@import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 
 @theme {
   --color-paper:       #f4ebe0; /* page background (from reference theme-color) */

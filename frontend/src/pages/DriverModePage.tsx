@@ -33,6 +33,16 @@ export const DriverModePage: React.FC = () => {
 
   // GPS Telemetry State
   const [gpsActive, setGpsActive] = useState<boolean>(true);
+  const [gpsWarning, setGpsWarning] = useState<string | null>(null);
+  const [isOffline, setIsOffline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+  const [reroutingNotice, setReroutingNotice] = useState<string | null>(null);
+  const [navStats, setNavStats] = useState<{
+    remainingKm: number;
+    remainingMin: number;
+    etaIst?: string | null;
+  } | null>(null);
   const [currentCoords, setCurrentCoords] = useState<{
     latitude: number;
     longitude: number;
@@ -89,22 +99,51 @@ export const DriverModePage: React.FC = () => {
     loadDriverRoute();
   }, [loadDriverRoute]);
 
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
   // Geolocation Stream Tracking
   const sendTelemetryPing = useCallback(
     async (coords: GeolocationCoordinates) => {
       if (!activeRoute || activeRoute.status !== 'IN_PROGRESS') return;
+      if (coords.accuracy > 120) {
+        setGpsWarning(`Poor GPS accuracy (±${Math.round(coords.accuracy)}m) — holding unreliable fix.`);
+        return;
+      }
+      setGpsWarning(null);
       const now = Date.now();
       // Minimum 2.5s between pings to respect rate limits safely
       if (now - lastPingTimeRef.current < 2500) return;
 
       lastPingTimeRef.current = now;
       try {
-        await routeApi.sendTelemetry(activeRoute.id, {
+        const resp = await routeApi.sendTelemetry(activeRoute.id, {
           latitude: coords.latitude,
           longitude: coords.longitude,
           speed_kmh: coords.speed != null ? coords.speed * 3.6 : 30.0,
+          heading_deg: coords.heading != null ? coords.heading : undefined,
+          accuracy_m: coords.accuracy,
           timestamp: new Date().toISOString(),
         });
+        setNavStats({
+          remainingKm: resp.remaining_distance_km,
+          remainingMin: resp.remaining_duration_min,
+          etaIst: resp.current_eta_ist,
+        });
+        if (resp.reroute_triggered) {
+          setReroutingNotice('Recalculating route... Off-route deviation detected. Updated route synced.');
+          await loadDriverRoute();
+        } else {
+          setReroutingNotice(null);
+        }
         setCurrentCoords({
           latitude: coords.latitude,
           longitude: coords.longitude,
@@ -117,12 +156,12 @@ export const DriverModePage: React.FC = () => {
         console.warn('Failed to send GPS telemetry ping:', err);
       }
     },
-    [activeRoute]
+    [activeRoute, loadDriverRoute]
   );
 
   useEffect(() => {
     if (!gpsActive || !('geolocation' in navigator)) {
-      if (watchIdRef.current !== null) {
+      if (watchIdRef.current !== null && 'geolocation' in navigator) {
         navigator.geolocation.clearWatch(watchIdRef.current);
         watchIdRef.current = null;
       }
@@ -134,7 +173,11 @@ export const DriverModePage: React.FC = () => {
         sendTelemetryPing(pos.coords);
       },
       (err) => {
-        console.warn('Geolocation watch error:', err.message);
+        setGpsWarning(
+          err.code === err.PERMISSION_DENIED
+            ? 'GPS permission denied. Enable location access to stream live vehicle telemetry.'
+            : `Geolocation warning: ${err.message}`
+        );
       },
       {
         enableHighAccuracy: true,
@@ -388,15 +431,41 @@ export const DriverModePage: React.FC = () => {
         </div>
       )}
 
-      {/* GPS Status HUD */}
+      {/* GPS Status, Permission, Offline & Rerouting HUD */}
+      {isOffline && (
+        <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-medium">
+          Offline Mode: Network unreachable. GPS updates will resume once connection restores.
+        </div>
+      )}
+      {gpsWarning && (
+        <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-medium">
+          {gpsWarning}
+        </div>
+      )}
+      {reroutingNotice && (
+        <div className="p-3 rounded-xl bg-[#e6f1f6] border border-[#2f6f8f] text-[#231c14] text-xs font-semibold">
+          {reroutingNotice}
+        </div>
+      )}
       {currentCoords && (
-        <div className="p-3 rounded-xl bg-[var(--color-paper-2)] border border-[var(--color-line)] text-xs font-mono flex items-center justify-between text-[var(--color-ink-2)]">
-          <span className="flex items-center gap-1">
-            <Compass className="w-3.5 h-3.5 text-[var(--color-accent)]" />
-            {currentCoords.latitude.toFixed(4)}, {currentCoords.longitude.toFixed(4)}
-          </span>
-          <span>Speed: {currentCoords.speed ? `${currentCoords.speed.toFixed(0)} km/h` : '0 km/h'}</span>
-          <span>Last Sync: {currentCoords.lastPing}</span>
+        <div className="p-3 rounded-xl bg-[var(--color-paper-2)] border border-[var(--color-line)] text-xs font-mono space-y-1 text-[var(--color-ink-2)]">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1">
+              <Compass className="w-3.5 h-3.5 text-[var(--color-accent)]" />
+              {currentCoords.latitude.toFixed(4)}, {currentCoords.longitude.toFixed(4)}
+            </span>
+            <span>Speed: {currentCoords.speed ? `${currentCoords.speed.toFixed(0)} km/h` : '0 km/h'}</span>
+            <span>Last Sync: {currentCoords.lastPing}</span>
+          </div>
+          {navStats && (
+            <div className="flex items-center justify-between text-[11px] pt-1 border-t border-[var(--color-line)]">
+              <span>Remaining: {navStats.remainingKm} km ({navStats.remainingMin} min)</span>
+              <span>Accuracy: ±{Math.round(currentCoords.accuracy || 0)}m</span>
+            </div>
+          )}
+          <p className="text-[10px] font-sans text-[var(--color-ink-3)]">
+            Browser GPS tracking may pause when the screen locks, permissions are revoked, or the tab is backgrounded.
+          </p>
         </div>
       )}
 

@@ -35,6 +35,18 @@ import {
   RouteAutoAssignRequest,
   RouteAutoAssignResponse,
   StreamTokenResponse,
+  LogisticsCompany,
+  CityClusterGroup,
+  CompanyVerifyLocationRequest,
+  PaginatedCompaniesResponse,
+  TamilNaduStatsResponse,
+  NearestCompaniesResponse,
+  CompanyRouteRequest,
+  CompanyRouteResponse,
+  SimulateDispatchRequest,
+  SimulateDispatchResponse,
+  RouteETAResponse,
+  RouteHistoryDetailResponse,
 } from '../types';
 
 export const organizationApi = {
@@ -561,7 +573,17 @@ export const routeApi = {
   },
   sendTelemetry: async (
     id: number,
-    data: { latitude: number; longitude: number; speed_kmh?: number; timestamp?: string }
+    data: {
+      latitude: number;
+      longitude: number;
+      speed_kmh?: number;
+      heading_deg?: number;
+      accuracy_m?: number;
+      timestamp?: string;
+      is_simulated?: boolean;
+      telemetry_source?: string;
+      auto_reroute?: boolean;
+    }
   ): Promise<any> => {
     const res = await api.post(`/routes/${id}/telemetry`, data);
     return res.data;
@@ -632,7 +654,124 @@ export const routeApi = {
     const res = await api.get<ProofOfDelivery>(`/routes/${routeId}/stops/${stopId}/pod`);
     return res.data;
   },
+  listActive: async (): Promise<DeliveryRoute[]> => {
+    const res = await api.get<DeliveryRoute[]>('/routes/active');
+    return res.data;
+  },
+  listHistory: async (): Promise<DeliveryRoute[]> => {
+    const res = await api.get<DeliveryRoute[]>('/routes/history');
+    return res.data;
+  },
+  reroute: async (
+    routeId: number,
+    data: { origin_latitude?: number; origin_longitude?: number; reason?: string; provider?: string }
+  ): Promise<DeliveryRoute> => {
+    const res = await api.post<DeliveryRoute>(`/routes/${routeId}/reroute`, data);
+    return res.data;
+  },
+  getEta: async (routeId: number): Promise<RouteETAResponse> => {
+    const res = await api.get<RouteETAResponse>(`/routes/${routeId}/eta`);
+    return res.data;
+  },
+  getHistory: async (routeId: number): Promise<RouteHistoryDetailResponse> => {
+    const res = await api.get<RouteHistoryDetailResponse>(`/routes/${routeId}/history`);
+    return res.data;
+  },
+  complete: async (routeId: number): Promise<DeliveryRoute> => {
+    const res = await api.post<DeliveryRoute>(`/routes/${routeId}/complete`);
+    return res.data;
+  },
 };
 
 export const routesApi = routeApi;
+
+export const geographyApi = {
+  getTamilNaduBoundary: async (): Promise<any> => {
+    const res = await api.get('/geography/tamil-nadu-boundary');
+    return res.data;
+  },
+  validatePoint: async (lat: number, lng: number): Promise<{ inside_tamil_nadu: boolean; nearest_district?: string }> => {
+    const res = await api.get('/geography/validate-point', { params: { lat, lng } });
+    return res.data;
+  },
+};
+
+export const tnCompaniesApi = {
+  getStats: async (): Promise<TamilNaduStatsResponse> => {
+    const res = await api.get<TamilNaduStatsResponse>('/tn-companies/stats');
+    return res.data;
+  },
+  list: async (params?: {
+    q?: string;
+    city?: string;
+    district?: string;
+    service_category?: string;
+    verification_status?: string;
+    exclude_fallback?: boolean;
+    page?: number;
+    page_size?: number;
+  }): Promise<PaginatedCompaniesResponse> => {
+    const res = await api.get<PaginatedCompaniesResponse>('/tn-companies', { params });
+    return res.data;
+  },
+  getByCin: async (cin: string): Promise<LogisticsCompany> => {
+    const res = await api.get<LogisticsCompany>(`/tn-companies/${cin}`);
+    return res.data;
+  },
+  verifyLocation: async (
+    cin: string,
+    data: CompanyVerifyLocationRequest
+  ): Promise<LogisticsCompany> => {
+    const res = await api.post<LogisticsCompany>(`/tn-companies/${cin}/verify-location`, data);
+    return res.data;
+  },
+  geocode: async (cin: string): Promise<LogisticsCompany> => {
+    const res = await api.post<LogisticsCompany>(`/tn-companies/${cin}/geocode`);
+    return res.data;
+  },
+  getClusters: async (params?: {
+    q?: string;
+    city?: string;
+    service_category?: string;
+    exclude_fallback?: boolean;
+  }): Promise<CityClusterGroup[]> => {
+    const res = await api.get<CityClusterGroup[]>('/tn-companies/clusters', { params });
+    return res.data;
+  },
+  getMapPoints: async (params?: {
+    q?: string;
+    city?: string;
+    district?: string;
+    service_category?: string;
+    exclude_fallback?: boolean;
+    min_lat?: number;
+    max_lat?: number;
+    min_lng?: number;
+    max_lng?: number;
+    limit?: number;
+  }): Promise<LogisticsCompany[]> => {
+    const res = await api.get<LogisticsCompany[]>('/tn-companies/map-points', { params });
+    return res.data;
+  },
+  findNearest: async (params: {
+    lat?: number;
+    lng?: number;
+    company_id?: number;
+    limit?: number;
+    max_distance_km?: number;
+    service_category?: string;
+    exclude_fallback?: boolean;
+  }): Promise<NearestCompaniesResponse> => {
+    const res = await api.get<NearestCompaniesResponse>('/tn-companies/nearest', { params });
+    return res.data;
+  },
+  optimizeRoute: async (data: CompanyRouteRequest): Promise<CompanyRouteResponse> => {
+    const res = await api.post<CompanyRouteResponse>('/tn-companies/route-optimize', data);
+    return res.data;
+  },
+  simulateDispatch: async (data: SimulateDispatchRequest): Promise<SimulateDispatchResponse> => {
+    const res = await api.post<SimulateDispatchResponse>('/tn-companies/simulate-dispatch', data);
+    return res.data;
+  },
+};
 

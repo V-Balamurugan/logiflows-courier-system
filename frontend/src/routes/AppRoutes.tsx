@@ -24,6 +24,7 @@ import { CustomersPage } from '../pages/CustomersPage';
 import { VehiclesPage } from '../pages/VehiclesPage';
 import { ReportsPage } from '../pages/ReportsPage';
 import { ProfilePage } from '../pages/ProfilePage';
+import { TamilNaduLogisticsPage } from '../pages/TamilNaduLogisticsPage';
 
 export const AppRoutes: React.FC = () => {
   return (
@@ -41,6 +42,7 @@ export const AppRoutes: React.FC = () => {
         <Route element={<DashboardLayout />}>
           {/* Universal authenticated routes */}
           <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/tn-logistics" element={<TamilNaduLogisticsPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/parcels" element={<ParcelsPage />} />
           <Route path="/parcels/:trackingNumber" element={<ParcelDetailPage />} />
