@@ -1,7 +1,8 @@
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
+from app.models.ecosystem import Invoice, PartnerAgreement
 from app.models.organization import Organization
 from app.models.user import User
 from app.models.branch import Branch
@@ -11,6 +12,7 @@ from app.models.assignment import DeliveryAssignment
 from app.models.route import DeliveryRoute
 from app.models.enums import UserRole, AssignmentStatus, ParcelStatus, RouteStatus
 from app.core.security import get_password_hash
+from app.services.audit_service import record_audit_log
 from app.schemas.organization import (
     OrganizationCreate,
     OrganizationUpdate,
@@ -128,6 +130,15 @@ class OrganizationService:
         for key, value in data.model_dump(exclude_unset=True).items():
             setattr(org, key, value)
 
+        record_audit_log(
+            db,
+            action="ORGANIZATION_UPDATED",
+            resource_type="ORGANIZATION",
+            resource_id=str(org.id),
+            actor=current_user,
+            organization_id=org.id,
+            details={"name": org.name, "is_active": org.is_active},
+        )
         db.commit()
         db.refresh(org)
         return org
@@ -148,9 +159,63 @@ class OrganizationService:
         if not org:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
         org.is_active = is_active
+        record_audit_log(
+            db,
+            action="ORGANIZATION_ACTIVATED" if is_active else "ORGANIZATION_DEACTIVATED",
+            resource_type="ORGANIZATION",
+            resource_id=str(org.id),
+            actor=current_user,
+            organization_id=org.id,
+            details={"name": org.name, "is_active": is_active},
+        )
         db.commit()
         db.refresh(org)
         return org
+
+    @staticmethod
+    def delete_organization(db: Session, org_id: int, current_user: User) -> Dict[str, Any]:
+        if current_user.role != UserRole.SUPER_ADMIN:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Super Admin privileges required to delete organizations",
+            )
+        org = db.query(Organization).filter(Organization.id == org_id).first()
+        if not org:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
+
+        branches_cnt = db.query(Branch.id).filter(Branch.organization_id == org.id).count()
+        users_cnt = db.query(User.id).filter(User.organization_id == org.id).count()
+        vehicles_cnt = db.query(Vehicle.id).filter(Vehicle.organization_id == org.id).count()
+        invoices_cnt = db.query(Invoice.id).filter(Invoice.organization_id == org.id).count()
+        partners_cnt = (
+            db.query(PartnerAgreement.id)
+            .filter(
+                (PartnerAgreement.source_org_id == org.id)
+                | (PartnerAgreement.partner_org_id == org.id)
+            )
+            .count()
+        )
+        if any([branches_cnt, users_cnt, vehicles_cnt, invoices_cnt, partners_cnt]):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Cannot hard-delete organization with operational dependencies "
+                    f"({branches_cnt} branches, {users_cnt} users, {vehicles_cnt} vehicles, {invoices_cnt} invoices). "
+                    f"Suspend/deactivate it instead to preserve history."
+                ),
+            )
+        oid, oname = org.id, org.name
+        db.delete(org)
+        record_audit_log(
+            db,
+            action="ORGANIZATION_DELETED",
+            resource_type="ORGANIZATION",
+            resource_id=str(oid),
+            actor=current_user,
+            details={"name": oname},
+        )
+        db.commit()
+        return {"id": oid, "deleted": True, "message": f"Organization '{oname}' deleted cleanly."}
 
     @staticmethod
     def get_organization_dashboard(

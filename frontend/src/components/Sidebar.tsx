@@ -23,6 +23,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
+  Landmark,
+  UserCircle,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { Badge } from './Badge';
@@ -100,6 +102,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
           roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
         },
         {
+          label: 'Branch Organizations',
+          path: '/branch-organizations',
+          icon: Landmark,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN'],
+        },
+        {
           label: 'Branches',
           path: '/branches',
           icon: GitBranch,
@@ -127,6 +135,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
           label: 'Vehicles',
           path: '/vehicles',
           icon: Truck,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+        },
+        {
+          label: 'Customers',
+          path: '/customers',
+          icon: UserCircle,
           roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
         },
       ],

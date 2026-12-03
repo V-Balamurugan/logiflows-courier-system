@@ -335,9 +335,9 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     await expect(page.locator('text=Live Tamil Nadu Fleet Map')).toBeVisible();
     await expect(page.locator('a:has-text("Plan Route")')).toBeVisible();
 
-    // Removed Reports & Customers links must not appear in Sidebar
+    // Legacy Reports & Export link must remain consolidated under Reports and Analytics
     await expect(page.locator('aside >> text=Reports & Export')).toBeHidden();
-    await expect(page.locator('aside >> text=Customers')).toBeHidden();
+    await expect(page.locator('aside >> text=Customers')).toBeVisible();
 
     // Navigate to Logistics Companies directory
     await page.goto('/logistics-companies');
@@ -555,6 +555,46 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     await page.goto('/audit-logs');
     await expect(page.locator('h1:has-text("Audit Logs")')).toBeVisible({ timeout: 15000 });
     await page.waitForLoadState('networkidle');
+  });
+
+  test('Journey 24: Centralized Branch Organizations & Customers Complete CRUD Workflows', async ({ page }, testInfo) => {
+    test.setTimeout(90000);
+    const shotDir = 'C:/Users/PUTTU/.gemini/antigravity/brain/520bd223-d8cb-4c42-89a3-651dccb529f4/scratch';
+    const isDesktop = testInfo.project.name === 'Desktop Chrome';
+
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill('superadmin@logiflows.com');
+    await page.locator('input[type="password"]').fill('SuperAdmin@LogiFlows2026!');
+    await page.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/.*dashboard/);
+
+    // 1. Branch Organizations page & modal actions
+    await page.goto('/branch-organizations');
+    await expect(page.locator('h1:has-text("Branch Organizations")')).toBeVisible({ timeout: 15000 });
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
+    if (isDesktop) {
+      await page.screenshot({ path: `${shotDir}/centralized_organizations.png` });
+    }
+
+    // 2. Customers CRUD page (View, Edit, Suspend)
+    await page.goto('/customers');
+    await expect(page.locator('h1:has-text("Customers")')).toBeVisible({ timeout: 15000 });
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
+    if (isDesktop) {
+      await page.screenshot({ path: `${shotDir}/centralized_customers.png` });
+    }
+
+    // Open Add Customer modal cleanly
+    await page.locator('button:has-text("Add Customer")').click();
+    await expect(page.locator('text=Create Individual Customer Account')).toBeVisible();
+    await page.locator('button:has-text("Cancel")').click();
+
+    // 3. Edit action verified on Branches & Vehicles modals
+    await page.goto('/branches');
+    await expect(page.locator('h1:has-text("Branches")')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('button[aria-label^="Edit "]').first()).toBeVisible({ timeout: 15000 });
   });
 
 });

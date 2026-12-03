@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
@@ -82,6 +82,7 @@ def get_employee(
 
 
 @router.put("/{employee_id}", response_model=UserResponse)
+@router.patch("/{employee_id}", response_model=UserResponse)
 def update_employee(
     employee_id: int,
     data: EmployeeUpdate,
@@ -90,6 +91,36 @@ def update_employee(
 ):
     """Updates employee profile or role (enforcing privilege ceiling)."""
     return EmployeeService.update_employee(db, current_user, employee_id, data)
+
+
+@router.post("/{employee_id}/deactivate", response_model=UserResponse)
+def deactivate_employee(
+    employee_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_branch_manager_or_higher),
+):
+    """Deactivates an employee and immediately revokes active JWT sessions."""
+    return EmployeeService.set_employee_active(db, current_user, employee_id, False)
+
+
+@router.post("/{employee_id}/activate", response_model=UserResponse)
+def activate_employee(
+    employee_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_branch_manager_or_higher),
+):
+    """Reactivates a suspended employee account."""
+    return EmployeeService.set_employee_active(db, current_user, employee_id, True)
+
+
+@router.delete("/{employee_id}", response_model=Dict[str, Any])
+def delete_employee(
+    employee_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_branch_manager_or_higher),
+):
+    """Deletes an unused employee account or returns 409 Conflict to preserve operational history."""
+    return EmployeeService.delete_employee(db, current_user, employee_id)
 
 
 @router.post("/{employee_id}/invite", response_model=EmployeeInviteResponse)

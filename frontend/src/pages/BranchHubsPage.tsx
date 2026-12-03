@@ -3,11 +3,13 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowRightLeft,
   Building2,
+  Edit3,
   GitBranch,
   MapPin,
   Network,
   Plus,
   Sparkles,
+  Trash2,
   Truck,
   Warehouse,
 } from 'lucide-react';
@@ -72,6 +74,8 @@ export const BranchHubsPage: React.FC = () => {
   const [suggestions, setSuggestions] = useState<HubSuggestionItem[]>([]);
   const [loadingSuggest, setLoadingSuggest] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [editingHub, setEditingHub] = useState<any | null>(null);
+  const [deactivateHubTarget, setDeactivateHubTarget] = useState<any | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -187,6 +191,44 @@ export const BranchHubsPage: React.FC = () => {
       loadData();
     } catch (err: any) {
       setFormError(err.response?.data?.detail || 'Failed to create hub. Verify Tamil Nadu coordinates and unique code.');
+    }
+  };
+
+  const handleSaveEditHub = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingHub) return;
+    setFormError(null);
+    try {
+      await branchApi.update(editingHub.id, {
+        branch_name: editingHub.branch_name,
+        hub_type: editingHub.hub_type,
+        handling_capacity_kg: editingHub.handling_capacity_kg ? parseFloat(editingHub.handling_capacity_kg) : undefined,
+        address: editingHub.address,
+        city: editingHub.city,
+        district: editingHub.district || undefined,
+        pincode: editingHub.pincode,
+        contact_email: editingHub.contact_email,
+        contact_phone: editingHub.contact_phone,
+      } as any);
+      setActionMsg(`Updated sorting hub ${editingHub.branch_name}.`);
+      setEditingHub(null);
+      loadData();
+    } catch (err: any) {
+      setFormError(err.response?.data?.detail || 'Failed to update hub details.');
+    }
+  };
+
+  const handleConfirmDeactivateHub = async () => {
+    if (!deactivateHubTarget) return;
+    setFormError(null);
+    try {
+      await branchApi.delete(deactivateHubTarget.id);
+      setActionMsg(`Deactivated hub ${deactivateHubTarget.branch_name}.`);
+      setDeactivateHubTarget(null);
+      loadData();
+    } catch (err: any) {
+      setFormError(err.response?.data?.detail || 'Cannot deactivate hub with active shipments or connected branches.');
+      setDeactivateHubTarget(null);
     }
   };
 
@@ -448,12 +490,47 @@ export const BranchHubsPage: React.FC = () => {
                       {selectedHub.handling_capacity_kg ? ` · Capacity ${selectedHub.handling_capacity_kg} kg` : ''}
                     </p>
                   </div>
-                  <Link
-                    to="/route-planner"
-                    className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium"
-                  >
-                    Plan Hub Route
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isOrgAdmin && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingHub({
+                              id: selectedHub.id,
+                              branch_name: selectedHub.branch_name || '',
+                              hub_type: selectedHub.hub_type || 'REGIONAL_HUB',
+                              handling_capacity_kg: String(selectedHub.handling_capacity_kg || 5000),
+                              address: selectedHub.address || '',
+                              city: selectedHub.city || '',
+                              district: selectedHub.district || '',
+                              pincode: selectedHub.pincode || '',
+                              contact_email: selectedHub.contact_email || '',
+                              contact_phone: selectedHub.contact_phone || '',
+                            })
+                          }
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5 text-[#1558C9]" />
+                          Edit Hub
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeactivateHubTarget(selectedHub)}
+                          className="px-2.5 py-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Deactivate
+                        </button>
+                      </>
+                    )}
+                    <Link
+                      to="/route-planner"
+                      className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium"
+                    >
+                      Plan Hub Route
+                    </Link>
+                  </div>
                 </div>
 
                 {/* Connected Local Branches + Active Transfers Flow (§19) */}
@@ -840,6 +917,98 @@ export const BranchHubsPage: React.FC = () => {
             </button>
           </div>
         </form>
+      </Modal>
+
+      <Modal isOpen={Boolean(editingHub)} onClose={() => setEditingHub(null)} title="Edit Regional Hub">
+        {editingHub && (
+          <form onSubmit={handleSaveEditHub} className="space-y-3 text-xs">
+            {formError && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700">{formError}</div>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-slate-600 font-semibold mb-1">Hub Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={editingHub.branch_name}
+                  onChange={(e) => setEditingHub({ ...editingHub, branch_name: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-600 font-semibold mb-1">Capacity (kg)</label>
+                <input
+                  type="number"
+                  min="100"
+                  value={editingHub.handling_capacity_kg}
+                  onChange={(e) => setEditingHub({ ...editingHub, handling_capacity_kg: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono"
+                />
+              </div>
+            </div>
+            <input
+              type="text"
+              required
+              placeholder="Address"
+              value={editingHub.address}
+              onChange={(e) => setEditingHub({ ...editingHub, address: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-slate-300"
+            />
+            <div className="grid grid-cols-3 gap-2">
+              <input
+                type="text"
+                required
+                placeholder="City"
+                value={editingHub.city}
+                onChange={(e) => setEditingHub({ ...editingHub, city: e.target.value })}
+                className="px-3 py-2 rounded-lg border border-slate-300"
+              />
+              <input
+                type="text"
+                placeholder="District"
+                value={editingHub.district}
+                onChange={(e) => setEditingHub({ ...editingHub, district: e.target.value })}
+                className="px-3 py-2 rounded-lg border border-slate-300"
+              />
+              <input
+                type="text"
+                required
+                placeholder="PIN"
+                value={editingHub.pincode}
+                onChange={(e) => setEditingHub({ ...editingHub, pincode: e.target.value })}
+                className="px-3 py-2 rounded-lg border border-slate-300 font-mono"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <button type="button" onClick={() => setEditingHub(null)} className="px-4 py-2 rounded-lg border border-slate-200">
+                Cancel
+              </button>
+              <button type="submit" className="px-4 py-2 rounded-lg bg-[#1558C9] text-white font-semibold">
+                Save Changes
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <Modal isOpen={Boolean(deactivateHubTarget)} onClose={() => setDeactivateHubTarget(null)} title="Confirm Hub Deactivation">
+        <div className="space-y-3 text-xs text-slate-700">
+          <p>
+            Deactivate <strong>{deactivateHubTarget?.branch_name}</strong> ({deactivateHubTarget?.branch_code})?
+          </p>
+          <p className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+            Hubs with active linehaul manifests, shipments, or connected branches cannot be deactivated until unresolved responsibilities are transferred.
+          </p>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setDeactivateHubTarget(null)} className="px-3 py-2 rounded-lg border border-slate-200">
+              Cancel
+            </button>
+            <button type="button" onClick={handleConfirmDeactivateHub} className="px-4 py-2 rounded-lg bg-rose-600 text-white font-semibold">
+              Confirm Deactivate
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

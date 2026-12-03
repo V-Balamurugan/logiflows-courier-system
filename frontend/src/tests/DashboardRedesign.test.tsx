@@ -574,7 +574,7 @@ describe('Dashboard Simplification & Redesign Suite', () => {
     });
   });
 
-  it('Sidebar enforces simplified role-based groups including Branch Hubs and excludes Reports/Customers', () => {
+  it('Sidebar enforces simplified role-based groups including Branch Hubs, Branch Organizations, and Customers', () => {
     const { rerender } = render(
       <MemoryRouter>
         <Sidebar />
@@ -587,9 +587,11 @@ describe('Dashboard Simplification & Redesign Suite', () => {
     expect(screen.getByText('Live Tracking')).toBeInTheDocument();
     expect(screen.getByText('Vehicles')).toBeInTheDocument();
     expect(screen.getByText('Companies')).toBeInTheDocument();
+    expect(screen.getByText('Branch Organizations')).toBeInTheDocument();
     expect(screen.getByText('Branches')).toBeInTheDocument();
     expect(screen.getByText('Branch Hubs')).toBeInTheDocument();
     expect(screen.getByText('Employees')).toBeInTheDocument();
+    expect(screen.getByText('Customers')).toBeInTheDocument();
     expect(screen.getByText('Partner Network')).toBeInTheDocument();
     expect(screen.getByText('Billing and Payments')).toBeInTheDocument();
     expect(screen.getByText('Reports and Analytics')).toBeInTheDocument();
@@ -597,7 +599,6 @@ describe('Dashboard Simplification & Redesign Suite', () => {
     expect(screen.getByText('Audit Logs')).toBeInTheDocument();
     expect(screen.getByText('Settings')).toBeInTheDocument();
     expect(screen.queryByText('Reports & Export')).not.toBeInTheDocument();
-    expect(screen.queryByText('Customers')).not.toBeInTheDocument();
 
     vi.spyOn(AuthContext, 'useAuth').mockReturnValue({
       user: {

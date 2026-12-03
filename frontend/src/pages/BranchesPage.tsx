@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Building2,
+  Edit3,
   GitBranch,
   Mail,
   MapPin,
   Package,
   Phone,
   Plus,
+  Power,
   Trash2,
   Truck,
   Users,
@@ -46,6 +48,10 @@ export const BranchesPage: React.FC = () => {
   const [debouncedSearch, setDebouncedSearch] = useState(filters.search);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingBranch, setEditingBranch] = useState<any | null>(null);
+  const [deactivateTarget, setDeactivateTarget] = useState<any | null>(null);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
   const [detailOpen, setDetailOpen] = useState(false);
@@ -166,13 +172,82 @@ export const BranchesPage: React.FC = () => {
     }
   };
 
-  const handleDeactivate = async (id: number) => {
-    if (!confirm('Deactivate this branch facility?')) return;
+  const handleConfirmDeactivate = async () => {
+    if (!deactivateTarget) return;
+    setActionError(null);
     try {
-      await branchApi.delete(id);
+      await branchApi.delete(deactivateTarget.id);
+      setActionMsg(`Deactivated branch ${deactivateTarget.branch_name}.`);
+      setDeactivateTarget(null);
       loadBranches();
     } catch (err: any) {
-      alert(err.response?.data?.detail || 'Cannot deactivate branch while active shipments or routes exist.');
+      setActionError(err.response?.data?.detail || 'Cannot deactivate branch while active shipments or routes exist.');
+      setDeactivateTarget(null);
+    }
+  };
+
+  const handleActivateBranch = async (branch: any) => {
+    setActionError(null);
+    try {
+      await branchApi.activate(branch.id);
+      setActionMsg(`Reactivated branch ${branch.branch_name}.`);
+      loadBranches();
+    } catch (err: any) {
+      setActionError(err.response?.data?.detail || 'Failed to reactivate branch.');
+    }
+  };
+
+  const openEditBranch = (branch: any) => {
+    setFormError(null);
+    setEditingBranch({
+      id: branch.id,
+      branch_name: branch.branch_name || '',
+      parent_hub_id: branch.parent_hub_id ? String(branch.parent_hub_id) : '',
+      address: branch.address || '',
+      city: branch.city || '',
+      district: branch.district || '',
+      pincode: branch.pincode || '',
+      contact_email: branch.contact_email || '',
+      contact_phone: branch.contact_phone || '',
+      operating_status: branch.operating_status || 'ACTIVE',
+      latitude: branch.latitude != null ? String(branch.latitude) : '',
+      longitude: branch.longitude != null ? String(branch.longitude) : '',
+    });
+  };
+
+  const handleSaveEditBranch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingBranch) return;
+    setFormError(null);
+    try {
+      const updatePayload = {
+        branch_name: editingBranch.branch_name,
+        parent_hub_id: editingBranch.parent_hub_id ? Number(editingBranch.parent_hub_id) : null,
+        address: editingBranch.address,
+        city: editingBranch.city,
+        district: editingBranch.district || undefined,
+        pincode: editingBranch.pincode,
+        contact_email: editingBranch.contact_email,
+        contact_phone: editingBranch.contact_phone,
+        operating_status: editingBranch.operating_status,
+        latitude: editingBranch.latitude ? Number(editingBranch.latitude) : undefined,
+        longitude: editingBranch.longitude ? Number(editingBranch.longitude) : undefined,
+      } as any;
+      if (canManage) {
+        await branchApi.update(editingBranch.id, updatePayload);
+      } else {
+        await branchApi.updateOperations(editingBranch.id, {
+          address: updatePayload.address,
+          contact_email: updatePayload.contact_email,
+          contact_phone: updatePayload.contact_phone,
+          operating_status: updatePayload.operating_status,
+        });
+      }
+      setActionMsg(`Updated branch ${editingBranch.branch_name}.`);
+      setEditingBranch(null);
+      loadBranches();
+    } catch (err: any) {
+      setFormError(err.response?.data?.detail || 'Failed to update branch details.');
     }
   };
 
@@ -216,6 +291,20 @@ export const BranchesPage: React.FC = () => {
           </button>
         )}
       </div>
+
+      {actionMsg && (
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex justify-between">
+          <span>{actionMsg}</span>
+          <button type="button" onClick={() => setActionMsg(null)} className="underline cursor-pointer">
+            OK
+          </button>
+        </div>
+      )}
+      {actionError && (
+        <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs">
+          {actionError}
+        </div>
+      )}
 
       {/* Cascading Centralized Filters */}
       <CentralizedFilterBar
@@ -321,7 +410,7 @@ export const BranchesPage: React.FC = () => {
                     <StatusBadge status={branch.operating_status} size="sm" />
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="inline-flex items-center gap-2">
+                    <div className="inline-flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => handleOpenDetails(branch.id)}
@@ -329,14 +418,37 @@ export const BranchesPage: React.FC = () => {
                       >
                         View Details
                       </button>
+                      {(canManage || user?.role === 'BRANCH_MANAGER') && (
+                        <button
+                          type="button"
+                          onClick={() => openEditBranch(branch)}
+                          aria-label={`Edit ${branch.branch_name}`}
+                          className="p-1.5 rounded-md text-slate-600 hover:text-[#1558C9] hover:bg-blue-50 transition-colors cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       {canManage && branch.is_active && (
                         <button
                           type="button"
-                          onClick={() => handleDeactivate(branch.id)}
+                          onClick={() => {
+                            setActionError(null);
+                            setDeactivateTarget(branch);
+                          }}
                           aria-label={`Deactivate ${branch.branch_name}`}
                           className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {canManage && !branch.is_active && (
+                        <button
+                          type="button"
+                          onClick={() => handleActivateBranch(branch)}
+                          aria-label={`Activate ${branch.branch_name}`}
+                          className="p-1.5 rounded-md text-emerald-600 hover:bg-emerald-50 transition-colors cursor-pointer"
+                        >
+                          <Power className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
@@ -674,6 +786,106 @@ export const BranchesPage: React.FC = () => {
             </button>
           </div>
         </form>
+      </Modal>
+
+      <Modal isOpen={Boolean(editingBranch)} onClose={() => setEditingBranch(null)} title="Edit Branch Facility">
+        {editingBranch && (
+          <form onSubmit={handleSaveEditBranch} className="space-y-3 text-xs">
+            {formError && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700">{formError}</div>
+            )}
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">Branch Name *</label>
+              <input
+                type="text"
+                required
+                value={editingBranch.branch_name}
+                onChange={(e) => setEditingBranch({ ...editingBranch, branch_name: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">Address *</label>
+              <input
+                type="text"
+                required
+                value={editingBranch.address}
+                onChange={(e) => setEditingBranch({ ...editingBranch, address: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300"
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <input
+                type="text"
+                required
+                placeholder="City"
+                value={editingBranch.city}
+                onChange={(e) => setEditingBranch({ ...editingBranch, city: e.target.value })}
+                className="px-3 py-2 rounded-lg border border-slate-300"
+              />
+              <input
+                type="text"
+                placeholder="District"
+                value={editingBranch.district}
+                onChange={(e) => setEditingBranch({ ...editingBranch, district: e.target.value })}
+                className="px-3 py-2 rounded-lg border border-slate-300"
+              />
+              <input
+                type="text"
+                required
+                placeholder="PIN"
+                value={editingBranch.pincode}
+                onChange={(e) => setEditingBranch({ ...editingBranch, pincode: e.target.value })}
+                className="px-3 py-2 rounded-lg border border-slate-300 font-mono"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="email"
+                required
+                placeholder="Official Email"
+                value={editingBranch.contact_email}
+                onChange={(e) => setEditingBranch({ ...editingBranch, contact_email: e.target.value })}
+                className="px-3 py-2 rounded-lg border border-slate-300"
+              />
+              <input
+                type="text"
+                required
+                placeholder="Contact Phone"
+                value={editingBranch.contact_phone}
+                onChange={(e) => setEditingBranch({ ...editingBranch, contact_phone: e.target.value })}
+                className="px-3 py-2 rounded-lg border border-slate-300"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <button type="button" onClick={() => setEditingBranch(null)} className="px-4 py-2 rounded-lg border border-slate-200">
+                Cancel
+              </button>
+              <button type="submit" className="px-4 py-2 rounded-lg bg-[#1558C9] text-white font-semibold">
+                Save Changes
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <Modal isOpen={Boolean(deactivateTarget)} onClose={() => setDeactivateTarget(null)} title="Confirm Branch Deactivation">
+        <div className="space-y-3 text-xs text-slate-700">
+          <p>
+            Are you sure you want to deactivate <strong>{deactivateTarget?.branch_name}</strong> ({deactivateTarget?.branch_code})?
+          </p>
+          <p className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+            Branches with active shipments, open assignments, linehaul manifests, or active routes cannot be deactivated until resolved. Historical records are preserved.
+          </p>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setDeactivateTarget(null)} className="px-3 py-2 rounded-lg border border-slate-200">
+              Cancel
+            </button>
+            <button type="button" onClick={handleConfirmDeactivate} className="px-4 py-2 rounded-lg bg-rose-600 text-white font-semibold">
+              Confirm Deactivate
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

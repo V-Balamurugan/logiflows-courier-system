@@ -3,11 +3,13 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Building2,
   Crosshair,
+  Edit3,
   MapPin,
   Navigation,
   Plus,
   Search,
   ShieldCheck,
+  Trash2,
   X,
 } from 'lucide-react';
 import { centralizedApi, ecosystemApi, geographyApi, tnCompaniesApi } from '../api';
@@ -42,6 +44,8 @@ export const LogisticsCompaniesPage: React.FC = () => {
   const [page, setPage] = useState(Number(searchParams.get('page') || 1));
 
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [editCompany, setEditCompany] = useState<any | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
   const [newCompany, setNewCompany] = useState({
     cin: '',
     company_name: '',
@@ -182,6 +186,60 @@ export const LogisticsCompaniesPage: React.FC = () => {
       fetchCompanies();
     } catch (err: any) {
       setErrorMsg(err?.response?.data?.detail || 'Status update failed.');
+    }
+  };
+
+  const openEditCompanyModal = (c: any) => {
+    setEditCompany({
+      id: c.id,
+      cin: c.cin,
+      company_name: c.company_name || '',
+      service_category: c.service_category || 'Courier',
+      city: c.demo_city || c.city || '',
+      district: c.district || c.demo_city || '',
+      pincode: c.pincode || '',
+      registered_address: c.registered_address || '',
+      contact_email: c.contact_email || '',
+      contact_phone: c.contact_phone || '',
+    });
+  };
+
+  const handleSaveCompanyEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editCompany) return;
+    setErrorMsg(null);
+    try {
+      await centralizedApi.updateCompany(editCompany.id, {
+        company_name: editCompany.company_name,
+        service_category: editCompany.service_category,
+        city: editCompany.city,
+        district: editCompany.district,
+        pincode: editCompany.pincode,
+        registered_address: editCompany.registered_address,
+        contact_email: editCompany.contact_email || undefined,
+        contact_phone: editCompany.contact_phone || undefined,
+      });
+      setBannerMsg(`Updated company ${editCompany.company_name}.`);
+      setEditCompany(null);
+      setDetailCompany(null);
+      fetchCompanies();
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.detail || 'Failed to update company details.');
+    }
+  };
+
+  const handleDeleteCompany = async () => {
+    if (!deleteTarget) return;
+    setErrorMsg(null);
+    try {
+      const res = await centralizedApi.deleteCompany(deleteTarget.id);
+      setBannerMsg(res.message || `Deleted company ${deleteTarget.company_name}.`);
+      setDeleteTarget(null);
+      setDetailCompany(null);
+      fetchCompanies();
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.detail || 'Cannot delete company with active dependencies.');
+      setDeleteTarget(null);
     }
   };
 
@@ -642,23 +700,43 @@ export const LogisticsCompaniesPage: React.FC = () => {
               </div>
             )}
 
-            {isSuperAdmin && detailCompany.organization_id && (
+            {isSuperAdmin && (
               <div className="pt-3 border-t border-slate-200 space-y-2 text-xs">
                 <span className="font-semibold text-slate-900 block">Central Governance Actions</span>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => handleCompanyStatus(detailCompany.organization_id, 'ACTIVE')}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold cursor-pointer"
+                    onClick={() => openEditCompanyModal(detailCompany)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
                   >
-                    Activate Company
+                    <Edit3 className="w-3.5 h-3.5 text-[#1558C9]" />
+                    Edit Company
                   </button>
+                  {detailCompany.organization_id && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleCompanyStatus(detailCompany.organization_id, 'ACTIVE')}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold cursor-pointer"
+                      >
+                        Activate Company
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCompanyStatus(detailCompany.organization_id, 'SUSPENDED')}
+                        className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold cursor-pointer"
+                      >
+                        Suspend Company
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
-                    onClick={() => handleCompanyStatus(detailCompany.organization_id, 'SUSPENDED')}
-                    className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold cursor-pointer"
+                    onClick={() => setDeleteTarget(detailCompany)}
+                    className="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 font-semibold inline-flex items-center gap-1 cursor-pointer"
                   >
-                    Suspend Company
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete Unused
                   </button>
                 </div>
               </div>
@@ -666,6 +744,95 @@ export const LogisticsCompaniesPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <Modal isOpen={Boolean(editCompany)} onClose={() => setEditCompany(null)} title="Edit Logistics Company">
+        {editCompany && (
+          <form onSubmit={handleSaveCompanyEdit} className="space-y-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input
+                type="text"
+                required
+                placeholder="Company Name"
+                value={editCompany.company_name}
+                onChange={(e) => setEditCompany({ ...editCompany, company_name: e.target.value })}
+                className="px-3 py-2 border rounded-lg"
+              />
+              <input
+                type="text"
+                required
+                placeholder="Category"
+                value={editCompany.service_category}
+                onChange={(e) => setEditCompany({ ...editCompany, service_category: e.target.value })}
+                className="px-3 py-2 border rounded-lg"
+              />
+              <input
+                type="text"
+                required
+                placeholder="District"
+                value={editCompany.district}
+                onChange={(e) => setEditCompany({ ...editCompany, district: e.target.value })}
+                className="px-3 py-2 border rounded-lg"
+              />
+              <input
+                type="text"
+                required
+                placeholder="City"
+                value={editCompany.city}
+                onChange={(e) => setEditCompany({ ...editCompany, city: e.target.value })}
+                className="px-3 py-2 border rounded-lg"
+              />
+              <input
+                type="text"
+                required
+                placeholder="PIN Code"
+                value={editCompany.pincode}
+                onChange={(e) => setEditCompany({ ...editCompany, pincode: e.target.value })}
+                className="px-3 py-2 border rounded-lg font-mono"
+              />
+              <input
+                type="email"
+                placeholder="Official Email"
+                value={editCompany.contact_email}
+                onChange={(e) => setEditCompany({ ...editCompany, contact_email: e.target.value })}
+                className="px-3 py-2 border rounded-lg"
+              />
+            </div>
+            <input
+              type="text"
+              required
+              placeholder="Registered Address"
+              value={editCompany.registered_address}
+              onChange={(e) => setEditCompany({ ...editCompany, registered_address: e.target.value })}
+              className="w-full px-3 py-2 border rounded-lg"
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditCompany(null)} className="px-3 py-2 rounded-lg border border-slate-200">
+                Cancel
+              </button>
+              <button type="submit" className="px-4 py-2 rounded-lg bg-[#1558C9] text-white font-semibold">
+                Save Changes
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <Modal isOpen={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} title="Confirm Safe Company Delete">
+        <div className="space-y-3 text-xs text-slate-700">
+          <p>Delete unused company directory entry <strong>{deleteTarget?.company_name}</strong> ({deleteTarget?.cin})?</p>
+          <p className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+            Companies with existing branches, staff, or fleet records cannot be hard-deleted and must be suspended instead.
+          </p>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setDeleteTarget(null)} className="px-3 py-2 rounded-lg border border-slate-200">
+              Cancel
+            </button>
+            <button type="button" onClick={handleDeleteCompany} className="px-4 py-2 rounded-lg bg-rose-600 text-white font-semibold">
+              Confirm Delete
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

@@ -36,6 +36,20 @@ class CentralCompanyCreateRequest(BaseModel):
     activate_org: bool = True
 
 
+class CentralCompanyUpdateRequest(BaseModel):
+    company_name: Optional[str] = None
+    service_category: Optional[str] = None
+    registered_address: Optional[str] = None
+    pincode: Optional[str] = None
+    city: Optional[str] = None
+    district: Optional[str] = None
+    contact_email: Optional[str] = None
+    contact_phone: Optional[str] = None
+    verification_status: Optional[str] = None
+    serviceable_districts: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
 class UserInviteRequest(BaseModel):
     email: str = Field(..., min_length=5, max_length=255)
     full_name: str = Field(..., min_length=2, max_length=255)
@@ -120,6 +134,62 @@ def create_central_company(
         latitude=payload.latitude,
         longitude=payload.longitude,
         activate_org=payload.activate_org,
+    )
+
+
+@router.patch("/centralized/companies/{company_id}", response_model=Dict[str, Any])
+def update_central_company(
+    company_id: int,
+    payload: CentralCompanyUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_org_admin),
+):
+    return CentralizedService.update_central_company(
+        db, current_user, company_id, payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.delete("/centralized/companies/{company_id}", response_model=Dict[str, Any])
+def delete_central_company(
+    company_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_super_admin),
+):
+    return CentralizedService.delete_central_company(db, current_user, company_id)
+
+
+@router.get("/centralized/organizations", response_model=Dict[str, Any])
+def list_centralized_organizations(
+    search: Optional[str] = Query(None),
+    is_active: Optional[bool] = Query(None),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_org_admin),
+):
+    return CentralizedService.list_organizations_paginated(
+        db, current_user, search=search, is_active=is_active, page=page, page_size=page_size
+    )
+
+
+@router.get("/centralized/customers", response_model=Dict[str, Any])
+def list_centralized_customers(
+    company_id: Optional[int] = Query(None),
+    is_active: Optional[bool] = Query(None),
+    search: Optional[str] = Query(None),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_branch_manager_or_higher),
+):
+    return CentralizedService.list_customers_paginated(
+        db,
+        current_user,
+        company_id=company_id,
+        is_active=is_active,
+        search=search,
+        page=page,
+        page_size=page_size,
     )
 
 

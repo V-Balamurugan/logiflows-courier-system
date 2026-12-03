@@ -86,12 +86,28 @@ export const organizationApi = {
     const res = await api.get<Organization>(`/organizations/${id}`);
     return res.data;
   },
+  create: async (data: {
+    name: string;
+    code: string;
+    company_cin?: string;
+    contact_email: string;
+    contact_phone?: string;
+    address?: string;
+    is_active?: boolean;
+  }): Promise<Organization> => {
+    const res = await api.post<Organization>('/organizations', data);
+    return res.data;
+  },
   update: async (id: number, data: Partial<Organization>): Promise<Organization> => {
     const res = await api.patch<Organization>(`/organizations/${id}`, data);
     return res.data;
   },
   setStatus: async (id: number, is_active: boolean): Promise<Organization> => {
     const res = await api.patch<Organization>(`/organizations/${id}/status`, { is_active });
+    return res.data;
+  },
+  delete: async (id: number): Promise<any> => {
+    const res = await api.delete(`/organizations/${id}`);
     return res.data;
   },
   getDashboard: async (id: number): Promise<OrganizationDashboard> => {
@@ -153,8 +169,20 @@ export const branchApi = {
     const res = await api.put<Branch>(`/branches/${id}`, data);
     return res.data;
   },
+  updateOperations: async (id: number, data: Partial<Branch>): Promise<Branch> => {
+    const res = await api.patch<Branch>(`/branches/${id}/operations`, data);
+    return res.data;
+  },
   delete: async (id: number) => {
     const res = await api.delete(`/branches/${id}`);
+    return res.data;
+  },
+  activate: async (id: number): Promise<Branch> => {
+    const res = await api.post<Branch>(`/branches/${id}/activate`);
+    return res.data;
+  },
+  deactivate: async (id: number) => {
+    const res = await api.post(`/branches/${id}/deactivate`);
     return res.data;
   },
   getDashboard: async (id: number): Promise<BranchDashboard> => {
@@ -183,6 +211,18 @@ export const employeeApi = {
     const res = await api.put<User>(`/employees/${id}`, data);
     return res.data;
   },
+  activate: async (id: number): Promise<User> => {
+    const res = await api.post<User>(`/employees/${id}/activate`);
+    return res.data;
+  },
+  deactivate: async (id: number): Promise<User> => {
+    const res = await api.post<User>(`/employees/${id}/deactivate`);
+    return res.data;
+  },
+  delete: async (id: number): Promise<any> => {
+    const res = await api.delete(`/employees/${id}`);
+    return res.data;
+  },
   getWorkload: async (id: number) => {
     const res = await api.get(`/employees/${id}/workload`);
     return res.data;
@@ -209,6 +249,38 @@ export const employeeApi = {
 export const customerApi = {
   list: async (search?: string): Promise<User[]> => {
     const res = await api.get<User[]>('/customers', { params: { search } });
+    return res.data;
+  },
+  create: async (data: {
+    email: string;
+    full_name: string;
+    password?: string;
+    phone?: string;
+    company_name?: string;
+    gst_number?: string;
+    default_pickup_address?: string;
+    default_delivery_address?: string;
+  }): Promise<User> => {
+    const res = await api.post<User>('/customers', data);
+    return res.data;
+  },
+  update: async (
+    id: number,
+    data: {
+      full_name?: string;
+      phone?: string;
+      is_active?: boolean;
+      company_name?: string;
+      gst_number?: string;
+      default_pickup_address?: string;
+      default_delivery_address?: string;
+    },
+  ): Promise<User> => {
+    const res = await api.patch<User>(`/customers/${id}`, data);
+    return res.data;
+  },
+  delete: async (id: number): Promise<any> => {
+    const res = await api.delete(`/customers/${id}`);
     return res.data;
   },
   get: async (id: number): Promise<User> => {
@@ -254,6 +326,10 @@ export const parcelApi = {
   },
   get: async (trackingNumber: string): Promise<Parcel> => {
     const res = await api.get<Parcel>(`/parcels/${trackingNumber}`);
+    return res.data;
+  },
+  update: async (trackingNumber: string, data: Partial<Parcel>): Promise<Parcel> => {
+    const res = await api.patch<Parcel>(`/parcels/${trackingNumber}`, data);
     return res.data;
   },
   cancel: async (trackingNumber: string, cancellation_reason: string): Promise<Parcel> => {
@@ -326,6 +402,18 @@ export const vehicleApi = {
   },
   setMaintenance: async (id: number, is_in_maintenance: boolean, notes?: string): Promise<Vehicle> => {
     const res = await api.patch<Vehicle>(`/vehicles/${id}/maintenance`, { is_in_maintenance, notes });
+    return res.data;
+  },
+  activate: async (id: number): Promise<Vehicle> => {
+    const res = await api.post<Vehicle>(`/vehicles/${id}/activate`);
+    return res.data;
+  },
+  deactivate: async (id: number): Promise<Vehicle> => {
+    const res = await api.post<Vehicle>(`/vehicles/${id}/deactivate`);
+    return res.data;
+  },
+  delete: async (id: number): Promise<any> => {
+    const res = await api.delete(`/vehicles/${id}`);
     return res.data;
   },
 };
@@ -590,6 +678,18 @@ export const routeApi = {
     }
   ): Promise<DeliveryRoute> => {
     const res = await api.post<DeliveryRoute>(`/routes/${id}/reoptimize`, data);
+    return res.data;
+  },
+  driverOptimize: async (
+    id: number,
+    data: {
+      objective?: RouteObjective;
+      provider?: string;
+      return_to_hub?: boolean;
+      expected_version_id?: number;
+    }
+  ): Promise<DeliveryRoute> => {
+    const res = await api.post<DeliveryRoute>(`/routes/${id}/driver-optimize`, data);
     return res.data;
   },
   dispatch: async (
@@ -1126,6 +1226,33 @@ export const centralizedApi = {
   },
   createCompany: async (data: any): Promise<any> => {
     const res = await api.post('/centralized/companies', data);
+    return res.data;
+  },
+  updateCompany: async (companyId: number, data: any): Promise<any> => {
+    const res = await api.patch(`/centralized/companies/${companyId}`, data);
+    return res.data;
+  },
+  deleteCompany: async (companyId: number): Promise<any> => {
+    const res = await api.delete(`/centralized/companies/${companyId}`);
+    return res.data;
+  },
+  listOrganizations: async (params?: {
+    search?: string;
+    is_active?: boolean;
+    page?: number;
+    page_size?: number;
+  }): Promise<PaginatedResponse> => {
+    const res = await api.get('/centralized/organizations', { params });
+    return res.data;
+  },
+  listCustomers: async (params?: {
+    company_id?: number;
+    is_active?: boolean;
+    search?: string;
+    page?: number;
+    page_size?: number;
+  }): Promise<PaginatedResponse> => {
+    const res = await api.get('/centralized/customers', { params });
     return res.data;
   },
   listBranches: async (params?: {

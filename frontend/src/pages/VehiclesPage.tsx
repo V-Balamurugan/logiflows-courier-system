@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { MapPin, Navigation, Plus, Truck, UserCheck, Wrench } from 'lucide-react';
+import { Edit3, MapPin, Navigation, Plus, Trash2, Truck, UserCheck, Wrench } from 'lucide-react';
 import { branchApi, centralizedApi, employeeApi, routeApi, vehicleApi } from '../api';
 import { useCompany } from '../contexts/CompanyContext';
 import { CentralizedFilterBar, CentralizedFilterValues } from '../components/ui/CentralizedFilterBar';
@@ -48,9 +48,12 @@ export const VehiclesPage: React.FC = () => {
   const [debouncedSearch, setDebouncedSearch] = useState(filters.search);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingVehicle, setEditingVehicle] = useState<any | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
   const [assignVehicle, setAssignVehicle] = useState<Vehicle | null>(null);
   const [selectedDriverId, setSelectedDriverId] = useState<string>('');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
 
   const [formData, setFormData] = useState({
     vehicle_number: '',
@@ -190,6 +193,7 @@ export const VehiclesPage: React.FC = () => {
 
   const handleToggleMaintenance = async (v: Vehicle) => {
     const willBeInMaintenance = v.status !== 'MAINTENANCE';
+    setActionError(null);
     try {
       await vehicleApi.setMaintenance(
         v.id,
@@ -198,7 +202,46 @@ export const VehiclesPage: React.FC = () => {
       );
       loadData();
     } catch (err: any) {
-      alert(err.response?.data?.detail || 'Error updating vehicle maintenance status');
+      setActionError(err.response?.data?.detail || 'Error updating vehicle maintenance status');
+    }
+  };
+
+  const handleSaveEditVehicle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingVehicle) return;
+    setActionError(null);
+    try {
+      await vehicleApi.update(editingVehicle.id, {
+        vehicle_type: editingVehicle.vehicle_type,
+        model: editingVehicle.model || undefined,
+        max_weight_kg: parseFloat(editingVehicle.max_weight_kg),
+        max_volume_cbm: editingVehicle.max_volume_cbm ? parseFloat(editingVehicle.max_volume_cbm) : undefined,
+        branch_id: editingVehicle.branch_id ? Number(editingVehicle.branch_id) : undefined,
+      });
+      setActionMsg(`Updated vehicle ${editingVehicle.vehicle_number}.`);
+      setEditingVehicle(null);
+      loadData();
+    } catch (err: any) {
+      setActionError(err.response?.data?.detail || 'Failed to update vehicle details.');
+    }
+  };
+
+  const handleDeleteOrDeactivateVehicle = async (mode: 'delete' | 'deactivate') => {
+    if (!deleteTarget) return;
+    setActionError(null);
+    try {
+      if (mode === 'deactivate') {
+        await vehicleApi.deactivate(deleteTarget.id);
+        setActionMsg(`Deactivated vehicle ${deleteTarget.vehicle_number} cleanly.`);
+      } else {
+        const res = await vehicleApi.delete(deleteTarget.id);
+        setActionMsg(res.message || `Deleted vehicle ${deleteTarget.vehicle_number}.`);
+      }
+      setDeleteTarget(null);
+      loadData();
+    } catch (err: any) {
+      setActionError(err.response?.data?.detail || 'Cannot remove vehicle with active or historical trip links.');
+      setDeleteTarget(null);
     }
   };
 
@@ -270,6 +313,20 @@ export const VehiclesPage: React.FC = () => {
           <span>Add Vehicle</span>
         </button>
       </div>
+
+      {actionMsg && (
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex justify-between">
+          <span>{actionMsg}</span>
+          <button type="button" onClick={() => setActionMsg(null)} className="underline cursor-pointer">
+            OK
+          </button>
+        </div>
+      )}
+      {actionError && !isModalOpen && !assignVehicle && !editingVehicle && (
+        <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs">
+          {actionError}
+        </div>
+      )}
 
       {/* Cascading Centralized Filters + Type Tabs */}
       <CentralizedFilterBar
@@ -438,7 +495,26 @@ export const VehiclesPage: React.FC = () => {
                         )}
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActionError(null);
+                              setEditingVehicle({
+                                id: vehicle.id,
+                                vehicle_number: vehicle.vehicle_number,
+                                vehicle_type: vehicle.vehicle_type,
+                                model: vehicle.model || '',
+                                max_weight_kg: String(vehicle.max_weight_kg || 500),
+                                max_volume_cbm: String(vehicle.max_volume_cbm || 5),
+                                branch_id: vehicle.branch_id ? String(vehicle.branch_id) : '',
+                              });
+                            }}
+                            aria-label={`Edit vehicle ${vehicle.vehicle_number}`}
+                            className="p-1.5 rounded border border-slate-200 hover:bg-slate-100 text-slate-700 cursor-pointer"
+                          >
+                            <Edit3 className="w-3 h-3 text-[#1558C9]" />
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
@@ -464,6 +540,17 @@ export const VehiclesPage: React.FC = () => {
                           >
                             <Wrench className="w-3 h-3" />
                             <span>{inMaint ? 'Release' : 'Maintenance'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActionError(null);
+                              setDeleteTarget(vehicle);
+                            }}
+                            aria-label={`Remove or deactivate ${vehicle.vehicle_number}`}
+                            className="p-1.5 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
                           </button>
                         </div>
                       </td>
@@ -637,6 +724,106 @@ export const VehiclesPage: React.FC = () => {
             </button>
           </div>
         </form>
+      </Modal>
+
+      <Modal isOpen={Boolean(editingVehicle)} onClose={() => setEditingVehicle(null)} title={`Edit Vehicle — ${editingVehicle?.vehicle_number || ''}`}>
+        {editingVehicle && (
+          <form onSubmit={handleSaveEditVehicle} className="space-y-3 text-xs">
+            {actionError && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700">{actionError}</div>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-slate-600 font-semibold mb-1">Vehicle Category *</label>
+                <select
+                  value={editingVehicle.vehicle_type}
+                  onChange={(e) => setEditingVehicle({ ...editingVehicle, vehicle_type: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                >
+                  {VEHICLE_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-slate-600 font-semibold mb-1">Model</label>
+                <input
+                  type="text"
+                  value={editingVehicle.model}
+                  onChange={(e) => setEditingVehicle({ ...editingVehicle, model: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-slate-600 font-semibold mb-1">Max Payload (kg) *</label>
+                <input
+                  type="number"
+                  required
+                  min="10"
+                  value={editingVehicle.max_weight_kg}
+                  onChange={(e) => setEditingVehicle({ ...editingVehicle, max_weight_kg: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-600 font-semibold mb-1">Max Volume (cbm)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0.1"
+                  value={editingVehicle.max_volume_cbm}
+                  onChange={(e) => setEditingVehicle({ ...editingVehicle, max_volume_cbm: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">Assigned Branch / Hub</label>
+              <select
+                value={editingVehicle.branch_id}
+                onChange={(e) => setEditingVehicle({ ...editingVehicle, branch_id: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300"
+              >
+                <option value="">Regional / Unassigned</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>{b.branch_name} ({b.branch_code})</option>
+                ))}
+              </select>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <button type="button" onClick={() => setEditingVehicle(null)} className="px-4 py-2 rounded-lg border border-slate-200">
+                Cancel
+              </button>
+              <button type="submit" className="px-4 py-2 rounded-lg bg-[#1558C9] text-white font-semibold">
+                Save Changes
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <Modal isOpen={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} title="Deactivate or Delete Vehicle">
+        <div className="space-y-3 text-xs text-slate-700">
+          <p>
+            Choose an action for <strong>{deleteTarget?.vehicle_number}</strong> ({deleteTarget?.vehicle_type}):
+          </p>
+          <p className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+            Vehicles with active routes, manifests, or historical trips cannot be hard-deleted; deactivate/retire them instead to preserve audit and route history.
+          </p>
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setDeleteTarget(null)} className="px-3 py-2 rounded-lg border border-slate-200">
+              Cancel
+            </button>
+            <button type="button" onClick={() => handleDeleteOrDeactivateVehicle('deactivate')} className="px-3 py-2 rounded-lg bg-amber-600 text-white font-semibold">
+              Deactivate / Retire
+            </button>
+            <button type="button" onClick={() => handleDeleteOrDeactivateVehicle('delete')} className="px-3 py-2 rounded-lg bg-rose-600 text-white font-semibold">
+              Delete Unused
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

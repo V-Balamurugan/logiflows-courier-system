@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
@@ -9,6 +9,7 @@ from app.models.linehaul import LinehaulManifest
 from app.models.route import DeliveryRoute
 from app.models.enums import UserRole, VehicleStatus, AssignmentStatus, ManifestStatus, RouteStatus
 from app.schemas.vehicle import VehicleCreate, VehicleResponse, VehicleUpdate, normalize_reg_number
+from app.services.audit_service import record_audit_log
 
 
 def serialize_vehicle(db: Session, vehicle: Vehicle) -> VehicleResponse:
@@ -68,6 +69,16 @@ class VehicleService:
             is_demo=data.is_demo,
         )
         db.add(vehicle)
+        db.flush()
+        record_audit_log(
+            db,
+            action="VEHICLE_CREATED",
+            resource_type="VEHICLE",
+            resource_id=str(vehicle.id),
+            actor=current_user,
+            organization_id=vehicle.organization_id,
+            details={"vehicle_number": vehicle.vehicle_number, "vehicle_type": vehicle.vehicle_type.value},
+        )
         db.commit()
         db.refresh(vehicle)
         return vehicle
@@ -114,8 +125,25 @@ class VehicleService:
     @staticmethod
     def update_vehicle(db: Session, vehicle_id: int, data: VehicleUpdate, current_user: Optional[User] = None) -> Vehicle:
         vehicle = VehicleService.get_vehicle(db, vehicle_id, current_user=current_user)
-        for key, value in data.model_dump(exclude_unset=True).items():
+        updates = data.model_dump(exclude_unset=True)
+        if current_user and current_user.role == UserRole.BRANCH_MANAGER and current_user.branch_id:
+            if "branch_id" in updates and updates["branch_id"] != current_user.branch_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Branch Managers cannot transfer vehicles to another branch",
+                )
+        for key, value in updates.items():
             setattr(vehicle, key, value)
+        if current_user:
+            record_audit_log(
+                db,
+                action="VEHICLE_UPDATED",
+                resource_type="VEHICLE",
+                resource_id=str(vehicle.id),
+                actor=current_user,
+                organization_id=vehicle.organization_id,
+                details={"vehicle_number": vehicle.vehicle_number, "status": vehicle.status.value, "is_active": vehicle.is_active},
+            )
         db.commit()
         db.refresh(vehicle)
         return vehicle
@@ -260,3 +288,100 @@ class VehicleService:
         db.commit()
         db.refresh(vehicle)
         return vehicle
+
+    @staticmethod
+    def _ensure_no_active_dispatch(db: Session, vehicle: Vehicle, action_label: str) -> None:
+        active_assignment = (
+            db.query(DeliveryAssignment)
+            .filter(
+                DeliveryAssignment.vehicle_id == vehicle.id,
+                DeliveryAssignment.status.in_([AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS]),
+            )
+            .first()
+        )
+        if active_assignment:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot {action_label}: actively dispatched on Assignment #{active_assignment.id}",
+            )
+        active_manifest = (
+            db.query(LinehaulManifest)
+            .filter(
+                LinehaulManifest.vehicle_id == vehicle.id,
+                LinehaulManifest.status.in_([ManifestStatus.DRAFT, ManifestStatus.SEALED, ManifestStatus.IN_TRANSIT]),
+            )
+            .first()
+        )
+        if active_manifest:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot {action_label}: actively assigned to Linehaul Manifest {active_manifest.manifest_number}",
+            )
+        active_route = (
+            db.query(DeliveryRoute)
+            .filter(
+                DeliveryRoute.vehicle_id == vehicle.id,
+                DeliveryRoute.status.in_([RouteStatus.PLANNED, RouteStatus.DISPATCHED, RouteStatus.IN_PROGRESS]),
+            )
+            .first()
+        )
+        if active_route:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot {action_label}: assigned to active route {active_route.route_code}",
+            )
+
+    @staticmethod
+    def set_vehicle_active(db: Session, vehicle_id: int, is_active: bool, current_user: User) -> Vehicle:
+        vehicle = VehicleService.get_vehicle(db, vehicle_id, current_user=current_user)
+        if not is_active:
+            VehicleService._ensure_no_active_dispatch(db, vehicle, "deactivate vehicle")
+            vehicle.is_active = False
+            vehicle.status = VehicleStatus.RETIRED
+        else:
+            vehicle.is_active = True
+            if vehicle.status == VehicleStatus.RETIRED:
+                vehicle.status = VehicleStatus.AVAILABLE
+        record_audit_log(
+            db,
+            action="VEHICLE_ACTIVATED" if is_active else "VEHICLE_DEACTIVATED",
+            resource_type="VEHICLE",
+            resource_id=str(vehicle.id),
+            actor=current_user,
+            organization_id=vehicle.organization_id,
+            details={"vehicle_number": vehicle.vehicle_number, "is_active": vehicle.is_active},
+        )
+        db.commit()
+        db.refresh(vehicle)
+        return vehicle
+
+    @staticmethod
+    def delete_vehicle(db: Session, vehicle_id: int, current_user: User) -> Dict[str, Any]:
+        vehicle = VehicleService.get_vehicle(db, vehicle_id, current_user=current_user)
+        VehicleService._ensure_no_active_dispatch(db, vehicle, "delete vehicle")
+
+        hist_assignments = db.query(DeliveryAssignment.id).filter(DeliveryAssignment.vehicle_id == vehicle.id).count()
+        hist_manifests = db.query(LinehaulManifest.id).filter(LinehaulManifest.vehicle_id == vehicle.id).count()
+        hist_routes = db.query(DeliveryRoute.id).filter(DeliveryRoute.vehicle_id == vehicle.id).count()
+        if any([hist_assignments, hist_manifests, hist_routes]):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Cannot hard-delete vehicle with trip history "
+                    f"({hist_routes} routes, {hist_assignments} assignments, {hist_manifests} manifests). "
+                    f"Deactivate the vehicle instead to preserve history."
+                ),
+            )
+        vid, vnum, org_id = vehicle.id, vehicle.vehicle_number, vehicle.organization_id
+        db.delete(vehicle)
+        record_audit_log(
+            db,
+            action="VEHICLE_DELETED",
+            resource_type="VEHICLE",
+            resource_id=str(vid),
+            actor=current_user,
+            organization_id=org_id,
+            details={"vehicle_number": vnum},
+        )
+        db.commit()
+        return {"id": vid, "deleted": True, "message": f"Vehicle {vnum} deleted cleanly."}

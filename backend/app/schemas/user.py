@@ -83,6 +83,28 @@ class CustomerProfileResponse(BaseModel):
         from_attributes = True
 
 
+class CustomerAdminCreate(BaseModel):
+    email: EmailStr
+    full_name: str = Field(..., min_length=2, max_length=255)
+    password: Optional[str] = Field(None, min_length=6)
+    phone: Optional[str] = None
+    company_name: Optional[str] = None
+    gst_number: Optional[str] = None
+    default_pickup_address: Optional[str] = None
+    default_delivery_address: Optional[str] = None
+    is_active: bool = True
+
+
+class CustomerAdminUpdate(BaseModel):
+    full_name: Optional[str] = Field(None, min_length=2, max_length=255)
+    phone: Optional[str] = None
+    is_active: Optional[bool] = None
+    company_name: Optional[str] = None
+    gst_number: Optional[str] = None
+    default_pickup_address: Optional[str] = None
+    default_delivery_address: Optional[str] = None
+
+
 class UserResponse(BaseModel):
     id: int
     email: EmailStr

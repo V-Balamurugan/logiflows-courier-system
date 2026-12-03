@@ -438,6 +438,233 @@ class CentralizedService:
         return {"id": comp.id, "organization_id": org.id, "cin": comp.cin, "company_name": comp.company_name}
 
     @staticmethod
+    def update_central_company(
+        db: Session,
+        actor: User,
+        company_id: int,
+        updates: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        comp = db.query(LogisticsCompany).filter(LogisticsCompany.id == company_id).first()
+        if not comp:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Logistics company not found")
+        org = db.query(Organization).filter(Organization.company_cin == comp.cin).first()
+        if actor.role != UserRole.SUPER_ADMIN:
+            if not org or actor.organization_id != org.id or actor.role != UserRole.ORG_ADMIN:
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions for this company")
+
+        for field in ("company_name", "service_category", "registered_address", "city", "district", "pincode", "verification_status"):
+            val = updates.get(field)
+            if val is not None:
+                if field == "city":
+                    comp.demo_city = str(val).strip()
+                else:
+                    setattr(comp, field, str(val).strip())
+
+        if org is not None:
+            if updates.get("company_name"):
+                org.name = str(updates["company_name"]).strip()
+            if updates.get("registered_address"):
+                org.address = str(updates["registered_address"]).strip()[:500]
+            if updates.get("contact_email"):
+                org.contact_email = str(updates["contact_email"]).strip().lower()
+            if updates.get("contact_phone") is not None:
+                org.contact_phone = updates["contact_phone"]
+            if updates.get("serviceable_districts") is not None:
+                org.serviceable_districts = str(updates["serviceable_districts"]).strip() or None
+            if updates.get("is_active") is not None:
+                if actor.role != UserRole.SUPER_ADMIN:
+                    raise HTTPException(status_code=403, detail="Super Admin privilege required to suspend or activate a company")
+                org.is_active = bool(updates["is_active"])
+                org.onboarding_status = "ACTIVE" if org.is_active else "SUSPENDED"
+
+        record_audit_log(
+            db,
+            action="COMPANY_UPDATED",
+            resource_type="COMPANY",
+            resource_id=comp.cin,
+            actor=actor,
+            organization_id=org.id if org else None,
+            details={"company_name": comp.company_name, "city": comp.demo_city, "district": comp.district},
+        )
+        db.commit()
+        return {
+            "id": comp.id,
+            "organization_id": org.id if org else None,
+            "cin": comp.cin,
+            "company_name": comp.company_name,
+            "service_category": comp.service_category,
+            "city": comp.demo_city,
+            "district": comp.district,
+            "is_active": bool(org.is_active) if org else False,
+        }
+
+    @staticmethod
+    def delete_central_company(db: Session, actor: User, company_id: int) -> Dict[str, Any]:
+        if actor.role != UserRole.SUPER_ADMIN:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Super Admin privileges required")
+        comp = db.query(LogisticsCompany).filter(LogisticsCompany.id == company_id).first()
+        if not comp:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Logistics company not found")
+        org = db.query(Organization).filter(Organization.company_cin == comp.cin).first()
+        if org is not None:
+            branches_cnt = db.query(Branch.id).filter(Branch.organization_id == org.id).count()
+            users_cnt = db.query(User.id).filter(User.organization_id == org.id).count()
+            veh_cnt = db.query(Vehicle.id).filter(Vehicle.organization_id == org.id).count()
+            if any([branches_cnt, users_cnt, veh_cnt]):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        f"Cannot hard-delete company with active infrastructure "
+                        f"({branches_cnt} branches, {users_cnt} users, {veh_cnt} vehicles). Suspend company instead."
+                    ),
+                )
+            db.delete(org)
+        cid, cin, cname = comp.id, comp.cin, comp.company_name
+        db.delete(comp)
+        record_audit_log(
+            db,
+            action="COMPANY_DELETED",
+            resource_type="COMPANY",
+            resource_id=cin,
+            actor=actor,
+            details={"company_name": cname},
+        )
+        db.commit()
+        return {"id": cid, "cin": cin, "deleted": True, "message": f"Company '{cname}' deleted cleanly."}
+
+    @staticmethod
+    def list_organizations_paginated(
+        db: Session,
+        actor: User,
+        search: Optional[str] = None,
+        is_active: Optional[bool] = None,
+        page: int = 1,
+        page_size: int = 25,
+    ) -> Dict[str, Any]:
+        eff_org = _effective_org_scope(actor, None)
+        q = db.query(Organization)
+        if eff_org is not None:
+            q = q.filter(Organization.id == eff_org)
+        if is_active is not None:
+            q = q.filter(Organization.is_active == is_active)
+        if search and search.strip():
+            pat = f"%{search.strip()}%"
+            q = q.filter(
+                or_(
+                    Organization.name.ilike(pat),
+                    Organization.code.ilike(pat),
+                    Organization.company_cin.ilike(pat),
+                    Organization.contact_email.ilike(pat),
+                )
+            )
+        q = q.order_by(Organization.is_demo.asc(), Organization.name.asc())
+        orgs, total, clean_size = _paginate_query(q, page, page_size)
+        org_ids = [o.id for o in orgs]
+        branch_counts = (
+            dict(db.query(Branch.organization_id, func.count(Branch.id)).filter(Branch.organization_id.in_(org_ids), Branch.is_hub.is_(False)).group_by(Branch.organization_id).all())
+            if org_ids else {}
+        )
+        hub_counts = (
+            dict(db.query(Branch.organization_id, func.count(Branch.id)).filter(Branch.organization_id.in_(org_ids), Branch.is_hub.is_(True)).group_by(Branch.organization_id).all())
+            if org_ids else {}
+        )
+        emp_counts = (
+            dict(db.query(User.organization_id, func.count(User.id)).filter(User.organization_id.in_(org_ids), User.role != UserRole.CUSTOMER).group_by(User.organization_id).all())
+            if org_ids else {}
+        )
+        veh_counts = (
+            dict(db.query(Vehicle.organization_id, func.count(Vehicle.id)).filter(Vehicle.organization_id.in_(org_ids)).group_by(Vehicle.organization_id).all())
+            if org_ids else {}
+        )
+        return {
+            "total": total,
+            "page": max(1, page),
+            "page_size": clean_size,
+            "total_pages": max(1, (total + clean_size - 1) // clean_size),
+            "items": [
+                {
+                    "id": o.id,
+                    "name": o.name,
+                    "code": o.code,
+                    "company_cin": o.company_cin,
+                    "contact_email": o.contact_email,
+                    "contact_phone": o.contact_phone,
+                    "address": o.address,
+                    "onboarding_status": o.onboarding_status,
+                    "serviceable_districts": o.serviceable_districts,
+                    "is_active": o.is_active,
+                    "is_demo": bool(o.is_demo),
+                    "branch_count": int(branch_counts.get(o.id, 0)),
+                    "hub_count": int(hub_counts.get(o.id, 0)),
+                    "employee_count": int(emp_counts.get(o.id, 0)),
+                    "vehicle_count": int(veh_counts.get(o.id, 0)),
+                    "created_at": o.created_at.isoformat() if o.created_at else None,
+                }
+                for o in orgs
+            ],
+        }
+
+    @staticmethod
+    def list_customers_paginated(
+        db: Session,
+        actor: User,
+        company_id: Optional[int] = None,
+        is_active: Optional[bool] = None,
+        search: Optional[str] = None,
+        page: int = 1,
+        page_size: int = 25,
+    ) -> Dict[str, Any]:
+        eff_org = _effective_org_scope(actor, company_id)
+        q = db.query(User).filter(User.role == UserRole.CUSTOMER)
+        if eff_org is not None:
+            org_branch_ids = [b.id for b in db.query(Branch.id).filter(Branch.organization_id == eff_org).all()]
+            if org_branch_ids:
+                cust_subq = (
+                    db.query(Parcel.customer_id)
+                    .filter((Parcel.origin_branch_id.in_(org_branch_ids)) | (Parcel.dest_branch_id.in_(org_branch_ids)))
+                    .distinct()
+                )
+                q = q.filter(or_(User.organization_id == eff_org, User.id.in_(cust_subq)))
+            else:
+                q = q.filter(User.organization_id == eff_org)
+        if is_active is not None:
+            q = q.filter(User.is_active == is_active)
+        if search and search.strip():
+            pat = f"%{search.strip()}%"
+            q = q.filter(or_(User.full_name.ilike(pat), User.email.ilike(pat), User.phone.ilike(pat)))
+        q = q.order_by(User.created_at.desc())
+        custs, total, clean_size = _paginate_query(q, page, page_size)
+        cust_ids = [c.id for c in custs]
+        parcel_counts = (
+            dict(db.query(Parcel.customer_id, func.count(Parcel.id)).filter(Parcel.customer_id.in_(cust_ids)).group_by(Parcel.customer_id).all())
+            if cust_ids else {}
+        )
+        return {
+            "total": total,
+            "page": max(1, page),
+            "page_size": clean_size,
+            "total_pages": max(1, (total + clean_size - 1) // clean_size),
+            "items": [
+                {
+                    "id": c.id,
+                    "full_name": c.full_name,
+                    "email": c.email,
+                    "phone": c.phone,
+                    "is_active": c.is_active,
+                    "email_verified": bool(c.email_verified),
+                    "company_name": c.customer_profile.company_name if c.customer_profile else None,
+                    "gst_number": c.customer_profile.gst_number if c.customer_profile else None,
+                    "default_pickup_address": c.customer_profile.default_pickup_address if c.customer_profile else None,
+                    "default_delivery_address": c.customer_profile.default_delivery_address if c.customer_profile else None,
+                    "parcel_count": int(parcel_counts.get(c.id, 0)),
+                    "last_login_at": c.last_login_at.isoformat() if c.last_login_at else None,
+                    "created_at": c.created_at.isoformat() if c.created_at else None,
+                }
+                for c in custs
+            ],
+        }
+
+    @staticmethod
     def list_branches_paginated(
         db: Session,
         actor: User,

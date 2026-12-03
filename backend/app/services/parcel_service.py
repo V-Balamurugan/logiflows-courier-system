@@ -10,6 +10,7 @@ from app.models.user import User
 from app.models.tracking import TrackingHistory
 from app.models.enums import ParcelStatus, UserRole, PaymentStatus
 from app.schemas.parcel import ParcelCreate, ParcelUpdate, ParcelCancelRequest
+from app.services.audit_service import record_audit_log
 from app.services.pricing_service import PricingEngine
 from app.services.state_machine import ShipmentStateMachine
 from app.utils.qr_security import generate_secure_qr_code
@@ -234,6 +235,44 @@ class ParcelService:
                 if current_user.role == UserRole.BRANCH_MANAGER and current_user.branch_id:
                     if current_user.branch_id not in [parcel.origin_branch_id, parcel.dest_branch_id]:
                         raise HTTPException(status_code=404, detail="Parcel not found")
+        return parcel
+
+    @staticmethod
+    def update_parcel(
+        db: Session,
+        current_user: User,
+        tracking_number: str,
+        data: ParcelUpdate,
+    ) -> Parcel:
+        parcel = ParcelService.get_parcel_by_tracking(db, tracking_number, current_user=current_user)
+        if parcel.delivery_status not in (ParcelStatus.BOOKED, ParcelStatus.PICKUP_SCHEDULED):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Cannot edit parcel in '{parcel.delivery_status.value}' status. "
+                    f"Only pre-pickup orders (BOOKED / PICKUP_SCHEDULED) may be edited directly."
+                ),
+            )
+        updates = data.model_dump(exclude_unset=True)
+        if current_user.role == UserRole.CUSTOMER and "dest_branch_id" in updates:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Customers cannot reassign operational destination branch hubs",
+            )
+        for key, value in updates.items():
+            setattr(parcel, key, value.strip() if isinstance(value, str) else value)
+
+        record_audit_log(
+            db,
+            action="PARCEL_UPDATED",
+            resource_type="PARCEL",
+            resource_id=parcel.tracking_number,
+            actor=current_user,
+            organization_id=parcel.origin_branch.organization_id if parcel.origin_branch else None,
+            details={"fields": sorted(updates.keys()), "status": parcel.delivery_status.value},
+        )
+        db.commit()
+        db.refresh(parcel)
         return parcel
 
     @staticmethod

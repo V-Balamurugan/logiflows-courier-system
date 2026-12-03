@@ -241,6 +241,7 @@ def get_branch_details(
 
 
 @router.put("/{branch_id}", response_model=BranchResponse)
+@router.patch("/{branch_id}", response_model=BranchResponse)
 def update_branch(
     branch_id: int,
     data: BranchUpdate,
@@ -250,6 +251,40 @@ def update_branch(
     """Updates branch or hub metadata and operating status within user's organization."""
     branch = BranchService.update_branch(db, branch_id, data, current_user=current_user)
     return serialize_branch(db, branch)
+
+
+@router.patch("/{branch_id}/operations", response_model=BranchResponse)
+def update_branch_operations(
+    branch_id: int,
+    data: BranchUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_branch_manager_or_higher),
+):
+    """Allows an assigned Branch Manager to update permitted local branch contact/operational fields."""
+    branch = BranchService.update_branch(db, branch_id, data, current_user=current_user)
+    return serialize_branch(db, branch)
+
+
+@router.post("/{branch_id}/activate", response_model=BranchResponse)
+def activate_branch(
+    branch_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_org_admin),
+):
+    """Reactivates a deactivated branch or sorting hub."""
+    branch = BranchService.activate_branch(db, branch_id, current_user=current_user)
+    return serialize_branch(db, branch)
+
+
+@router.post("/{branch_id}/deactivate")
+def deactivate_branch(
+    branch_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_org_admin),
+):
+    """Deactivates a branch or hub only when zero active shipments, assignments, manifests, or routes exist."""
+    BranchService.delete_branch(db, branch_id, current_user=current_user)
+    return {"message": "Branch deactivated successfully"}
 
 
 @router.post("/{branch_id}/assign-hub", response_model=BranchResponse)

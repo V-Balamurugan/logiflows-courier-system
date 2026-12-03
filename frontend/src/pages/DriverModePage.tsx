@@ -210,6 +210,29 @@ export const DriverModePage: React.FC = () => {
     }
   };
 
+  const [optimizingRoute, setOptimizingRoute] = useState(false);
+  const [driverObjective, setDriverObjective] = useState<'FASTEST' | 'SHORTEST'>('FASTEST');
+
+  const handleOptimizeDriverRoute = async () => {
+    if (!activeRoute) return;
+    setOptimizingRoute(true);
+    setErrorMsg(null);
+    try {
+      const updated = await routeApi.driverOptimize(activeRoute.id, {
+        objective: driverObjective,
+        expected_version_id: activeRoute.version_id,
+      });
+      setActiveRoute(updated);
+      setBannerMsg(
+        `Optimized pending stops (${driverObjective}): ${updated.total_distance_km.toFixed(1)} km · ~${updated.estimated_duration_min.toFixed(0)} min.`,
+      );
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.detail || 'Could not re-optimize pending stops.');
+    } finally {
+      setOptimizingRoute(false);
+    }
+  };
+
   // Mark Stop Arrived
   const handleMarkArrived = async (stop: RouteStop) => {
     if (!activeRoute) return;
@@ -517,6 +540,29 @@ export const DriverModePage: React.FC = () => {
 
               <Badge status={activeRoute.status} variant="status" />
             </div>
+
+            {activeRoute.status !== 'COMPLETED' && activeRoute.status !== 'CANCELLED' && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <select
+                  aria-label="Driver route optimization objective"
+                  value={driverObjective}
+                  onChange={(e) => setDriverObjective(e.target.value as 'FASTEST' | 'SHORTEST')}
+                  className="px-2.5 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-paper)] text-xs font-medium"
+                >
+                  <option value="FASTEST">Fastest ETA</option>
+                  <option value="SHORTEST">Shortest Distance</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={handleOptimizeDriverRoute}
+                  disabled={optimizingRoute}
+                  className="px-3.5 py-2 rounded-xl bg-[#1558C9] hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{optimizingRoute ? 'Optimizing...' : 'Optimize My Route'}</span>
+                </button>
+              </div>
+            )}
 
             {/* If DISPATCHED, show Start Route Button */}
             {activeRoute.status === 'DISPATCHED' && (

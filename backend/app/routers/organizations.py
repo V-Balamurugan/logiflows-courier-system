@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
@@ -118,6 +118,16 @@ def set_organization_status(
 ):
     """Suspends or activates an organization (Super Admin only)."""
     return OrganizationService.set_organization_status(db, org_id, data.is_active, current_user)
+
+
+@router.delete("/{org_id}", response_model=Dict[str, Any])
+def delete_organization(
+    org_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_super_admin),
+):
+    """Deletes an unused organization or rejects with dependency details when operational history exists."""
+    return OrganizationService.delete_organization(db, org_id, current_user)
 
 
 @router.get("/{org_id}/dashboard", response_model=OrganizationDashboardResponse)

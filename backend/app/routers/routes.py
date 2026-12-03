@@ -528,6 +528,17 @@ def reoptimize_route(
     return RouteService.reoptimize_route(db, current_user, route_id, req)
 
 
+@router.post("/{route_id}/driver-optimize", response_model=DeliveryRouteResponse)
+def driver_optimize_assigned_route(
+    route_id: int,
+    req: RouteReoptimizeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Allow an assigned delivery agent/driver to re-sequence their own pending stops."""
+    return RouteService.driver_optimize_route(db, current_user, route_id, req)
+
+
 @router.post("/{route_id}/dispatch", response_model=DeliveryRouteResponse)
 def dispatch_route(
     route_id: int,

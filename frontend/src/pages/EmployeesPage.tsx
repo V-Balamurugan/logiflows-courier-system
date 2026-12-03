@@ -8,6 +8,8 @@ import {
   KeyRound,
   Mail,
   Phone,
+  Power,
+  Trash2,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -65,6 +67,9 @@ export const EmployeesPage: React.FC = () => {
 
   const [drawerEmp, setDrawerEmp] = useState<User | null>(null);
   const [drawerStats, setDrawerStats] = useState<EmployeeDashboard | null>(null);
+  const [empActionTarget, setEmpActionTarget] = useState<User | null>(null);
+  const [actionBanner, setActionBanner] = useState<string | null>(null);
+  const [actionErr, setActionErr] = useState<string | null>(null);
 
   const [formData, setFormData] = useState({
     full_name: '',
@@ -239,6 +244,28 @@ export const EmployeesPage: React.FC = () => {
       navigator.clipboard.writeText(inviteDetails.invite_url);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
+    }
+  };
+
+  const handleEmployeeRetentionAction = async (mode: 'deactivate' | 'activate' | 'delete') => {
+    if (!empActionTarget) return;
+    setActionErr(null);
+    try {
+      if (mode === 'deactivate') {
+        await employeeApi.deactivate(empActionTarget.id);
+        setActionBanner(`Suspended and revoked sessions for ${empActionTarget.full_name}.`);
+      } else if (mode === 'activate') {
+        await employeeApi.activate(empActionTarget.id);
+        setActionBanner(`Reactivated ${empActionTarget.full_name}.`);
+      } else {
+        const res = await employeeApi.delete(empActionTarget.id);
+        setActionBanner(res.message || `Deleted employee ${empActionTarget.full_name}.`);
+      }
+      setEmpActionTarget(null);
+      loadData();
+    } catch (err: any) {
+      setActionErr(err.response?.data?.detail || 'Employee lifecycle action rejected.');
+      setEmpActionTarget(null);
     }
   };
 
@@ -446,7 +473,7 @@ export const EmployeesPage: React.FC = () => {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
                             onClick={() => openDetailsDrawer(emp)}
@@ -468,6 +495,18 @@ export const EmployeesPage: React.FC = () => {
                             className="p-1.5 rounded border border-slate-200 text-slate-600 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
                           >
                             <KeyRound className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActionErr(null);
+                              setEmpActionTarget(emp);
+                            }}
+                            title="Suspend or Delete Employee"
+                            aria-label={`Manage status for ${emp.full_name}`}
+                            className="p-1.5 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          >
+                            {emp.is_active ? <Trash2 className="w-3 h-3" /> : <Power className="w-3 h-3 text-emerald-600" />}
                           </button>
                         </div>
                       </td>
@@ -720,6 +759,42 @@ export const EmployeesPage: React.FC = () => {
               </div>
             </>
           ) : null}
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(empActionTarget)}
+        onClose={() => setEmpActionTarget(null)}
+        title="Employee Retention & Access Action"
+      >
+        <div className="space-y-3 text-xs text-slate-700">
+          {actionErr && (
+            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700">{actionErr}</div>
+          )}
+          <p>
+            Manage account for <strong>{empActionTarget?.full_name}</strong> ({empActionTarget?.email}):
+          </p>
+          <p className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+            Employees with past assignments, routes, custody scans, or managed branches cannot be hard-deleted; suspend them to revoke access while preserving delivery history.
+          </p>
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setEmpActionTarget(null)} className="px-3 py-2 rounded-lg border border-slate-200">
+              Cancel
+            </button>
+            {empActionTarget?.is_active ? (
+              <button type="button" onClick={() => handleEmployeeRetentionAction('deactivate')} className="px-3 py-2 rounded-lg bg-amber-600 text-white font-semibold">
+                Deactivate &amp; Revoke Access
+              </button>
+            ) : (
+              <button type="button" onClick={() => handleEmployeeRetentionAction('activate')} className="px-3 py-2 rounded-lg bg-emerald-600 text-white font-semibold">
+                Reactivate Account
+              </button>
+            )}
+            <button type="button" onClick={() => handleEmployeeRetentionAction('delete')} className="px-3 py-2 rounded-lg bg-rose-600 text-white font-semibold">
+              Delete Unused
+            </button>
+          </div>
+          {actionBanner && <p className="text-emerald-700">{actionBanner}</p>}
         </div>
       </Modal>
     </div>

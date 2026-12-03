@@ -21,6 +21,7 @@ from app.schemas.branch import (
     HubSuggestionItem,
 )
 from app.services import geography_service
+from app.services.audit_service import record_audit_log
 from app.services.routing.base import DEFAULT_ROAD_TORTUOSITY
 from app.services.routing.local import haversine_km
 from app.services.routing.osrm import OSRMAdapter
@@ -176,6 +177,16 @@ class BranchService:
             is_demo=data.is_demo,
         )
         db.add(branch)
+        db.flush()
+        record_audit_log(
+            db,
+            action="HUB_CREATED" if branch.is_hub else "BRANCH_CREATED",
+            resource_type="HUB" if branch.is_hub else "BRANCH",
+            resource_id=str(branch.id),
+            actor=current_user,
+            organization_id=branch.organization_id,
+            details={"branch_code": branch.branch_code, "branch_name": branch.branch_name, "city": branch.city},
+        )
         db.commit()
         db.refresh(branch)
         return branch
@@ -236,6 +247,14 @@ class BranchService:
         branch = BranchService.get_branch_by_id(db, branch_id, current_user)
         payload = data.model_dump(exclude_unset=True)
 
+        if current_user and current_user.role == UserRole.BRANCH_MANAGER:
+            restricted_fields = {"is_hub", "parent_hub_id", "manager_id", "is_active"}
+            if any(k in payload for k in restricted_fields):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Branch Managers cannot alter hub links, branch active status, or manager ownership",
+                )
+
         target_state = payload.get("state", branch.state)
         target_lat = payload.get("latitude", branch.latitude)
         target_lng = payload.get("longitude", branch.longitude)
@@ -263,6 +282,33 @@ class BranchService:
 
         for key, value in payload.items():
             setattr(branch, key, value)
+        if current_user:
+            record_audit_log(
+                db,
+                action="HUB_UPDATED" if branch.is_hub else "BRANCH_UPDATED",
+                resource_type="HUB" if branch.is_hub else "BRANCH",
+                resource_id=str(branch.id),
+                actor=current_user,
+                organization_id=branch.organization_id,
+                details={"branch_code": branch.branch_code, "operating_status": branch.operating_status.value},
+            )
+        db.commit()
+        db.refresh(branch)
+        return branch
+
+    @staticmethod
+    def activate_branch(db: Session, branch_id: int, current_user: User) -> Branch:
+        branch = BranchService.get_branch_by_id(db, branch_id, current_user)
+        branch.is_active = True
+        record_audit_log(
+            db,
+            action="HUB_ACTIVATED" if branch.is_hub else "BRANCH_ACTIVATED",
+            resource_type="HUB" if branch.is_hub else "BRANCH",
+            resource_id=str(branch.id),
+            actor=current_user,
+            organization_id=branch.organization_id,
+            details={"branch_code": branch.branch_code},
+        )
         db.commit()
         db.refresh(branch)
         return branch
@@ -286,6 +332,15 @@ class BranchService:
             if hub.organization_id != branch.organization_id:
                 raise HTTPException(status_code=403, detail="Cross-company hub assignment is prohibited")
         branch.parent_hub_id = parent_hub_id
+        record_audit_log(
+            db,
+            action="BRANCH_HUB_ASSIGNED",
+            resource_type="BRANCH",
+            resource_id=str(branch.id),
+            actor=current_user,
+            organization_id=branch.organization_id,
+            details={"branch_code": branch.branch_code, "parent_hub_id": parent_hub_id},
+        )
         db.commit()
         db.refresh(branch)
         return branch
@@ -551,6 +606,16 @@ class BranchService:
             )
 
         branch.is_active = False
+        if current_user:
+            record_audit_log(
+                db,
+                action="HUB_DEACTIVATED" if branch.is_hub else "BRANCH_DEACTIVATED",
+                resource_type="HUB" if branch.is_hub else "BRANCH",
+                resource_id=str(branch.id),
+                actor=current_user,
+                organization_id=branch.organization_id,
+                details={"branch_code": branch.branch_code},
+            )
         db.commit()
         return True
 

@@ -10,7 +10,8 @@ import {
   Hash, 
   Package, 
   Truck, 
-  Compass
+  Compass,
+  Edit3
 } from 'lucide-react';
 import { parcelApi, custodyApi } from '../api';
 import { useAuth } from '../contexts/AuthContext';
@@ -34,6 +35,20 @@ export const ParcelDetailPage: React.FC = () => {
   const [showChainModal, setShowChainModal] = useState(false);
   const [verifyingChain, setVerifyingChain] = useState(false);
   const [chainError, setChainError] = useState<string | null>(null);
+
+  // Eligible Pre-Pickup Order Edit Modal State
+  const [editOrderOpen, setEditOrderOpen] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editSuccess, setEditSuccess] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({
+    receiver_name: '',
+    receiver_phone: '',
+    receiver_address: '',
+    receiver_city: '',
+    receiver_state: '',
+    receiver_pincode: '',
+    notes: '',
+  });
 
   useEffect(() => {
     const loadParcel = async () => {
@@ -64,6 +79,35 @@ export const ParcelDetailPage: React.FC = () => {
       await parcelApi.downloadLabel(trackingNumber);
     } catch (err) {
       alert('Error downloading PDF label');
+    }
+  };
+
+  const openEditOrderModal = () => {
+    if (!parcel) return;
+    setEditError(null);
+    setEditForm({
+      receiver_name: parcel.receiver_name || '',
+      receiver_phone: parcel.receiver_phone || '',
+      receiver_address: parcel.receiver_address || '',
+      receiver_city: parcel.receiver_city || '',
+      receiver_state: parcel.receiver_state || 'Tamil Nadu',
+      receiver_pincode: parcel.receiver_pincode || '',
+      notes: parcel.notes || '',
+    });
+    setEditOrderOpen(true);
+  };
+
+  const handleSaveOrderEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!trackingNumber) return;
+    setEditError(null);
+    try {
+      const updated = await parcelApi.update(trackingNumber, editForm);
+      setParcel(updated);
+      setEditOrderOpen(false);
+      setEditSuccess('Consignment delivery details updated cleanly before pickup.');
+    } catch (err: any) {
+      setEditError(err?.response?.data?.detail || 'Order cannot be modified after pickup or dispatch.');
     }
   };
 
@@ -116,6 +160,18 @@ export const ParcelDetailPage: React.FC = () => {
         badge={<StatusBadge status={parcel.delivery_status} size="sm" />}
         actions={
           <>
+            {(parcel.delivery_status === 'BOOKED' || parcel.delivery_status === 'PICKUP_SCHEDULED') && (
+              <button
+                type="button"
+                onClick={openEditOrderModal}
+                className="px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-2)] text-xs font-mono font-semibold text-[#1558C9] flex items-center gap-1.5 transition-colors cursor-pointer"
+                style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
+              >
+                <Edit3 className="w-4 h-4" />
+                <span>Edit Order</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleVerifyChain}
@@ -141,6 +197,14 @@ export const ParcelDetailPage: React.FC = () => {
       />
 
       {/* Animated Shipment Lifecycle (§18) */}
+      {editSuccess && (
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex justify-between">
+          <span>{editSuccess}</span>
+          <button type="button" onClick={() => setEditSuccess(null)} className="underline cursor-pointer">
+            OK
+          </button>
+        </div>
+      )}
       <ShipmentLifecycle parcel={parcel} />
 
       {/* Shipper, Consignee & QR Code Card */}
@@ -346,6 +410,82 @@ export const ParcelDetailPage: React.FC = () => {
             </div>
           </div>
         ) : null}
+      </Modal>
+
+      <Modal isOpen={editOrderOpen} onClose={() => setEditOrderOpen(false)} title="Update Eligible Order Details">
+        <form onSubmit={handleSaveOrderEdit} className="space-y-3 text-xs">
+          {editError && (
+            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700">{editError}</div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Receiver Name *</label>
+              <input
+                required
+                value={editForm.receiver_name}
+                onChange={(e) => setEditForm({ ...editForm, receiver_name: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-slate-200"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Receiver Phone *</label>
+              <input
+                required
+                value={editForm.receiver_phone}
+                onChange={(e) => setEditForm({ ...editForm, receiver_phone: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-slate-200"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Delivery Address *</label>
+            <input
+              required
+              value={editForm.receiver_address}
+              onChange={(e) => setEditForm({ ...editForm, receiver_address: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-slate-200"
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <input
+              required
+              placeholder="City"
+              value={editForm.receiver_city}
+              onChange={(e) => setEditForm({ ...editForm, receiver_city: e.target.value })}
+              className="px-3 py-2 rounded-lg border border-slate-200"
+            />
+            <input
+              required
+              placeholder="State"
+              value={editForm.receiver_state}
+              onChange={(e) => setEditForm({ ...editForm, receiver_state: e.target.value })}
+              className="px-3 py-2 rounded-lg border border-slate-200"
+            />
+            <input
+              required
+              placeholder="PIN"
+              value={editForm.receiver_pincode}
+              onChange={(e) => setEditForm({ ...editForm, receiver_pincode: e.target.value })}
+              className="px-3 py-2 rounded-lg border border-slate-200 font-mono"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Delivery Notes</label>
+            <input
+              value={editForm.notes}
+              onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg border border-slate-200"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setEditOrderOpen(false)} className="px-3 py-2 rounded-lg border border-slate-200">
+              Cancel
+            </button>
+            <button type="submit" className="px-4 py-2 rounded-lg bg-[#1558C9] text-white font-semibold">
+              Save Order Changes
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

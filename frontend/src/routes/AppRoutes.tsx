@@ -86,6 +86,12 @@ const AuditLogsPage = lazy(() =>
 const AcceptInvitePage = lazy(() =>
   import('../pages/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage })),
 );
+const BranchOrganizationsPage = lazy(() =>
+  import('../pages/BranchOrganizationsPage').then((m) => ({ default: m.BranchOrganizationsPage })),
+);
+const CustomersPage = lazy(() =>
+  import('../pages/CustomersPage').then((m) => ({ default: m.CustomersPage })),
+);
 
 const RouteFallback: React.FC = () => (
   <div className="min-h-[50vh] flex items-center justify-center">
@@ -147,6 +153,8 @@ export const AppRoutes: React.FC = () => {
             >
               <Route path="/route-planner" element={<RoutePlannerPage />} />
               <Route path="/logistics-companies" element={<LogisticsCompaniesPage />} />
+              <Route path="/branch-organizations" element={<BranchOrganizationsPage />} />
+              <Route path="/customers" element={<CustomersPage />} />
               <Route path="/route-history" element={<RouteHistoryPage />} />
               <Route path="/tn-logistics" element={<TamilNaduLogisticsPage />} />
               <Route path="/live" element={<FleetLiveMapPage />} />

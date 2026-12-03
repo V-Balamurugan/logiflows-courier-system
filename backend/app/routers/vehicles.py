@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
@@ -61,13 +61,14 @@ def get_vehicle(
 
 
 @router.put("/{vehicle_id}", response_model=VehicleResponse)
+@router.patch("/{vehicle_id}", response_model=VehicleResponse)
 def update_vehicle(
     vehicle_id: int,
     data: VehicleUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_branch_manager_or_higher),
 ):
-    """Updates vehicle status or maintenance state within tenant scope."""
+    """Updates vehicle details, branch assignment, status, or maintenance state within tenant scope."""
     v = VehicleService.update_vehicle(db, vehicle_id, data, current_user=current_user)
     return serialize_vehicle(db, v)
 
@@ -96,3 +97,35 @@ def set_vehicle_maintenance(
         db, vehicle_id, req.is_in_maintenance, notes=req.notes, current_user=current_user
     )
     return serialize_vehicle(db, v)
+
+
+@router.post("/{vehicle_id}/deactivate", response_model=VehicleResponse)
+def deactivate_vehicle(
+    vehicle_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_branch_manager_or_higher),
+):
+    """Safely deactivates a vehicle when no active assignments, manifests, or routes are locked on it."""
+    v = VehicleService.set_vehicle_active(db, vehicle_id, False, current_user)
+    return serialize_vehicle(db, v)
+
+
+@router.post("/{vehicle_id}/activate", response_model=VehicleResponse)
+def activate_vehicle(
+    vehicle_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_branch_manager_or_higher),
+):
+    """Reactivates an inactive/retired vehicle."""
+    v = VehicleService.set_vehicle_active(db, vehicle_id, True, current_user)
+    return serialize_vehicle(db, v)
+
+
+@router.delete("/{vehicle_id}", response_model=Dict[str, Any])
+def delete_vehicle(
+    vehicle_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_branch_manager_or_higher),
+):
+    """Hard-deletes an unused vehicle, or returns 409 Conflict if trip/assignment history exists."""
+    return VehicleService.delete_vehicle(db, vehicle_id, current_user)

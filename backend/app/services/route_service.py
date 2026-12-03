@@ -76,6 +76,7 @@ from app.schemas.route import (
     VehicleAllocationCandidate,
 )
 from app.services.broadcaster import broadcast_fleet, route_event_broadcaster
+from app.services.audit_service import record_audit_log
 from app.services import route_deviation_service
 from app.services.geocoding_service import GeocodingService, normalize_address
 from app.services.routing.base import validate_lat_lng
@@ -1003,6 +1004,27 @@ class RouteService:
     ) -> DeliveryRouteResponse:
         RouteService._ensure_manager(current_user)
         route = RouteService._get_route_scoped(db, current_user, route_id)
+        return RouteService._execute_reoptimize(db, current_user, route, req)
+
+    @staticmethod
+    def driver_optimize_route(
+        db: Session, current_user: User, route_id: int, req: RouteReoptimizeRequest
+    ) -> DeliveryRouteResponse:
+        route = RouteService._get_route_scoped(db, current_user, route_id)
+        if current_user.role == UserRole.DELIVERY_AGENT:
+            if route.driver_id != current_user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Delivery agents may only optimize routes assigned directly to them",
+                )
+        else:
+            RouteService._ensure_manager(current_user)
+        return RouteService._execute_reoptimize(db, current_user, route, req)
+
+    @staticmethod
+    def _execute_reoptimize(
+        db: Session, current_user: User, route: DeliveryRoute, req: RouteReoptimizeRequest
+    ) -> DeliveryRouteResponse:
         if req.idempotency_key:
             if route.idempotency_key == req.idempotency_key:
                 return RouteService.to_route_response(route)
@@ -1134,6 +1156,18 @@ class RouteService:
         route.estimated_duration_min = comp.total_duration_min if not fixed_prefix else round(cum_eta, 1)
         route.route_geometry = json.dumps(full_geom)
         route.updated_at = now
+        record_audit_log(
+            db,
+            action="ROUTE_REOPTIMIZED",
+            resource_type="ROUTE",
+            resource_id=route.route_code,
+            actor=current_user,
+            organization_id=route.organization_id,
+            details={
+                "objective": req.objective.value if hasattr(req.objective, "value") else str(req.objective),
+                "total_distance_km": total_distance,
+            },
+        )
 
         try:
             db.commit()

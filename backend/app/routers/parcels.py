@@ -74,6 +74,17 @@ def get_parcel(
     return ParcelService.get_parcel_by_tracking(db, tracking_number, current_user=current_user)
 
 
+@router.patch("/{tracking_number}", response_model=ParcelResponse)
+def update_parcel(
+    tracking_number: str,
+    req: ParcelUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Updates eligible parcel details before operational pickup or dispatch."""
+    return ParcelService.update_parcel(db, current_user, tracking_number, req)
+
+
 @router.post("/{tracking_number}/payment", response_model=ParcelResponse)
 def record_payment(
     tracking_number: str,

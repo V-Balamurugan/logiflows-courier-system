@@ -1,17 +1,21 @@
 from datetime import datetime, timezone, timedelta
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 import uuid
 import secrets
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 import jwt
 
-from app.models.user import User, AccountInvitation
 from app.models.assignment import DeliveryAssignment
+from app.models.branch import Branch
+from app.models.custody import CustodyScan
+from app.models.enums import AssignmentStatus, RouteStatus, UserRole
 from app.models.revoked_token import RevokedToken
-from app.models.enums import UserRole, AssignmentStatus
+from app.models.route import DeliveryRoute
+from app.models.user import AccountInvitation, User
 from app.core.security import get_password_hash, decode_token
 from app.core.config import settings
+from app.services.audit_service import record_audit_log
 from app.schemas.user import (
     EmployeeCreate,
     EmployeeUpdate,
@@ -93,6 +97,16 @@ class EmployeeService:
             is_demo=data.is_demo,
         )
         db.add(new_emp)
+        db.flush()
+        record_audit_log(
+            db,
+            action="EMPLOYEE_CREATED",
+            resource_type="EMPLOYEE",
+            resource_id=str(new_emp.id),
+            actor=current_user,
+            organization_id=new_emp.organization_id,
+            details={"email": new_emp.email, "role": new_emp.role.value, "branch_id": new_emp.branch_id},
+        )
         db.commit()
         db.refresh(new_emp)
         return new_emp
@@ -179,6 +193,13 @@ class EmployeeService:
                     detail=f"Privilege ceiling violation: Role '{current_user.role.value}' cannot assign role '{data.role.value}'"
                 )
 
+        if current_user.role == UserRole.BRANCH_MANAGER and current_user.branch_id:
+            if data.branch_id is not None and data.branch_id != current_user.branch_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Branch Managers cannot reassign employees to another branch",
+                )
+
         # If deactivating, employee is locked out immediately
         if data.is_active is False:
             emp.is_active = False
@@ -186,9 +207,106 @@ class EmployeeService:
         for key, value in data.model_dump(exclude_unset=True).items():
             setattr(emp, key, value)
 
+        record_audit_log(
+            db,
+            action="EMPLOYEE_UPDATED",
+            resource_type="EMPLOYEE",
+            resource_id=str(emp.id),
+            actor=current_user,
+            organization_id=emp.organization_id,
+            details={"email": emp.email, "role": emp.role.value, "is_active": emp.is_active},
+        )
         db.commit()
         db.refresh(emp)
         return emp
+
+    @staticmethod
+    def set_employee_active(db: Session, current_user: User, employee_id: int, is_active: bool) -> User:
+        emp = EmployeeService.get_employee(db, current_user, employee_id)
+        caller_rank = ROLE_RANK.get(current_user.role, 0)
+        if current_user.role != UserRole.SUPER_ADMIN and ROLE_RANK.get(emp.role, 0) >= caller_rank:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient privileges")
+
+        if not is_active:
+            active_assign = (
+                db.query(DeliveryAssignment.id)
+                .filter(
+                    DeliveryAssignment.employee_id == emp.id,
+                    DeliveryAssignment.status.in_([AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS]),
+                )
+                .count()
+            )
+            active_routes = (
+                db.query(DeliveryRoute.id)
+                .filter(
+                    DeliveryRoute.driver_id == emp.id,
+                    DeliveryRoute.status.in_([RouteStatus.DISPATCHED, RouteStatus.IN_PROGRESS]),
+                )
+                .count()
+            )
+            if active_assign > 0 or active_routes > 0:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Cannot deactivate employee with active assignments or in-progress routes",
+                )
+            emp.is_active = False
+            emp.availability_status = "OFF_DUTY"
+            emp.tokens_valid_after = datetime.now(timezone.utc)
+        else:
+            emp.is_active = True
+            if (emp.availability_status or "").upper() == "OFF_DUTY":
+                emp.availability_status = "AVAILABLE"
+
+        record_audit_log(
+            db,
+            action="EMPLOYEE_ACTIVATED" if is_active else "EMPLOYEE_DEACTIVATED",
+            resource_type="EMPLOYEE",
+            resource_id=str(emp.id),
+            actor=current_user,
+            organization_id=emp.organization_id,
+            details={"email": emp.email, "is_active": is_active},
+        )
+        db.commit()
+        db.refresh(emp)
+        return emp
+
+    @staticmethod
+    def delete_employee(db: Session, current_user: User, employee_id: int) -> Dict[str, Any]:
+        emp = EmployeeService.get_employee(db, current_user, employee_id)
+        if current_user.id == emp.id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot delete your own active session account")
+        caller_rank = ROLE_RANK.get(current_user.role, 0)
+        if current_user.role != UserRole.SUPER_ADMIN and ROLE_RANK.get(emp.role, 0) >= caller_rank:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient privileges")
+
+        hist_assign = db.query(DeliveryAssignment.id).filter(DeliveryAssignment.employee_id == emp.id).count()
+        hist_routes = db.query(DeliveryRoute.id).filter(DeliveryRoute.driver_id == emp.id).count()
+        hist_custody = db.query(CustodyScan.id).filter(CustodyScan.scanned_by_id == emp.id).count()
+        managed_branches = db.query(Branch.id).filter(Branch.manager_id == emp.id).count()
+        if any([hist_assign, hist_routes, hist_custody, managed_branches]):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Cannot hard-delete employee with operational history "
+                    f"({hist_assign} assignments, {hist_routes} routes, {hist_custody} custody scans, {managed_branches} managed branches). "
+                    f"Suspend/deactivate the account instead."
+                ),
+            )
+
+        db.query(AccountInvitation).filter(AccountInvitation.user_id == emp.id).delete()
+        eid, email, org_id = emp.id, emp.email, emp.organization_id
+        db.delete(emp)
+        record_audit_log(
+            db,
+            action="EMPLOYEE_DELETED",
+            resource_type="EMPLOYEE",
+            resource_id=str(eid),
+            actor=current_user,
+            organization_id=org_id,
+            details={"email": email},
+        )
+        db.commit()
+        return {"id": eid, "deleted": True, "message": f"Employee account {email} deleted cleanly."}
 
     @staticmethod
     def create_employee_invite(db: Session, current_user: User, employee_id: int) -> EmployeeInviteResponse:

@@ -4,6 +4,15 @@
 **Current Phase:** LogiFlows Global Limited Centralized Platform (`COMPLETE`)  
 **Active Branch:** `feature/tamil-nadu-logistics-rebuild`  
 
+### LogiFlows Global Limited Complete CRUD & RBAC Verification Evidence
+- `alembic check`: **PASSED** (`No new upgrade operations detected.` at head `9e5f6a7b8c9d`, reversible to `9d4e5f6a7b9c`)
+- `pytest --cov=app --cov-report=term-missing -q`: **PASSED** (`187 passed, 8 warnings in 96.58s`, `87%` total coverage across `18,302` statements), including `test_complete_crud_and_lifecycle.py`
+- `vitest run --run`: **PASSED** (`56 passed` across `11` test files in `10.65s`)
+- `oxlint` & `tsc -b && vite build`: **PASSED** (`0` lint errors, clean production bundle in `1.30s`)
+- `npx playwright test`: **PASSED** (`72 passed` in `7.3m` across `Desktop Chrome` `24/24`, `Mobile Chrome` `24/24`, `Tablet` `24/24`)
+- `pip_audit` & `npm audit --audit-level=high`: **PASSED** (`0` vulnerabilities)
+- Complete CRUD + Safe-Delete / PII-Anonymization + Eligible Order Edit + Driver Self-Optimization (`POST /routes/{id}/driver-optimize`) + `/branch-organizations` & `/customers` centralized workspaces verified.
+
 ### LogiFlows Global Limited Centralized Platform Verification Evidence
 - `alembic check`: **PASSED** (`No new upgrade operations detected.` at head `9e5f6a7b8c9d`, reversible to `9d4e5f6a7b9c`)
 - `pytest --cov=app --cov-report=term-missing -q`: **PASSED** (`184 passed, 8 warnings in 177.40s`, `87%` total coverage across `17,719` statements)
