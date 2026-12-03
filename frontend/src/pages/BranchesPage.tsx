@@ -15,8 +15,10 @@ import {
   Users,
   Warehouse,
 } from 'lucide-react';
-import { branchApi, centralizedApi } from '../api';
+import { branchApi, centralizedApi, organizationApi } from '../api';
+import { formatApiError } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
+import { useCompany } from '../contexts/CompanyContext';
 import { CentralizedFilterBar, CentralizedFilterValues } from '../components/ui/CentralizedFilterBar';
 import { PaginationBar } from '../components/ui/PaginationBar';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/Table';
@@ -30,10 +32,14 @@ type BranchDetailTab = 'overview' | 'employees' | 'vehicles' | 'shipments' | 'hu
 
 export const BranchesPage: React.FC = () => {
   const { user } = useAuth();
+  const { activeCompany } = useCompany();
   const [searchParams, setSearchParams] = useSearchParams();
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
   const canManage = user?.role === 'SUPER_ADMIN' || user?.role === 'ORG_ADMIN';
 
   const [branches, setBranches] = useState<any[]>([]);
+  const [modalHubs, setModalHubs] = useState<any[]>([]);
+  const [companyOptions, setCompanyOptions] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(Number(searchParams.get('page') || 1));
   const [pageSize, setPageSize] = useState(25);
@@ -60,6 +66,7 @@ export const BranchesPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<BranchDetailTab>('overview');
 
   const [formData, setFormData] = useState({
+    organization_id: '',
     branch_code: '',
     branch_name: '',
     parent_hub_id: '',
@@ -84,7 +91,7 @@ export const BranchesPage: React.FC = () => {
     return () => clearTimeout(t);
   }, [filters.search]);
 
-  const loadBranches = useCallback(async () => {
+  const loadBranches = useCallback(async (recentCreated?: any) => {
     setLoading(true);
     const nextParams = new URLSearchParams();
     if (debouncedSearch) nextParams.set('search', debouncedSearch);
@@ -107,8 +114,20 @@ export const BranchesPage: React.FC = () => {
         page,
         page_size: pageSize,
       });
-      setBranches(res.items || []);
-      setTotal(res.total || 0);
+      let items = res.items || [];
+      let totalCount = res.total || 0;
+      if (recentCreated && !items.some((b: any) => b.id === recentCreated.id)) {
+        const companyName =
+          companyOptions.find((c) => Number(c.id) === Number(recentCreated.organization_id))?.name ||
+          activeCompany?.name;
+        items = [
+          { ...recentCreated, company_name: recentCreated.company_name || companyName },
+          ...items,
+        ];
+        totalCount = Math.max(totalCount, items.length);
+      }
+      setBranches(items);
+      setTotal(totalCount);
     } catch {
       try {
         const data = await branchApi.list({ search: debouncedSearch || undefined });
@@ -120,37 +139,139 @@ export const BranchesPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, filters.company_id, filters.district, filters.city, filters.hub_id, statusFilter, page, pageSize, setSearchParams]);
+  }, [debouncedSearch, filters.company_id, filters.district, filters.city, filters.hub_id, statusFilter, page, pageSize, setSearchParams, companyOptions, activeCompany?.name]);
 
   useEffect(() => {
     loadBranches();
   }, [loadBranches]);
 
-  const hubs = branches.filter((b) => b.is_hub);
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    let cancelled = false;
+    centralizedApi
+      .getFilterOptions({})
+      .then(async (res) => {
+        if (cancelled) return;
+        const list = res.companies || [];
+        if (filters.company_id && !list.some((c: any) => String(c.id) === filters.company_id)) {
+          try {
+            const org = await organizationApi.get(Number(filters.company_id));
+            if (!cancelled && org) list.unshift(org);
+          } catch {
+            // ignore missing custom company id
+          }
+        }
+        setCompanyOptions(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isSuperAdmin, filters.company_id]);
+
+  const targetModalOrgId = isModalOpen
+    ? (formData.organization_id ? Number(formData.organization_id) : undefined)
+    : editingBranch?.organization_id
+      ? Number(editingBranch.organization_id)
+      : undefined;
+
+  useEffect(() => {
+    if (!isModalOpen && !editingBranch) return;
+    let cancelled = false;
+    const fetchModalHubs = async () => {
+      try {
+        if (isSuperAdmin) {
+          const res = await centralizedApi.listHubs({
+            company_id: targetModalOrgId,
+            page: 1,
+            page_size: 100,
+          });
+          if (!cancelled) setModalHubs(res.items || []);
+        } else {
+          const rows = await branchApi.listHubs();
+          if (!cancelled) setModalHubs(rows || []);
+        }
+      } catch {
+        try {
+          const fallback = await branchApi.listHubs();
+          if (!cancelled) setModalHubs(fallback || []);
+        } catch {
+          if (!cancelled) setModalHubs([]);
+        }
+      }
+    };
+    fetchModalHubs();
+    return () => {
+      cancelled = true;
+    };
+  }, [isModalOpen, editingBranch, isSuperAdmin, targetModalOrgId]);
+
+  const openAddBranchModal = () => {
+    const defaultOrgId =
+      filters.company_id ||
+      (activeCompany?.id ? String(activeCompany.id) : '') ||
+      (companyOptions[0]?.id ? String(companyOptions[0].id) : '1');
+    setFormError(null);
+    setActionError(null);
+    setFormData({
+      organization_id: isSuperAdmin ? defaultOrgId : '',
+      branch_code: '',
+      branch_name: '',
+      parent_hub_id: '',
+      address: '',
+      pincode: '',
+      city: '',
+      district: '',
+      state: 'Tamil Nadu',
+      country: 'India',
+      contact_email: '',
+      contact_phone: '',
+      latitude: '',
+      longitude: '',
+      operating_status: 'ACTIVE',
+    });
+    setIsModalOpen(true);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setActionError(null);
+    const parsedLat = formData.latitude.trim() ? Number(formData.latitude) : undefined;
+    const parsedLng = formData.longitude.trim() ? Number(formData.longitude) : undefined;
+    if (parsedLat !== undefined && !Number.isFinite(parsedLat)) {
+      setFormError('Latitude must be a valid number.');
+      return;
+    }
+    if (parsedLng !== undefined && !Number.isFinite(parsedLng)) {
+      setFormError('Longitude must be a valid number.');
+      return;
+    }
+
     try {
-      await branchApi.create({
-        branch_code: formData.branch_code,
-        branch_name: formData.branch_name,
+      const targetOrg = isSuperAdmin && formData.organization_id ? Number(formData.organization_id) : undefined;
+      const created = await branchApi.create({
+        ...(targetOrg ? { organization_id: targetOrg } : {}),
+        branch_code: formData.branch_code.trim().toUpperCase(),
+        branch_name: formData.branch_name.trim(),
         is_hub: false,
         parent_hub_id: formData.parent_hub_id ? Number(formData.parent_hub_id) : undefined,
-        address: formData.address,
-        pincode: formData.pincode,
-        city: formData.city,
-        district: formData.district || undefined,
-        state: formData.state,
-        country: formData.country,
-        contact_email: formData.contact_email,
-        contact_phone: formData.contact_phone,
-        latitude: formData.latitude ? parseFloat(formData.latitude) : undefined,
-        longitude: formData.longitude ? parseFloat(formData.longitude) : undefined,
+        address: formData.address.trim(),
+        pincode: formData.pincode.trim(),
+        city: formData.city.trim(),
+        district: formData.district.trim() || undefined,
+        state: formData.state.trim() || 'Tamil Nadu',
+        country: formData.country.trim() || 'India',
+        contact_email: formData.contact_email.trim(),
+        contact_phone: formData.contact_phone.trim(),
+        latitude: parsedLat,
+        longitude: parsedLng,
         operating_status: formData.operating_status,
-      });
+      } as any);
       setIsModalOpen(false);
+      setActionMsg(`Created branch ${created.branch_name} (${created.branch_code}).`);
       setFormData({
+        organization_id: isSuperAdmin ? (filters.company_id || String(created.organization_id || '1')) : '',
         branch_code: '',
         branch_name: '',
         parent_hub_id: '',
@@ -166,9 +287,20 @@ export const BranchesPage: React.FC = () => {
         longitude: '',
         operating_status: 'ACTIVE',
       });
-      loadBranches();
+      if (isSuperAdmin && filters.company_id && Number(filters.company_id) !== created.organization_id) {
+        setFilters((prev) => ({
+          ...prev,
+          company_id: String(created.organization_id),
+          district: '',
+          city: '',
+          hub_id: '',
+        }));
+        setPage(1);
+      } else {
+        loadBranches(created);
+      }
     } catch (err: any) {
-      setFormError(err.response?.data?.detail || 'Failed to create branch. Ensure unique code & valid Tamil Nadu coordinates.');
+      setFormError(formatApiError(err, 'Failed to create branch. Ensure unique code & valid Tamil Nadu coordinates.'));
     }
   };
 
@@ -181,7 +313,7 @@ export const BranchesPage: React.FC = () => {
       setDeactivateTarget(null);
       loadBranches();
     } catch (err: any) {
-      setActionError(err.response?.data?.detail || 'Cannot deactivate branch while active shipments or routes exist.');
+      setActionError(formatApiError(err, 'Cannot deactivate branch while active shipments or routes exist.'));
       setDeactivateTarget(null);
     }
   };
@@ -193,7 +325,7 @@ export const BranchesPage: React.FC = () => {
       setActionMsg(`Reactivated branch ${branch.branch_name}.`);
       loadBranches();
     } catch (err: any) {
-      setActionError(err.response?.data?.detail || 'Failed to reactivate branch.');
+      setActionError(formatApiError(err, 'Failed to reactivate branch.'));
     }
   };
 
@@ -201,6 +333,7 @@ export const BranchesPage: React.FC = () => {
     setFormError(null);
     setEditingBranch({
       id: branch.id,
+      organization_id: branch.organization_id,
       branch_name: branch.branch_name || '',
       parent_hub_id: branch.parent_hub_id ? String(branch.parent_hub_id) : '',
       address: branch.address || '',
@@ -247,7 +380,7 @@ export const BranchesPage: React.FC = () => {
       setEditingBranch(null);
       loadBranches();
     } catch (err: any) {
-      setFormError(err.response?.data?.detail || 'Failed to update branch details.');
+      setFormError(formatApiError(err, 'Failed to update branch details.'));
     }
   };
 
@@ -280,10 +413,7 @@ export const BranchesPage: React.FC = () => {
         {canManage && (
           <button
             type="button"
-            onClick={() => {
-              setFormError(null);
-              setIsModalOpen(true);
-            }}
+            onClick={openAddBranchModal}
             className="px-3.5 py-2 rounded-lg bg-[#1558C9] hover:bg-blue-700 text-white font-semibold text-xs inline-flex items-center gap-1.5 shadow-xs self-start sm:self-auto cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -351,7 +481,7 @@ export const BranchesPage: React.FC = () => {
             canManage
               ? {
                   label: 'Add Branch',
-                  onClick: () => setIsModalOpen(true),
+                  onClick: openAddBranchModal,
                   icon: Plus,
                 }
               : undefined
@@ -634,7 +764,31 @@ export const BranchesPage: React.FC = () => {
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Add Operational Branch">
         <form onSubmit={handleSubmit} className="space-y-3 text-xs">
           {formError && (
-            <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700">{formError}</div>
+            <div role="alert" className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700">{formError}</div>
+          )}
+          {isSuperAdmin && companyOptions.length > 0 && (
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">Parent Organization *</label>
+              <select
+                required
+                aria-label="Parent Organization"
+                value={formData.organization_id}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    organization_id: e.target.value,
+                    parent_hub_id: '',
+                  })
+                }
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+              >
+                {companyOptions.map((c) => (
+                  <option key={c.id} value={String(c.id)}>
+                    {c.name} ({c.code})
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -642,6 +796,8 @@ export const BranchesPage: React.FC = () => {
               <input
                 type="text"
                 required
+                minLength={2}
+                maxLength={50}
                 placeholder="e.g. TNBR-CHN-05"
                 value={formData.branch_code}
                 onChange={(e) => setFormData({ ...formData, branch_code: e.target.value.toUpperCase() })}
@@ -653,6 +809,8 @@ export const BranchesPage: React.FC = () => {
               <input
                 type="text"
                 required
+                minLength={2}
+                maxLength={255}
                 placeholder="e.g. Velachery Local Depot"
                 value={formData.branch_name}
                 onChange={(e) => setFormData({ ...formData, branch_name: e.target.value })}
@@ -661,17 +819,18 @@ export const BranchesPage: React.FC = () => {
             </div>
           </div>
 
-          {hubs.length > 0 && (
+          {modalHubs.length > 0 && (
             <div>
               <label className="block text-slate-600 font-semibold mb-1">Assigned Regional Hub</label>
               <select
+                aria-label="Assigned Regional Hub"
                 value={formData.parent_hub_id}
                 onChange={(e) => setFormData({ ...formData, parent_hub_id: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300"
               >
                 <option value="">None (Direct Dispatch Branch)</option>
-                {hubs.map((h) => (
-                  <option key={h.id} value={h.id}>
+                {modalHubs.map((h) => (
+                  <option key={h.id} value={String(h.id)}>
                     {h.branch_name} ({h.city})
                   </option>
                 ))}
@@ -684,6 +843,8 @@ export const BranchesPage: React.FC = () => {
             <input
               type="text"
               required
+              minLength={5}
+              placeholder="Street address, area or industrial estate (min 5 chars)"
               value={formData.address}
               onChange={(e) => setFormData({ ...formData, address: e.target.value })}
               className="w-full px-3 py-2 rounded-lg border border-slate-300"
@@ -696,6 +857,7 @@ export const BranchesPage: React.FC = () => {
               <input
                 type="text"
                 required
+                minLength={2}
                 value={formData.city}
                 onChange={(e) => setFormData({ ...formData, city: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300"
@@ -715,6 +877,7 @@ export const BranchesPage: React.FC = () => {
               <input
                 type="text"
                 required
+                minLength={3}
                 value={formData.pincode}
                 onChange={(e) => setFormData({ ...formData, pincode: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono"
@@ -738,6 +901,7 @@ export const BranchesPage: React.FC = () => {
               <input
                 type="text"
                 required
+                minLength={5}
                 value={formData.contact_phone}
                 onChange={(e) => setFormData({ ...formData, contact_phone: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300"

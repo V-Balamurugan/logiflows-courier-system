@@ -13,7 +13,8 @@ import {
   Truck,
   Warehouse,
 } from 'lucide-react';
-import { branchApi, centralizedApi, geographyApi } from '../api';
+import { branchApi, centralizedApi, geographyApi, organizationApi } from '../api';
+import { formatApiError } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 import { useCompany } from '../contexts/CompanyContext';
 import { CentralizedFilterBar, CentralizedFilterValues } from '../components/ui/CentralizedFilterBar';
@@ -25,12 +26,14 @@ import { TamilNaduMap } from '../components/TamilNaduMap';
 
 export const BranchHubsPage: React.FC = () => {
   const { user } = useAuth();
-  const { contextVersion } = useCompany();
+  const { activeCompany, contextVersion } = useCompany();
   const [searchParams, setSearchParams] = useSearchParams();
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
   const isOrgAdmin = user?.role === 'SUPER_ADMIN' || user?.role === 'ORG_ADMIN';
 
   const [hubs, setHubs] = useState<any[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
+  const [companyOptions, setCompanyOptions] = useState<any[]>([]);
   const [totalHubs, setTotalHubs] = useState(0);
   const [page, setPage] = useState(Number(searchParams.get('page') || 1));
   const [pageSize, setPageSize] = useState(25);
@@ -51,6 +54,7 @@ export const BranchHubsPage: React.FC = () => {
   // Add Hub Modal
   const [hubModalOpen, setHubModalOpen] = useState(false);
   const [hubForm, setHubForm] = useState({
+    organization_id: '',
     branch_code: '',
     branch_name: '',
     hub_type: 'REGIONAL_HUB',
@@ -60,12 +64,14 @@ export const BranchHubsPage: React.FC = () => {
     city: 'Chennai',
     district: 'Chennai',
     state: 'Tamil Nadu',
+    country: 'India',
     contact_email: '',
     contact_phone: '',
     latitude: '13.0068',
     longitude: '80.2206',
   });
   const [formError, setFormError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Assign Branch to Hub Modal
   const [assignModalOpen, setAssignModalOpen] = useState(false);
@@ -85,7 +91,7 @@ export const BranchHubsPage: React.FC = () => {
     return () => clearTimeout(t);
   }, [filters.search]);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (recentCreatedHub?: any) => {
     setLoading(true);
     const nextParams = new URLSearchParams();
     if (debouncedSearch) nextParams.set('search', debouncedSearch);
@@ -118,12 +124,33 @@ export const BranchHubsPage: React.FC = () => {
           }).catch(() => ({ items: [], total: 0 })),
           boundaryPromise,
         ]);
-        const hubRows = hubPage.items || [];
+        let hubRows = hubPage.items || [];
+        let hubTotalCount = hubPage.total || 0;
+        if (recentCreatedHub && !hubRows.some((h: any) => h.id === recentCreatedHub.id)) {
+          const companyName =
+            companyOptions.find((c) => Number(c.id) === Number(recentCreatedHub.organization_id))?.name ||
+            activeCompany?.name;
+          hubRows = [
+            { ...recentCreatedHub, company_name: recentCreatedHub.company_name || companyName },
+            ...hubRows,
+          ];
+          hubTotalCount = Math.max(hubTotalCount, hubRows.length);
+        }
         setHubs(hubRows);
-        setTotalHubs(hubPage.total || 0);
+        setTotalHubs(hubTotalCount);
         setBranches(brPage.items || []);
         if (boundary) setBoundaryGeoJson(boundary);
-        if (hubRows.length > 0) setSelectedHub(hubRows[0]);
+        if (recentCreatedHub) {
+          setSelectedHub(
+            hubRows.find((h: any) => h.id === recentCreatedHub.id) || recentCreatedHub,
+          );
+        } else {
+          setSelectedHub((prev: any) =>
+            prev && hubRows.some((h: any) => h.id === prev.id)
+              ? hubRows.find((h: any) => h.id === prev.id)
+              : hubRows[0] || null,
+          );
+        }
       } catch {
         const [allFacilities, boundary] = await Promise.all([
           branchApi.list(),
@@ -135,8 +162,14 @@ export const BranchHubsPage: React.FC = () => {
         setTotalHubs(hubRows.length);
         setBranches(localRows);
         if (boundary) setBoundaryGeoJson(boundary);
-        if (hubRows.length > 0) {
-          setSelectedHub(hubRows[0]);
+        if (recentCreatedHub) {
+          setSelectedHub(recentCreatedHub);
+        } else if (hubRows.length > 0) {
+          setSelectedHub((prev: any) =>
+            prev && hubRows.some((h: any) => h.id === prev.id)
+              ? hubRows.find((h: any) => h.id === prev.id)
+              : hubRows[0],
+          );
         }
       }
     } catch (err) {
@@ -144,11 +177,35 @@ export const BranchHubsPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [contextVersion, debouncedSearch, filters.company_id, filters.district, filters.city, hubTypeFilter, page, pageSize, setSearchParams]);
+  }, [contextVersion, debouncedSearch, filters.company_id, filters.district, filters.city, hubTypeFilter, page, pageSize, setSearchParams, companyOptions, activeCompany?.name]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    let cancelled = false;
+    centralizedApi
+      .getFilterOptions({})
+      .then(async (res) => {
+        if (cancelled) return;
+        const list = res.companies || [];
+        if (filters.company_id && !list.some((c: any) => String(c.id) === filters.company_id)) {
+          try {
+            const org = await organizationApi.get(Number(filters.company_id));
+            if (!cancelled && org) list.unshift(org);
+          } catch {
+            // ignore missing custom org id
+          }
+        }
+        setCompanyOptions(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isSuperAdmin, filters.company_id]);
 
   useEffect(() => {
     if (!selectedHub) {
@@ -161,19 +218,81 @@ export const BranchHubsPage: React.FC = () => {
       .catch(() => setHubDetails(null));
   }, [selectedHub]);
 
+  const openAddHubModal = () => {
+    const defaultOrgId =
+      filters.company_id ||
+      (activeCompany?.id ? String(activeCompany.id) : '') ||
+      (companyOptions[0]?.id ? String(companyOptions[0].id) : '1');
+    setFormError(null);
+    setActionError(null);
+    setHubForm({
+      organization_id: isSuperAdmin ? defaultOrgId : '',
+      branch_code: '',
+      branch_name: '',
+      hub_type: 'REGIONAL_HUB',
+      handling_capacity_kg: '5000',
+      address: '',
+      pincode: '600032',
+      city: 'Chennai',
+      district: 'Chennai',
+      state: 'Tamil Nadu',
+      country: 'India',
+      contact_email: '',
+      contact_phone: '',
+      latitude: '13.0068',
+      longitude: '80.2206',
+    });
+    setHubModalOpen(true);
+  };
+
   const handleCreateHub = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setActionError(null);
+    const parsedCap = hubForm.handling_capacity_kg.trim()
+      ? Number(hubForm.handling_capacity_kg)
+      : undefined;
+    const parsedLat = hubForm.latitude.trim() ? Number(hubForm.latitude) : undefined;
+    const parsedLng = hubForm.longitude.trim() ? Number(hubForm.longitude) : undefined;
+    if (parsedCap !== undefined && (!Number.isFinite(parsedCap) || parsedCap <= 0)) {
+      setFormError('Handling capacity must be a positive number in kg.');
+      return;
+    }
+    if (parsedLat !== undefined && !Number.isFinite(parsedLat)) {
+      setFormError('Latitude must be a valid number.');
+      return;
+    }
+    if (parsedLng !== undefined && !Number.isFinite(parsedLng)) {
+      setFormError('Longitude must be a valid number.');
+      return;
+    }
+
     try {
-      await branchApi.create({
-        ...hubForm,
+      const targetOrg =
+        isSuperAdmin && hubForm.organization_id ? Number(hubForm.organization_id) : undefined;
+      const created = await branchApi.create({
+        ...(targetOrg ? { organization_id: targetOrg } : {}),
+        branch_code: hubForm.branch_code.trim().toUpperCase(),
+        branch_name: hubForm.branch_name.trim(),
+        hub_type: hubForm.hub_type,
         is_hub: true,
-        handling_capacity_kg: hubForm.handling_capacity_kg ? parseFloat(hubForm.handling_capacity_kg) : undefined,
-        latitude: hubForm.latitude ? parseFloat(hubForm.latitude) : undefined,
-        longitude: hubForm.longitude ? parseFloat(hubForm.longitude) : undefined,
-      });
+        handling_capacity_kg: parsedCap,
+        address: hubForm.address.trim(),
+        pincode: hubForm.pincode.trim(),
+        city: hubForm.city.trim(),
+        district: hubForm.district.trim() || hubForm.city.trim() || undefined,
+        state: hubForm.state.trim() || 'Tamil Nadu',
+        country: hubForm.country.trim() || 'India',
+        contact_email: hubForm.contact_email.trim(),
+        contact_phone: hubForm.contact_phone.trim(),
+        latitude: parsedLat,
+        longitude: parsedLng,
+      } as any);
       setHubModalOpen(false);
+      setActionMsg(`Created hub ${created.branch_name} (${created.branch_code}).`);
+      setSelectedHub(created);
       setHubForm({
+        organization_id: isSuperAdmin ? (filters.company_id || String(created.organization_id || '1')) : '',
         branch_code: '',
         branch_name: '',
         hub_type: 'REGIONAL_HUB',
@@ -183,14 +302,26 @@ export const BranchHubsPage: React.FC = () => {
         city: 'Chennai',
         district: 'Chennai',
         state: 'Tamil Nadu',
+        country: 'India',
         contact_email: '',
         contact_phone: '',
         latitude: '13.0068',
         longitude: '80.2206',
       });
-      loadData();
+      if (isSuperAdmin && filters.company_id && Number(filters.company_id) !== created.organization_id) {
+        setFilters((prev) => ({
+          ...prev,
+          company_id: String(created.organization_id),
+          district: '',
+          city: '',
+        }));
+        setHubTypeFilter('');
+        setPage(1);
+      } else {
+        loadData(created);
+      }
     } catch (err: any) {
-      setFormError(err.response?.data?.detail || 'Failed to create hub. Verify Tamil Nadu coordinates and unique code.');
+      setFormError(formatApiError(err, 'Failed to create hub. Verify Tamil Nadu coordinates and unique code.'));
     }
   };
 
@@ -214,12 +345,13 @@ export const BranchHubsPage: React.FC = () => {
       setEditingHub(null);
       loadData();
     } catch (err: any) {
-      setFormError(err.response?.data?.detail || 'Failed to update hub details.');
+      setFormError(formatApiError(err, 'Failed to update hub details.'));
     }
   };
 
   const handleConfirmDeactivateHub = async () => {
     if (!deactivateHubTarget) return;
+    setActionError(null);
     setFormError(null);
     try {
       await branchApi.delete(deactivateHubTarget.id);
@@ -227,7 +359,7 @@ export const BranchHubsPage: React.FC = () => {
       setDeactivateHubTarget(null);
       loadData();
     } catch (err: any) {
-      setFormError(err.response?.data?.detail || 'Cannot deactivate hub with active shipments or connected branches.');
+      setActionError(formatApiError(err, 'Cannot deactivate hub with active shipments or connected branches.'));
       setDeactivateHubTarget(null);
     }
   };
@@ -261,7 +393,7 @@ export const BranchHubsPage: React.FC = () => {
       setActionMsg(`Branch ${updated.branch_name} connected cleanly.`);
       loadData();
     } catch (err: any) {
-      setFormError(err.response?.data?.detail || 'Failed to assign branch to hub.');
+      setFormError(formatApiError(err, 'Failed to assign branch to hub.'));
     }
   };
 
@@ -336,10 +468,7 @@ export const BranchHubsPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setFormError(null);
-                  setHubModalOpen(true);
-                }}
+                onClick={openAddHubModal}
                 className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
               >
                 <Plus className="w-4 h-4" /> Add Hub
@@ -354,6 +483,14 @@ export const BranchHubsPage: React.FC = () => {
           <span>{actionMsg}</span>
           <button type="button" onClick={() => setActionMsg(null)} className="underline cursor-pointer">
             OK
+          </button>
+        </div>
+      )}
+      {actionError && (
+        <div role="alert" className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex justify-between">
+          <span>{actionError}</span>
+          <button type="button" onClick={() => setActionError(null)} className="underline cursor-pointer">
+            Dismiss
           </button>
         </div>
       )}
@@ -380,8 +517,9 @@ export const BranchHubsPage: React.FC = () => {
             <option value="">All Hub Types</option>
             <option value="CENTRAL_HUB">Central Hub</option>
             <option value="REGIONAL_HUB">Regional Hub</option>
-            <option value="SORTING_CENTER">Sorting Center</option>
             <option value="DISTRICT_HUB">District Hub</option>
+            <option value="SORTING_CENTER">Sorting Center</option>
+            <option value="LOCAL_DISTRIBUTION_CENTER">Local Distribution Center</option>
           </select>
         }
       />
@@ -399,6 +537,15 @@ export const BranchHubsPage: React.FC = () => {
             This company operates {branches.length} local branch(es) directly without intermediate sorting hubs.
             {isOrgAdmin ? ' Add a regional or sorting hub anytime to enable hub-and-spoke linehaul transfers.' : ''}
           </p>
+          {isOrgAdmin && (
+            <button
+              type="button"
+              onClick={openAddHubModal}
+              className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> Add Hub
+            </button>
+          )}
         </div>
       ) : viewMode === 'map' ? (
         <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
@@ -686,7 +833,25 @@ export const BranchHubsPage: React.FC = () => {
       <Modal isOpen={hubModalOpen} onClose={() => setHubModalOpen(false)} title="Create Regional Sorting Hub">
         <form onSubmit={handleCreateHub} className="space-y-3 text-xs">
           {formError && (
-            <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700">{formError}</div>
+            <div role="alert" className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700">{formError}</div>
+          )}
+          {isSuperAdmin && companyOptions.length > 0 && (
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">Parent Organization *</label>
+              <select
+                required
+                aria-label="Parent Organization"
+                value={hubForm.organization_id}
+                onChange={(e) => setHubForm({ ...hubForm, organization_id: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+              >
+                {companyOptions.map((c) => (
+                  <option key={c.id} value={String(c.id)}>
+                    {c.name} ({c.code})
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -694,6 +859,8 @@ export const BranchHubsPage: React.FC = () => {
               <input
                 type="text"
                 required
+                minLength={2}
+                maxLength={50}
                 placeholder="e.g. TNHUB-CHN-02"
                 value={hubForm.branch_code}
                 onChange={(e) => setHubForm({ ...hubForm, branch_code: e.target.value.toUpperCase() })}
@@ -709,6 +876,7 @@ export const BranchHubsPage: React.FC = () => {
               >
                 <option value="CENTRAL_HUB">Central Distribution Hub</option>
                 <option value="REGIONAL_HUB">Regional Hub</option>
+                <option value="DISTRICT_HUB">District Hub</option>
                 <option value="SORTING_CENTER">Sorting Center</option>
                 <option value="LOCAL_DISTRIBUTION_CENTER">Local Distribution Center</option>
               </select>
@@ -720,6 +888,8 @@ export const BranchHubsPage: React.FC = () => {
             <input
               type="text"
               required
+              minLength={2}
+              maxLength={255}
               placeholder="e.g. Sriperumbudur Regional Hub"
               value={hubForm.branch_name}
               onChange={(e) => setHubForm({ ...hubForm, branch_name: e.target.value })}
@@ -727,14 +897,24 @@ export const BranchHubsPage: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div>
               <label className="block text-slate-600 font-semibold mb-1">City *</label>
               <input
                 type="text"
                 required
+                minLength={2}
                 value={hubForm.city}
                 onChange={(e) => setHubForm({ ...hubForm, city: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">District</label>
+              <input
+                type="text"
+                value={hubForm.district}
+                onChange={(e) => setHubForm({ ...hubForm, district: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300"
               />
             </div>
@@ -743,6 +923,7 @@ export const BranchHubsPage: React.FC = () => {
               <input
                 type="text"
                 required
+                minLength={3}
                 value={hubForm.pincode}
                 onChange={(e) => setHubForm({ ...hubForm, pincode: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono"
@@ -752,6 +933,7 @@ export const BranchHubsPage: React.FC = () => {
               <label className="block text-slate-600 font-semibold mb-1">Capacity (kg)</label>
               <input
                 type="number"
+                min={1}
                 value={hubForm.handling_capacity_kg}
                 onChange={(e) => setHubForm({ ...hubForm, handling_capacity_kg: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300"
@@ -764,6 +946,8 @@ export const BranchHubsPage: React.FC = () => {
             <input
               type="text"
               required
+              minLength={5}
+              placeholder="SIPCOT Industrial Park, GST Road (min 5 chars)"
               value={hubForm.address}
               onChange={(e) => setHubForm({ ...hubForm, address: e.target.value })}
               className="w-full px-3 py-2 rounded-lg border border-slate-300"
@@ -786,6 +970,7 @@ export const BranchHubsPage: React.FC = () => {
               <input
                 type="text"
                 required
+                minLength={5}
                 value={hubForm.contact_phone}
                 onChange={(e) => setHubForm({ ...hubForm, contact_phone: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300"

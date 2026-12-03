@@ -295,7 +295,9 @@ export const BranchOrganizationsPage: React.FC = () => {
                       <Link to={`/branches?company_id=${org.id}`} className="text-[#1558C9] hover:underline font-medium">
                         {org.branch_count ?? 0} Branches
                       </Link>
-                      <span className="text-slate-500">{org.hub_count ?? 0} Hubs</span>
+                      <Link to={`/branch-hubs?company_id=${org.id}`} className="text-[#1558C9] hover:underline font-medium">
+                        {org.hub_count ?? 0} Hubs
+                      </Link>
                       <span className="text-slate-500">{org.employee_count ?? 0} Staff</span>
                       <span className="text-slate-500">{org.vehicle_count ?? 0} Fleet</span>
                     </div>

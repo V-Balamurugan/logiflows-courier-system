@@ -376,3 +376,80 @@ def test_customer_crud_anonymization_eligible_order_edit_and_agent_route_optimiz
     assigned_route.is_active_dispatch = False
     p.delivery_status = ParcelStatus.DELIVERED
     db_session.commit()
+
+
+def test_superadmin_explicit_org_branch_and_hub_creation(db_session, client, superadmin_headers):
+    uid = uuid.uuid4().hex[:6].upper()
+    org_res = client.post(
+        "/api/v1/organizations",
+        headers=superadmin_headers,
+        json={
+            "name": f"TN Explicit Carrier {uid}",
+            "code": f"TNEX-{uid}",
+            "contact_email": f"ops_{uid.lower()}@carrier.in",
+        },
+    )
+    assert org_res.status_code == 201
+    target_org_id = org_res.json()["id"]
+
+    # Super Admin with an explicit payload organization_id overrides X-Organization-Id=1
+    hdrs = {**superadmin_headers, "X-Organization-Id": "1"}
+    hub_res = client.post(
+        "/api/v1/branches",
+        headers=hdrs,
+        json={
+            "organization_id": target_org_id,
+            "branch_code": f"TNHUB-{uid}",
+            "branch_name": f"Coimbatore Regional Hub {uid}",
+            "is_hub": True,
+            "hub_type": "REGIONAL_HUB",
+            "handling_capacity_kg": 8000,
+            "address": "Avinashi Road Logistics Park",
+            "pincode": "641014",
+            "city": "Coimbatore",
+            "district": "Coimbatore",
+            "state": "Tamil Nadu",
+            "country": "India",
+            "contact_email": f"hub_{uid.lower()}@carrier.in",
+            "contact_phone": "9842212345",
+            "latitude": 11.0168,
+            "longitude": 76.9558,
+        },
+    )
+    assert hub_res.status_code == 201
+    hub_data = hub_res.json()
+    assert hub_data["organization_id"] == target_org_id
+    assert hub_data["is_hub"] is True
+
+    br_res = client.post(
+        "/api/v1/branches",
+        headers=hdrs,
+        json={
+            "organization_id": target_org_id,
+            "branch_code": f"TNBR-{uid}",
+            "branch_name": f"RS Puram Local Branch {uid}",
+            "is_hub": False,
+            "parent_hub_id": hub_data["id"],
+            "address": "DB Road, RS Puram",
+            "pincode": "641002",
+            "city": "Coimbatore",
+            "district": "Coimbatore",
+            "state": "Tamil Nadu",
+            "country": "India",
+            "contact_email": f"br_{uid.lower()}@carrier.in",
+            "contact_phone": "9842212346",
+            "latitude": 11.0085,
+            "longitude": 76.9499,
+        },
+    )
+    assert br_res.status_code == 201
+    br_data = br_res.json()
+    assert br_data["organization_id"] == target_org_id
+    assert br_data["parent_hub_id"] == hub_data["id"]
+
+    # Clean up test facilities & organization
+    client.delete(f"/api/v1/branches/{br_data['id']}", headers=superadmin_headers)
+    client.delete(f"/api/v1/branches/{hub_data['id']}", headers=superadmin_headers)
+    db_session.query(Branch).filter(Branch.id.in_([br_data["id"], hub_data["id"]])).delete(synchronize_session=False)
+    db_session.query(Organization).filter(Organization.id == target_org_id).delete(synchronize_session=False)
+    db_session.commit()

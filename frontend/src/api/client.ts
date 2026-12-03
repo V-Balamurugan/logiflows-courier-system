@@ -113,4 +113,36 @@ api.interceptors.response.use(
   }
 );
 
+export function formatApiError(err: unknown, fallback: string): string {
+  const detail = (err as any)?.response?.data?.detail;
+  if (typeof detail === 'string' && detail.trim()) {
+    return detail;
+  }
+  if (Array.isArray(detail) && detail.length > 0) {
+    const msgs = detail
+      .map((item: any) => {
+        if (typeof item === 'string') return item;
+        if (item && typeof item === 'object') {
+          const loc = Array.isArray(item.loc)
+            ? item.loc.filter((seg: any) => seg !== 'body').join('.')
+            : '';
+          const msg = item.msg || item.message || JSON.stringify(item);
+          return loc ? `${loc}: ${msg}` : String(msg);
+        }
+        return String(item);
+      })
+      .filter(Boolean);
+    if (msgs.length > 0) return msgs.join('; ');
+  }
+  if (detail && typeof detail === 'object') {
+    const msg = (detail as any).message || (detail as any).msg;
+    if (typeof msg === 'string' && msg.trim()) return msg;
+  }
+  const message = (err as any)?.message;
+  if (typeof message === 'string' && message.trim() && !message.startsWith('Request failed')) {
+    return message;
+  }
+  return fallback;
+}
+
 export default api;

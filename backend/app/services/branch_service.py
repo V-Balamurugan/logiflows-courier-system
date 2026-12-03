@@ -109,18 +109,27 @@ class BranchService:
         scoped_org_id: Optional[int] = None,
     ) -> Branch:
         org_id = (
-            (scoped_org_id or data.organization_id or 1)
+            (data.organization_id or scoped_org_id or 1)
             if current_user.role == UserRole.SUPER_ADMIN
             else current_user.organization_id
         )
         if not org_id:
             raise HTTPException(status_code=400, detail="Organization ID is required")
 
+        target_org = db.query(Organization).filter(Organization.id == org_id).first()
+        if not target_org:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target organization not found")
+        if not target_org.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot add a branch or hub to a suspended organization",
+            )
+
         _validate_tn_coords_if_applicable(data.state, data.latitude, data.longitude)
 
-        if data.parent_hub_id is not None:
+        if not data.is_hub and data.parent_hub_id is not None:
             hub = db.query(Branch).filter(Branch.id == data.parent_hub_id).first()
-            if not hub or hub.organization_id != org_id or not hub.is_hub:
+            if not hub or hub.organization_id != org_id or not hub.is_hub or not hub.is_active:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Parent hub must be an active sorting/distribution hub within the same organization",

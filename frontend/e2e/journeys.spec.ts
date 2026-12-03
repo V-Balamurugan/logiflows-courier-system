@@ -597,4 +597,55 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     await expect(page.locator('button[aria-label^="Edit "]').first()).toBeVisible({ timeout: 15000 });
   });
 
+  test('Journey 25: Admin can create Regional Branch Hub & Operational Branch cleanly', async ({ page }) => {
+    test.setTimeout(90000);
+    const uid = `${Date.now().toString().slice(-5)}${Math.floor(Math.random() * 900 + 100)}`;
+
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill('superadmin@logiflows.com');
+    await page.locator('input[type="password"]').fill('SuperAdmin@LogiFlows2026!');
+    await page.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/.*dashboard/);
+
+    // 1. Add Regional Branch Hub via Admin Branch Hubs page
+    await page.goto('/branch-hubs');
+    await expect(page.locator('h1:has-text("Branch Hubs")')).toBeVisible({ timeout: 15000 });
+    await page.locator('button:has-text("Add Hub")').first().click();
+    await expect(page.locator('text=Create Regional Sorting Hub')).toBeVisible();
+
+    const hubFormEl = page.locator('form').last();
+    await expect(hubFormEl.locator('select[aria-label="Parent Organization"]')).toBeVisible();
+    await hubFormEl.locator('input[placeholder*="TNHUB"]').fill(`E2EHUB${uid}`);
+    await hubFormEl.locator('input[placeholder*="Sriperumbudur"]').fill(`E2E Chennai Hub ${uid}`);
+    await hubFormEl.locator('input[placeholder*="SIPCOT"]').fill('42 Guindy Industrial Estate');
+    await hubFormEl.locator('input[type="email"]').fill(`e2ehub${uid}@logiflows.com`);
+    await hubFormEl.locator('input[type="text"]').last().fill('9840099881');
+    await hubFormEl.locator('button:has-text("Create Hub")').click();
+
+    await expect(page.locator(`text=Created hub E2E Chennai Hub ${uid}`).first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator(`text=E2EHUB${uid}`).first()).toBeVisible({ timeout: 15000 });
+
+    // 2. Add Operational Branch via Admin Branches page
+    await page.goto('/branches');
+    await expect(page.locator('h1:has-text("Branches")')).toBeVisible({ timeout: 15000 });
+    await page.locator('button:has-text("Add Branch")').first().click();
+    await expect(page.locator('text=Add Operational Branch')).toBeVisible();
+
+    const brFormEl = page.locator('form').last();
+    await expect(brFormEl.locator('select[aria-label="Parent Organization"]')).toBeVisible();
+    await brFormEl.locator('input[placeholder*="TNBR"]').fill(`E2EBR${uid}`);
+    await brFormEl.locator('input[placeholder*="Velachery"]').fill(`E2E Adyar Branch ${uid}`);
+    await brFormEl.locator('input[placeholder*="Street address"]').fill('18 Lattice Bridge Road, Adyar');
+    const gridInputs = brFormEl.locator('.grid-cols-3 input');
+    await gridInputs.nth(0).fill('Chennai');
+    await gridInputs.nth(1).fill('Chennai');
+    await gridInputs.nth(2).fill('600020');
+    await brFormEl.locator('input[type="email"]').fill(`e2ebr${uid}@logiflows.com`);
+    await brFormEl.locator('input[type="text"]').last().fill('9840099882');
+    await brFormEl.locator('button:has-text("Save Branch")').click();
+
+    await expect(page.locator(`text=Created branch E2E Adyar Branch ${uid}`).first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator(`text=E2EBR${uid}`).first()).toBeVisible({ timeout: 15000 });
+  });
+
 });
