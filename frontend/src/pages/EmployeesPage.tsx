@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Check,
   Clock,
@@ -7,12 +8,12 @@ import {
   KeyRound,
   Mail,
   Phone,
-  Search,
   UserPlus,
   Users,
 } from 'lucide-react';
-import { branchApi, employeeApi } from '../api';
-import { useCompany } from '../contexts/CompanyContext';
+import { branchApi, centralizedApi, employeeApi } from '../api';
+import { CentralizedFilterBar, CentralizedFilterValues } from '../components/ui/CentralizedFilterBar';
+import { PaginationBar } from '../components/ui/PaginationBar';
 import { Branch, EmployeeDashboard, EmployeeInviteResponse, User, UserRole } from '../types';
 import { Modal } from '../components/Modal';
 import { StatusBadge } from '../design-system/components/StatusBadge';
@@ -33,13 +34,24 @@ const DESIGNATION_OPTIONS = [
 const AVAILABILITY_OPTIONS = ['AVAILABLE', 'ON_ROUTE', 'ON_SHIFT', 'OFF_DUTY', 'ON_LEAVE'];
 
 export const EmployeesPage: React.FC = () => {
-  const { contextVersion, activeCompany } = useCompany();
-  const [employees, setEmployees] = useState<User[]>([]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [employees, setEmployees] = useState<any[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [search, setSearch] = useState('');
-  const [branchFilter, setBranchFilter] = useState('ALL');
-  const [designationFilter, setDesignationFilter] = useState('ALL');
-  const [availabilityFilter, setAvailabilityFilter] = useState('ALL');
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(Number(searchParams.get('page') || 1));
+  const [pageSize, setPageSize] = useState(25);
+  const [designationFilter, setDesignationFilter] = useState(searchParams.get('designation') || 'ALL');
+  const [roleFilter, setRoleFilter] = useState(searchParams.get('role') || 'ALL');
+  const [availabilityFilter, setAvailabilityFilter] = useState(searchParams.get('availability') || 'ALL');
+  const [filters, setFilters] = useState<CentralizedFilterValues>({
+    search: searchParams.get('search') || '',
+    company_id: searchParams.get('company_id') || '',
+    district: searchParams.get('district') || '',
+    city: searchParams.get('city') || '',
+    branch_id: searchParams.get('branch_id') || '',
+    hub_id: searchParams.get('hub_id') || '',
+  });
+  const [debouncedSearch, setDebouncedSearch] = useState(filters.search);
   const [loading, setLoading] = useState(true);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -69,20 +81,88 @@ export const EmployeesPage: React.FC = () => {
     branch_id: '',
   });
 
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(filters.search);
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [filters.search]);
+
   const loadData = useCallback(async () => {
     setLoading(true);
-    setEmployees([]);
-    setBranches([]);
+    const nextParams = new URLSearchParams();
+    if (debouncedSearch) nextParams.set('search', debouncedSearch);
+    if (filters.company_id) nextParams.set('company_id', filters.company_id);
+    if (filters.district) nextParams.set('district', filters.district);
+    if (filters.city) nextParams.set('city', filters.city);
+    if (filters.branch_id) nextParams.set('branch_id', filters.branch_id);
+    if (filters.hub_id) nextParams.set('hub_id', filters.hub_id);
+    if (roleFilter !== 'ALL') nextParams.set('role', roleFilter);
+    if (designationFilter !== 'ALL') nextParams.set('designation', designationFilter);
+    if (availabilityFilter !== 'ALL') nextParams.set('availability', availabilityFilter);
+    if (page > 1) nextParams.set('page', String(page));
+    setSearchParams(nextParams, { replace: true });
+
     try {
-      const [empList, branchList] = await Promise.all([employeeApi.list(), branchApi.list()]);
-      setEmployees(empList);
+      const [empPage, branchList] = await Promise.all([
+        centralizedApi.listEmployees({
+          company_id: filters.company_id ? Number(filters.company_id) : undefined,
+          district: filters.district || undefined,
+          city: filters.city || undefined,
+          branch_id: filters.branch_id ? Number(filters.branch_id) : undefined,
+          hub_id: filters.hub_id ? Number(filters.hub_id) : undefined,
+          role: roleFilter !== 'ALL' ? roleFilter : undefined,
+          designation: designationFilter !== 'ALL' ? designationFilter : undefined,
+          availability: availabilityFilter !== 'ALL' ? availabilityFilter : undefined,
+          search: debouncedSearch || undefined,
+          page,
+          page_size: pageSize,
+        }),
+        branchApi.list().catch(() => []),
+      ]);
+      setEmployees(empPage.items || []);
+      setTotal(empPage.total || 0);
       setBranches(branchList);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      try {
+        const [empList, branchList] = await Promise.all([employeeApi.list(), branchApi.list().catch(() => [])]);
+        const filtered = empList.filter((e) => {
+          const q = debouncedSearch.toLowerCase();
+          const matchQ =
+            !q ||
+            e.full_name.toLowerCase().includes(q) ||
+            e.email.toLowerCase().includes(q) ||
+            (e.designation && e.designation.toLowerCase().includes(q));
+          const matchD =
+            designationFilter === 'ALL' ||
+            (e.designation || e.role.replace(/_/g, ' ')).toLowerCase().includes(designationFilter.toLowerCase());
+          const matchA = availabilityFilter === 'ALL' || (e.availability_status || 'AVAILABLE') === availabilityFilter;
+          return matchQ && matchD && matchA;
+        });
+        setEmployees(filtered);
+        setTotal(filtered.length);
+        setBranches(branchList);
+      } catch (err) {
+        console.error(err);
+      }
     } finally {
       setLoading(false);
     }
-  }, [contextVersion]);
+  }, [
+    debouncedSearch,
+    filters.company_id,
+    filters.district,
+    filters.city,
+    filters.branch_id,
+    filters.hub_id,
+    roleFilter,
+    designationFilter,
+    availabilityFilter,
+    page,
+    pageSize,
+    setSearchParams,
+  ]);
 
   useEffect(() => {
     loadData();
@@ -194,24 +274,7 @@ export const EmployeesPage: React.FC = () => {
     }
   };
 
-  const filteredEmployees = useMemo(() => {
-    return employees.filter((e) => {
-      const q = search.toLowerCase();
-      const matchesSearch =
-        !q ||
-        e.full_name.toLowerCase().includes(q) ||
-        e.email.toLowerCase().includes(q) ||
-        (e.employee_code && e.employee_code.toLowerCase().includes(q)) ||
-        (e.designation && e.designation.toLowerCase().includes(q));
-      const matchesBranch = branchFilter === 'ALL' || String(e.branch_id || '') === branchFilter;
-      const empDesig = (e.designation || e.role.replace(/_/g, ' ')).toLowerCase();
-      const matchesDesig =
-        designationFilter === 'ALL' || empDesig.includes(designationFilter.toLowerCase());
-      const matchesAvail =
-        availabilityFilter === 'ALL' || (e.availability_status || 'AVAILABLE') === availabilityFilter;
-      return matchesSearch && matchesBranch && matchesDesig && matchesAvail;
-    });
-  }, [employees, search, branchFilter, designationFilter, availabilityFilter]);
+  const filteredEmployees = employees;
 
   return (
     <div className="space-y-5 lf-panel-enter">
@@ -220,82 +283,87 @@ export const EmployeesPage: React.FC = () => {
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Employees</h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            {activeCompany ? `${activeCompany.name} · ` : ''}Dispatchers, hub staff, pickup/delivery agents, and fleet drivers.
+            LogiFlows Global Limited · Centralized employee registry across all companies, branches, hubs, and field fleets.
           </p>
         </div>
 
         <button
           type="button"
           onClick={openAddModal}
-          className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs inline-flex items-center gap-1.5 shadow-xs self-start sm:self-auto cursor-pointer"
+          className="px-3.5 py-2 rounded-lg bg-[#1558C9] hover:bg-blue-700 text-white font-semibold text-xs inline-flex items-center gap-1.5 shadow-xs self-start sm:self-auto cursor-pointer"
         >
           <UserPlus className="w-4 h-4" />
           <span>Add Employee</span>
         </button>
       </div>
 
-      {/* Filters (§8) */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 grid grid-cols-1 md:grid-cols-12 gap-3">
-        <div className="md:col-span-4 relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name, ID code, designation..."
-            className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-blue-500"
-          />
-        </div>
-
-        <div className="md:col-span-3">
-          <select
-            aria-label="Filter by branch or hub"
-            value={branchFilter}
-            onChange={(e) => setBranchFilter(e.target.value)}
-            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-700"
-          >
-            <option value="ALL">All Branches &amp; Hubs</option>
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.is_hub ? 'Hub: ' : ''}
-                {b.branch_name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="md:col-span-3">
-          <select
-            aria-label="Filter by designation"
-            value={designationFilter}
-            onChange={(e) => setDesignationFilter(e.target.value)}
-            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-700"
-          >
-            <option value="ALL">All Designations</option>
-            {DESIGNATION_OPTIONS.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="md:col-span-2">
-          <select
-            aria-label="Filter by availability"
-            value={availabilityFilter}
-            onChange={(e) => setAvailabilityFilter(e.target.value)}
-            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-700"
-          >
-            <option value="ALL">Any Status</option>
-            {AVAILABILITY_OPTIONS.map((a) => (
-              <option key={a} value={a}>
-                {a.replace(/_/g, ' ')}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+      {/* Cascading Centralized Filters */}
+      <CentralizedFilterBar
+        values={filters}
+        onChange={(next) => {
+          setFilters(next);
+          setPage(1);
+        }}
+        totalCount={total}
+        showBranch
+        showHub
+        searchPlaceholder="Search name, email, employee code, company, or branch..."
+        onClearExtra={() => {
+          setRoleFilter('ALL');
+          setDesignationFilter('ALL');
+          setAvailabilityFilter('ALL');
+        }}
+        extraFilters={
+          <>
+            <select
+              aria-label="Filter by role"
+              value={roleFilter}
+              onChange={(e) => {
+                setRoleFilter(e.target.value);
+                setPage(1);
+              }}
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800"
+            >
+              <option value="ALL">All Roles</option>
+              <option value="ORG_ADMIN">Org Admin</option>
+              <option value="BRANCH_MANAGER">Branch Manager</option>
+              <option value="DELIVERY_AGENT">Agent / Driver</option>
+            </select>
+            <select
+              aria-label="Filter by designation"
+              value={designationFilter}
+              onChange={(e) => {
+                setDesignationFilter(e.target.value);
+                setPage(1);
+              }}
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800"
+            >
+              <option value="ALL">All Designations</option>
+              {DESIGNATION_OPTIONS.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter by availability"
+              value={availabilityFilter}
+              onChange={(e) => {
+                setAvailabilityFilter(e.target.value);
+                setPage(1);
+              }}
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800"
+            >
+              <option value="ALL">Any Status</option>
+              {AVAILABILITY_OPTIONS.map((a) => (
+                <option key={a} value={a}>
+                  {a.replace(/_/g, ' ')}
+                </option>
+              ))}
+            </select>
+          </>
+        }
+      />
 
       {/* Directory */}
       {loading ? (
@@ -351,10 +419,13 @@ export const EmployeesPage: React.FC = () => {
                         <div className="text-[11px] text-slate-500">{emp.department || emp.role}</div>
                       </td>
                       <td className="px-4 py-3 text-slate-700">
-                        <span className="inline-flex items-center gap-1">
+                        <div className="inline-flex items-center gap-1">
                           <GitBranch className="w-3 h-3 text-slate-400" />
-                          {branch ? branch.branch_name : 'Company HQ / Regional'}
-                        </span>
+                          <span>{emp.branch_name || (branch ? branch.branch_name : 'Company HQ / Regional')}</span>
+                        </div>
+                        {emp.company_name && (
+                          <div className="text-[10px] text-slate-500 truncate max-w-[170px]">{emp.company_name}</div>
+                        )}
                       </td>
                       <td className="px-4 py-3 font-mono text-slate-600">
                         {emp.shift_start && emp.shift_end
@@ -405,6 +476,18 @@ export const EmployeesPage: React.FC = () => {
                 })}
               </tbody>
             </table>
+          </div>
+          <div className="p-3 border-t border-slate-200">
+            <PaginationBar
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              onPageChange={setPage}
+              onPageSizeChange={(n) => {
+                setPageSize(n);
+                setPage(1);
+              }}
+            />
           </div>
         </div>
       )}

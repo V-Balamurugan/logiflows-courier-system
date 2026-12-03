@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowRightLeft,
   Building2,
@@ -11,22 +11,36 @@ import {
   Truck,
   Warehouse,
 } from 'lucide-react';
-import { branchApi, geographyApi } from '../api';
+import { branchApi, centralizedApi, geographyApi } from '../api';
 import { useAuth } from '../contexts/AuthContext';
 import { useCompany } from '../contexts/CompanyContext';
-import { Branch, BranchDetailResponse, HubSuggestionItem } from '../types';
+import { CentralizedFilterBar, CentralizedFilterValues } from '../components/ui/CentralizedFilterBar';
+import { PaginationBar } from '../components/ui/PaginationBar';
+import { BranchDetailResponse, HubSuggestionItem } from '../types';
 import { Modal } from '../components/Modal';
 import { StatusBadge } from '../design-system/components/StatusBadge';
 import { TamilNaduMap } from '../components/TamilNaduMap';
 
 export const BranchHubsPage: React.FC = () => {
   const { user } = useAuth();
-  const { contextVersion, activeCompany } = useCompany();
+  const { contextVersion } = useCompany();
+  const [searchParams, setSearchParams] = useSearchParams();
   const isOrgAdmin = user?.role === 'SUPER_ADMIN' || user?.role === 'ORG_ADMIN';
 
-  const [hubs, setHubs] = useState<Branch[]>([]);
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [selectedHub, setSelectedHub] = useState<Branch | null>(null);
+  const [hubs, setHubs] = useState<any[]>([]);
+  const [branches, setBranches] = useState<any[]>([]);
+  const [totalHubs, setTotalHubs] = useState(0);
+  const [page, setPage] = useState(Number(searchParams.get('page') || 1));
+  const [pageSize, setPageSize] = useState(25);
+  const [hubTypeFilter, setHubTypeFilter] = useState(searchParams.get('hub_type') || '');
+  const [filters, setFilters] = useState<CentralizedFilterValues>({
+    search: searchParams.get('search') || '',
+    company_id: searchParams.get('company_id') || '',
+    district: searchParams.get('district') || '',
+    city: searchParams.get('city') || '',
+  });
+  const [debouncedSearch, setDebouncedSearch] = useState(filters.search);
+  const [selectedHub, setSelectedHub] = useState<any | null>(null);
   const [hubDetails, setHubDetails] = useState<BranchDetailResponse | null>(null);
   const [boundaryGeoJson, setBoundaryGeoJson] = useState<any>(null);
   const [viewMode, setViewMode] = useState<'network' | 'map'>('network');
@@ -59,31 +73,74 @@ export const BranchHubsPage: React.FC = () => {
   const [loadingSuggest, setLoadingSuggest] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(filters.search);
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [filters.search]);
+
   const loadData = useCallback(async () => {
     setLoading(true);
-    setHubs([]);
-    setBranches([]);
-    setSelectedHub(null);
-    setHubDetails(null);
+    const nextParams = new URLSearchParams();
+    if (debouncedSearch) nextParams.set('search', debouncedSearch);
+    if (filters.company_id) nextParams.set('company_id', filters.company_id);
+    if (filters.district) nextParams.set('district', filters.district);
+    if (filters.city) nextParams.set('city', filters.city);
+    if (hubTypeFilter) nextParams.set('hub_type', hubTypeFilter);
+    if (page > 1) nextParams.set('page', String(page));
+    setSearchParams(nextParams, { replace: true });
+
     try {
-      const [allFacilities, boundary] = await Promise.all([
-        branchApi.list(),
-        geographyApi.getTamilNaduBoundary?.().catch(() => null) ?? Promise.resolve(null),
-      ]);
-      const hubRows = allFacilities.filter((f) => f.is_hub);
-      const localRows = allFacilities.filter((f) => !f.is_hub);
-      setHubs(hubRows);
-      setBranches(localRows);
-      if (boundary) setBoundaryGeoJson(boundary);
-      if (hubRows.length > 0) {
-        setSelectedHub(hubRows[0]);
+      const boundaryPromise = geographyApi.getTamilNaduBoundary?.().catch(() => null) ?? Promise.resolve(null);
+      try {
+        const [hubPage, brPage, boundary] = await Promise.all([
+          centralizedApi.listHubs({
+            company_id: filters.company_id ? Number(filters.company_id) : undefined,
+            district: filters.district || undefined,
+            city: filters.city || undefined,
+            hub_type: hubTypeFilter || undefined,
+            search: debouncedSearch || undefined,
+            page,
+            page_size: pageSize,
+          }),
+          centralizedApi.listBranches({
+            company_id: filters.company_id ? Number(filters.company_id) : undefined,
+            district: filters.district || undefined,
+            city: filters.city || undefined,
+            page: 1,
+            page_size: 25,
+          }).catch(() => ({ items: [], total: 0 })),
+          boundaryPromise,
+        ]);
+        const hubRows = hubPage.items || [];
+        setHubs(hubRows);
+        setTotalHubs(hubPage.total || 0);
+        setBranches(brPage.items || []);
+        if (boundary) setBoundaryGeoJson(boundary);
+        if (hubRows.length > 0) setSelectedHub(hubRows[0]);
+      } catch {
+        const [allFacilities, boundary] = await Promise.all([
+          branchApi.list(),
+          boundaryPromise,
+        ]);
+        const hubRows = allFacilities.filter((f) => f.is_hub);
+        const localRows = allFacilities.filter((f) => !f.is_hub);
+        setHubs(hubRows);
+        setTotalHubs(hubRows.length);
+        setBranches(localRows);
+        if (boundary) setBoundaryGeoJson(boundary);
+        if (hubRows.length > 0) {
+          setSelectedHub(hubRows[0]);
+        }
       }
     } catch (err) {
       console.error('Failed to load hubs network', err);
     } finally {
       setLoading(false);
     }
-  }, [contextVersion]);
+  }, [contextVersion, debouncedSearch, filters.company_id, filters.district, filters.city, hubTypeFilter, page, pageSize, setSearchParams]);
 
   useEffect(() => {
     loadData();
@@ -189,7 +246,7 @@ export const BranchHubsPage: React.FC = () => {
             <span>Branch Hubs &amp; Sorting Network</span>
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            {activeCompany ? `${activeCompany.name} · ` : ''}Regional sorting hubs, connected local branches, and active linehaul transfers.
+            LogiFlows Global Limited · Centralized sorting hubs, connected local branches, and active linehaul transfers.
           </p>
         </div>
 
@@ -259,6 +316,34 @@ export const BranchHubsPage: React.FC = () => {
         </div>
       )}
 
+      <CentralizedFilterBar
+        values={filters}
+        onChange={(next) => {
+          setFilters(next);
+          setPage(1);
+        }}
+        totalCount={totalHubs}
+        searchPlaceholder="Search hub name, code, company, or city..."
+        onClearExtra={() => setHubTypeFilter('')}
+        extraFilters={
+          <select
+            aria-label="Filter by hub type"
+            value={hubTypeFilter}
+            onChange={(e) => {
+              setHubTypeFilter(e.target.value);
+              setPage(1);
+            }}
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800"
+          >
+            <option value="">All Hub Types</option>
+            <option value="CENTRAL_HUB">Central Hub</option>
+            <option value="REGIONAL_HUB">Regional Hub</option>
+            <option value="SORTING_CENTER">Sorting Center</option>
+            <option value="DISTRICT_HUB">District Hub</option>
+          </select>
+        }
+      />
+
       {loading ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div className="lg:col-span-5 h-72 rounded-xl border border-slate-200 lf-skeleton" />
@@ -310,6 +395,7 @@ export const BranchHubsPage: React.FC = () => {
                       </div>
                       <p className="text-xs font-mono text-slate-500 mt-0.5">
                         {hub.branch_code} · {(hub.hub_type || 'REGIONAL_HUB').replace(/_/g, ' ')}
+                        {hub.company_name ? ` · ${hub.company_name}` : ''}
                       </p>
                     </div>
                     <StatusBadge status={hub.operating_status} size="sm" />
@@ -330,12 +416,24 @@ export const BranchHubsPage: React.FC = () => {
                     </div>
                     <div>
                       <span className="text-slate-500 block">Shipments</span>
-                      <span className="font-semibold text-blue-600">{hub.active_shipment_count ?? 0}</span>
+                      <span className="font-semibold text-[#1558C9]">
+                        {(hub.incoming_shipments_count ?? 0) + (hub.outgoing_shipments_count ?? 0) || (hub.active_shipment_count ?? 0)}
+                      </span>
                     </div>
                   </div>
                 </button>
               );
             })}
+            <PaginationBar
+              page={page}
+              pageSize={pageSize}
+              total={totalHubs}
+              onPageChange={setPage}
+              onPageSizeChange={(n) => {
+                setPageSize(n);
+                setPage(1);
+              }}
+            />
           </div>
 
           {/* Hub & Connected Spoke Visualization (§19) */}

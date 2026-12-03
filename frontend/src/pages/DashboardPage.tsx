@@ -205,7 +205,9 @@ export const DashboardPage: React.FC = () => {
         <div>
           <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">Operations Overview</h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            {activeCompany ? activeCompany.name : `Organization #${user?.organization_id || 1}`} · Tamil Nadu Courier Operations
+            {user?.role === 'SUPER_ADMIN'
+              ? 'LogiFlows Global Limited · Centralized Tamil Nadu Network'
+              : `${activeCompany ? activeCompany.name : `Organization #${user?.organization_id || 1}`} · Tamil Nadu Courier Operations`}
           </p>
         </div>
 
@@ -230,7 +232,9 @@ export const DashboardPage: React.FC = () => {
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-sm font-semibold text-slate-900 truncate">
-                  {activeCompany?.logistics_company?.company_name || activeCompany?.name || 'Authorized Company'}
+                  {user?.role === 'SUPER_ADMIN' && !activeCompany
+                    ? 'LogiFlows Global Limited'
+                    : activeCompany?.logistics_company?.company_name || activeCompany?.name || 'Authorized Company'}
                 </span>
                 {activeCompany?.company_cin && (
                   <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700">
@@ -244,9 +248,11 @@ export const DashboardPage: React.FC = () => {
                 )}
               </div>
               <p className="text-xs text-slate-500 mt-0.5 truncate">
-                {activeCompany?.logistics_company
-                  ? `${activeCompany.logistics_company.service_category} · ${activeCompany.logistics_company.demo_city} (PIN ${activeCompany.logistics_company.pincode}) · ${activeCompany.logistics_company.gps_label}`
-                  : activeCompany?.address || 'Authorized Logistics Operator'}
+                {user?.role === 'SUPER_ADMIN' && !activeCompany
+                  ? 'Unified Tamil Nadu Multi-Company Network · Direct Centralized Resource Management'
+                  : activeCompany?.logistics_company
+                    ? `${activeCompany.logistics_company.service_category} · ${activeCompany.logistics_company.demo_city} (PIN ${activeCompany.logistics_company.pincode}) · ${activeCompany.logistics_company.gps_label}`
+                    : activeCompany?.address || 'Authorized Logistics Operator'}
               </p>
             </div>
           </div>

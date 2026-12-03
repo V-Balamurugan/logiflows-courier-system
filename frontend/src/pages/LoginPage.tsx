@@ -39,7 +39,7 @@ export const LoginPage: React.FC = () => {
           <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-xs">
             <Truck className="w-5 h-5" />
           </div>
-          <span className="font-bold text-2xl text-slate-900 tracking-tight">LogiFlows</span>
+          <span className="font-bold text-2xl text-slate-900 tracking-tight">LogiFlows Global Limited</span>
         </Link>
         <h2 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">Sign in to your account</h2>
         <p className="mt-1.5 text-sm text-slate-500">

@@ -12,7 +12,9 @@ import {
   Truck,
   XCircle,
 } from 'lucide-react';
-import { parcelApi } from '../api';
+import { centralizedApi, parcelApi } from '../api';
+import { CentralizedFilterBar, CentralizedFilterValues } from '../components/ui/CentralizedFilterBar';
+import { PaginationBar } from '../components/ui/PaginationBar';
 import { useAuth } from '../contexts/AuthContext';
 import { useCompany } from '../contexts/CompanyContext';
 import { Parcel } from '../types';
@@ -45,8 +47,18 @@ export const ParcelsPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [parcels, setParcels] = useState<Parcel[]>([]);
+  const [parcels, setParcels] = useState<any[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(Number(searchParams.get('page') || 1));
+  const [pageSize, setPageSize] = useState(25);
   const [search, setSearch] = useState(searchParams.get('search') || '');
+  const [filters, setFilters] = useState<CentralizedFilterValues>({
+    search: searchParams.get('search') || '',
+    company_id: searchParams.get('company_id') || '',
+    district: searchParams.get('district') || '',
+    city: searchParams.get('city') || '',
+    branch_id: searchParams.get('branch_id') || '',
+  });
   const [activeTab, setActiveTab] = useState<ShipmentTab>('ALL');
   const [loading, setLoading] = useState(true);
 
@@ -58,17 +70,32 @@ export const ParcelsPage: React.FC = () => {
   useEffect(() => {
     const paramSearch = searchParams.get('search') || '';
     setSearch(paramSearch);
+    setFilters((prev) => ({ ...prev, search: paramSearch }));
   }, [searchParams]);
 
   const loadParcels = async (q: string) => {
     setLoading(true);
-    setParcels([]);
     try {
-      const data = await parcelApi.list({
-        search: q || undefined,
-        branch_id: selectedBranchId !== 'ALL' ? selectedBranchId : undefined,
-      });
-      setParcels(data);
+      try {
+        const res = await centralizedApi.listShipments({
+          company_id: filters.company_id ? Number(filters.company_id) : undefined,
+          district: filters.district || undefined,
+          city: filters.city || undefined,
+          branch_id: filters.branch_id ? Number(filters.branch_id) : undefined,
+          search: q || undefined,
+          page,
+          page_size: pageSize,
+        });
+        setParcels(res.items || []);
+        setTotal(res.total || 0);
+      } catch {
+        const data = await parcelApi.list({
+          search: q || undefined,
+          branch_id: selectedBranchId !== 'ALL' ? selectedBranchId : undefined,
+        });
+        setParcels(data);
+        setTotal(data.length);
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -77,11 +104,12 @@ export const ParcelsPage: React.FC = () => {
   };
 
   useEffect(() => {
-    loadParcels(search);
-  }, [search, contextVersion, selectedBranchId]);
+    loadParcels(filters.search);
+  }, [filters.search, filters.company_id, filters.district, filters.city, filters.branch_id, page, pageSize, contextVersion, selectedBranchId]);
 
   const handleSearchChange = (value: string) => {
     setSearch(value);
+    setFilters((prev) => ({ ...prev, search: value }));
     if (value.trim()) {
       setSearchParams({ search: value }, { replace: true });
     } else {
@@ -195,6 +223,20 @@ export const ParcelsPage: React.FC = () => {
         </div>
       </div>
 
+      {isOpsStaff && (
+        <CentralizedFilterBar
+          values={filters}
+          onChange={(next) => {
+            setFilters(next);
+            setSearch(next.search);
+            setPage(1);
+          }}
+          totalCount={total}
+          showBranch
+          searchPlaceholder="Filter shipments by tracking #, customer, company, city..."
+        />
+      )}
+
       {/* Status Tabs & Search Toolbar */}
       <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -282,7 +324,15 @@ export const ParcelsPage: React.FC = () => {
                     className="hover:bg-slate-50 transition-colors cursor-pointer group"
                   >
                     <td className="px-4 py-3 font-mono font-semibold text-blue-600 group-hover:underline">
-                      {parcel.tracking_number}
+                      <div>{parcel.tracking_number}</div>
+                      {parcel.booking_company_name && (
+                        <div className="text-[10px] font-sans font-normal text-slate-500 truncate max-w-[170px]">
+                          {parcel.booking_company_name}
+                          {parcel.current_owner_company_name && parcel.current_owner_company_name !== parcel.booking_company_name
+                            ? ` → ${parcel.current_owner_company_name}`
+                            : ''}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-slate-700 truncate max-w-[160px]">{parcel.sender_name}</td>
                     <td className="px-4 py-3 text-slate-900 font-medium">{parcel.receiver_city}</td>
@@ -334,6 +384,18 @@ export const ParcelsPage: React.FC = () => {
                 ))}
               </tbody>
             </table>
+          </div>
+          <div className="p-3 border-t border-slate-200">
+            <PaginationBar
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              onPageChange={setPage}
+              onPageSizeChange={(n) => {
+                setPageSize(n);
+                setPage(1);
+              }}
+            />
           </div>
         </div>
       )}

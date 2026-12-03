@@ -90,12 +90,18 @@ class UserResponse(BaseModel):
     phone: Optional[str] = None
     role: UserRole
     is_active: bool
+    email_verified: bool = True
+    must_change_password: bool = False
+    is_demo_branch_login: bool = False
+    last_login_at: Optional[datetime] = None
     organization_id: Optional[int] = None
     branch_id: Optional[int] = None
     employee_code: Optional[str] = None
     designation: Optional[str] = None
+    employee_role_type: Optional[str] = None
     department: Optional[str] = None
     availability_status: str = "AVAILABLE"
+    licensed_vehicle_types: Optional[str] = None
     shift_start: Optional[str] = None
     shift_end: Optional[str] = None
     source_type: str = "VERIFIED_OPERATIONAL"

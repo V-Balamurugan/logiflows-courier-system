@@ -128,6 +128,7 @@ export const TamilNaduLogisticsPage: React.FC = () => {
     useState<RouteHistoryDetailResponse | null>(null);
 
   const [loading, setLoading] = useState(true);
+  const directoryReqSeqRef = useRef(0);
   const [routingLoading, setRoutingLoading] = useState(false);
   const [simLoading, setSimLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -155,6 +156,7 @@ export const TamilNaduLogisticsPage: React.FC = () => {
   }, []);
 
   const loadDirectoryAndMarkers = useCallback(async () => {
+    const reqId = ++directoryReqSeqRef.current;
     setLoading(true);
     try {
       const params = {
@@ -167,13 +169,17 @@ export const TamilNaduLogisticsPage: React.FC = () => {
         tnCompaniesApi.list({ ...params, page, page_size: 20 }),
         tnCompaniesApi.getMapPoints({ ...params, limit: 600 }),
       ]);
+      if (reqId !== directoryReqSeqRef.current) return;
       setDirectory(dirResp);
       setMapPoints(pointsResp);
     } catch (err) {
+      if (reqId !== directoryReqSeqRef.current) return;
       console.error('Failed to load Tamil Nadu companies:', err);
       setErrorMsg('Failed to load Tamil Nadu logistics dataset.');
     } finally {
-      setLoading(false);
+      if (reqId === directoryReqSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [debouncedSearch, selectedCity, selectedCategory, excludeFallback, page]);
 

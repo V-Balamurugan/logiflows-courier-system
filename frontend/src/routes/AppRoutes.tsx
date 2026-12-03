@@ -77,6 +77,15 @@ const LogisticsCompaniesPage = lazy(() =>
 const RouteHistoryPage = lazy(() =>
   import('../pages/RouteHistoryPage').then((m) => ({ default: m.RouteHistoryPage })),
 );
+const UsersAccessPage = lazy(() =>
+  import('../pages/UsersAccessPage').then((m) => ({ default: m.UsersAccessPage })),
+);
+const AuditLogsPage = lazy(() =>
+  import('../pages/AuditLogsPage').then((m) => ({ default: m.AuditLogsPage })),
+);
+const AcceptInvitePage = lazy(() =>
+  import('../pages/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage })),
+);
 
 const RouteFallback: React.FC = () => (
   <div className="min-h-[50vh] flex items-center justify-center">
@@ -98,6 +107,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
         </Route>
+        <Route path="/set-password" element={<AcceptInvitePage />} />
 
         {/* Authenticated Dashboard Pages */}
         <Route element={<ProtectedRoute />}>
@@ -146,6 +156,12 @@ export const AppRoutes: React.FC = () => {
               <Route path="/branch-hubs" element={<BranchHubsPage />} />
               <Route path="/partner-network" element={<PartnerNetworkPage />} />
               <Route path="/billing-intelligence" element={<BillingAndIntelligencePage />} />
+            </Route>
+
+            {/* Administration routes: Super Admin & Org Admin */}
+            <Route element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ORG_ADMIN']} />}>
+              <Route path="/users-access" element={<UsersAccessPage />} />
+              <Route path="/audit-logs" element={<AuditLogsPage />} />
             </Route>
           </Route>
         </Route>

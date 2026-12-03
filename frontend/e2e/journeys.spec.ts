@@ -365,16 +365,9 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
-    // Switch company context via header selector to a Tamil Nadu seeded company
-    const companySelect = page.getByLabel('Authorized company selector');
-    await expect(companySelect).toBeVisible({ timeout: 10000 });
-    const tnDemoOption = companySelect.locator('option').filter({ hasText: /PARCEL|LOGISTICS|COURIER/i }).nth(1);
-    if ((await tnDemoOption.count()) > 0) {
-      const val = await tnDemoOption.getAttribute('value');
-      if (val) {
-        await companySelect.selectOption(val);
-      }
-    }
+    // Centralized platform removes mandatory company switching on Navbar
+    await expect(page.locator('text=LogiFlows Global Limited')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByLabel('Authorized company selector')).toHaveCount(0);
 
     // Visit Branch Hubs & Sorting Network (both Network and Map views)
     await page.goto('/branch-hubs');
@@ -482,6 +475,86 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     await page.locator('button:has-text("Compare Partners")').click();
     await expect(page.locator('button:has-text("Select Carrier")').first()).toBeVisible({ timeout: 15000 });
     await page.screenshot({ path: 'C:/Users/PUTTU/.gemini/antigravity/brain/520bd223-d8cb-4c42-89a3-651dccb529f4/scratch/ecosystem_company_compare.png' });
+  });
+
+  test('Journey 23: LogiFlows Global Limited Centralized Multi-Company Admin Dashboard, Filtering & Access Control', async ({ page }, testInfo) => {
+    test.setTimeout(90000);
+    const shotDir = 'C:/Users/PUTTU/.gemini/antigravity/brain/520bd223-d8cb-4c42-89a3-651dccb529f4/scratch';
+    const isDesktop = testInfo.project.name === 'Desktop Chrome';
+
+    await page.goto('/login');
+    await expect(page.locator('text=LogiFlows Global Limited')).toBeVisible();
+    await page.locator('input[type="email"]').fill('superadmin@logiflows.com');
+    await page.locator('input[type="password"]').fill('SuperAdmin@LogiFlows2026!');
+    await page.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/.*dashboard/);
+
+    // Central administrator must NOT be forced to switch company dashboards
+    await expect(page.getByRole('heading', { name: 'Operations Overview' })).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.leaflet-container')).toBeVisible({ timeout: 25000 });
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByLabel('Authorized company selector')).toHaveCount(0);
+    if (isDesktop) {
+      await page.screenshot({ path: `${shotDir}/centralized_overview.png` });
+    }
+
+    // Centralized Companies page
+    await page.goto('/logistics-companies');
+    await expect(page.locator('h1')).toBeVisible({ timeout: 15000 });
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
+    if (isDesktop) {
+      await page.screenshot({ path: `${shotDir}/centralized_companies.png` });
+    }
+
+    // Centralized Branches with District filter across all companies
+    await page.goto('/branches');
+    await expect(page.locator('h1:has-text("Branches")')).toBeVisible({ timeout: 15000 });
+    await page.getByLabel('Filter by district').selectOption('Madurai');
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
+    if (isDesktop) {
+      await page.screenshot({ path: `${shotDir}/centralized_branches.png` });
+    }
+
+    // Centralized Branch Hubs page
+    await page.goto('/branch-hubs');
+    await expect(page.locator('h1:has-text("Branch Hubs")')).toBeVisible({ timeout: 15000 });
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('a:has-text("Details")').first()).toBeVisible({ timeout: 15000 });
+    if (isDesktop) {
+      await page.screenshot({ path: `${shotDir}/centralized_hubs.png` });
+    }
+
+    // Centralized Employees & Vehicles pages
+    await page.goto('/employees');
+    await expect(page.locator('h1:has-text("Employees")')).toBeVisible({ timeout: 15000 });
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
+    if (isDesktop) {
+      await page.screenshot({ path: `${shotDir}/centralized_employees.png` });
+    }
+
+    await page.goto('/vehicles');
+    await expect(page.locator('h1:has-text("Vehicles")')).toBeVisible({ timeout: 15000 });
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
+    if (isDesktop) {
+      await page.screenshot({ path: `${shotDir}/centralized_vehicles.png` });
+    }
+
+    // Users & Access + Audit Logs
+    await page.goto('/users-access');
+    await expect(page.locator('h1:has-text("Users and Access")')).toBeVisible({ timeout: 15000 });
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15000 });
+    if (isDesktop) {
+      await page.screenshot({ path: `${shotDir}/centralized_users_access.png` });
+    }
+
+    await page.goto('/audit-logs');
+    await expect(page.locator('h1:has-text("Audit Logs")')).toBeVisible({ timeout: 15000 });
+    await page.waitForLoadState('networkidle');
   });
 
 });

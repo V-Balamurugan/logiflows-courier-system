@@ -1,3 +1,4 @@
+from datetime import timezone
 from typing import List, Optional
 from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
@@ -41,6 +42,7 @@ def get_current_user(
             raise credentials_exception
         user_id = int(user_id_str)
         jti = payload.get("jti")
+        token_iat = payload.get("iat")
     except jwt.PyJWTError:
         raise credentials_exception
 
@@ -57,6 +59,18 @@ def get_current_user(
     user = db.query(User).filter(User.id == user_id).first()
     if user is None:
         raise credentials_exception
+    if user.tokens_valid_after is not None and token_iat is not None:
+        tva = (
+            user.tokens_valid_after.replace(tzinfo=timezone.utc)
+            if user.tokens_valid_after.tzinfo is None
+            else user.tokens_valid_after
+        )
+        if float(token_iat) < tva.timestamp():
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session was revoked by administrator",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

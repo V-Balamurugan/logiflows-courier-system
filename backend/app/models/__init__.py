@@ -29,7 +29,7 @@ from app.models.enums import (
 )
 from app.models.organization import Organization
 from app.models.branch import Branch
-from app.models.user import User, CustomerProfile
+from app.models.user import User, CustomerProfile, AccountInvitation
 from app.models.vehicle import Vehicle
 from app.models.parcel import Parcel
 from app.models.assignment import DeliveryAssignment
@@ -103,6 +103,7 @@ __all__ = [
     "Branch",
     "User",
     "CustomerProfile",
+    "AccountInvitation",
     "Vehicle",
     "Parcel",
     "DeliveryAssignment",

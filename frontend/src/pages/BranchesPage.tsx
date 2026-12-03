@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Building2,
   GitBranch,
@@ -7,16 +8,17 @@ import {
   Package,
   Phone,
   Plus,
-  Search,
   Trash2,
   Truck,
   Users,
   Warehouse,
 } from 'lucide-react';
-import { branchApi } from '../api';
+import { branchApi, centralizedApi } from '../api';
 import { useAuth } from '../contexts/AuthContext';
-import { useCompany } from '../contexts/CompanyContext';
-import { Branch, BranchDetailResponse } from '../types';
+import { CentralizedFilterBar, CentralizedFilterValues } from '../components/ui/CentralizedFilterBar';
+import { PaginationBar } from '../components/ui/PaginationBar';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/Table';
+import { BranchDetailResponse } from '../types';
 import { Modal } from '../components/Modal';
 import { StatusBadge } from '../design-system/components/StatusBadge';
 import { EmptyState } from '../design-system/components/EmptyState';
@@ -26,11 +28,22 @@ type BranchDetailTab = 'overview' | 'employees' | 'vehicles' | 'shipments' | 'hu
 
 export const BranchesPage: React.FC = () => {
   const { user } = useAuth();
-  const { contextVersion, activeCompany } = useCompany();
+  const [searchParams, setSearchParams] = useSearchParams();
   const canManage = user?.role === 'SUPER_ADMIN' || user?.role === 'ORG_ADMIN';
 
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [search, setSearch] = useState('');
+  const [branches, setBranches] = useState<any[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(Number(searchParams.get('page') || 1));
+  const [pageSize, setPageSize] = useState(25);
+  const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || '');
+  const [filters, setFilters] = useState<CentralizedFilterValues>({
+    search: searchParams.get('search') || '',
+    company_id: searchParams.get('company_id') || '',
+    district: searchParams.get('district') || '',
+    city: searchParams.get('city') || '',
+    hub_id: searchParams.get('hub_id') || '',
+  });
+  const [debouncedSearch, setDebouncedSearch] = useState(filters.search);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -57,18 +70,51 @@ export const BranchesPage: React.FC = () => {
     operating_status: 'ACTIVE' as const,
   });
 
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(filters.search);
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [filters.search]);
+
   const loadBranches = useCallback(async () => {
     setLoading(true);
-    setBranches([]);
+    const nextParams = new URLSearchParams();
+    if (debouncedSearch) nextParams.set('search', debouncedSearch);
+    if (filters.company_id) nextParams.set('company_id', filters.company_id);
+    if (filters.district) nextParams.set('district', filters.district);
+    if (filters.city) nextParams.set('city', filters.city);
+    if (filters.hub_id) nextParams.set('hub_id', filters.hub_id);
+    if (statusFilter) nextParams.set('status', statusFilter);
+    if (page > 1) nextParams.set('page', String(page));
+    setSearchParams(nextParams, { replace: true });
+
     try {
-      const data = await branchApi.list({ search: search || undefined });
-      setBranches(data);
-    } catch (err) {
-      console.error('Failed to load branches', err);
+      const res = await centralizedApi.listBranches({
+        company_id: filters.company_id ? Number(filters.company_id) : undefined,
+        district: filters.district || undefined,
+        city: filters.city || undefined,
+        hub_id: filters.hub_id ? Number(filters.hub_id) : undefined,
+        operating_status: statusFilter || undefined,
+        search: debouncedSearch || undefined,
+        page,
+        page_size: pageSize,
+      });
+      setBranches(res.items || []);
+      setTotal(res.total || 0);
+    } catch {
+      try {
+        const data = await branchApi.list({ search: debouncedSearch || undefined });
+        setBranches(data);
+        setTotal(data.length);
+      } catch (err) {
+        console.error('Failed to load branches', err);
+      }
     } finally {
       setLoading(false);
     }
-  }, [search, contextVersion]);
+  }, [debouncedSearch, filters.company_id, filters.district, filters.city, filters.hub_id, statusFilter, page, pageSize, setSearchParams]);
 
   useEffect(() => {
     loadBranches();
@@ -152,7 +198,7 @@ export const BranchesPage: React.FC = () => {
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Branches</h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            {activeCompany ? `${activeCompany.name} · ` : ''}Authorized operational branches, regional hub links, and facility metrics.
+            LogiFlows Global Limited · Centralized branches, parent companies, regional hub links, and facility metrics.
           </p>
         </div>
 
@@ -163,7 +209,7 @@ export const BranchesPage: React.FC = () => {
               setFormError(null);
               setIsModalOpen(true);
             }}
-            className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs inline-flex items-center gap-1.5 shadow-xs self-start sm:self-auto cursor-pointer"
+            className="px-3.5 py-2 rounded-lg bg-[#1558C9] hover:bg-blue-700 text-white font-semibold text-xs inline-flex items-center gap-1.5 shadow-xs self-start sm:self-auto cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Add Branch</span>
@@ -171,31 +217,46 @@ export const BranchesPage: React.FC = () => {
         )}
       </div>
 
-      {/* Search */}
-      <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-        <div className="relative max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search branch name, code, city, or district..."
-            className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-blue-500"
-          />
-        </div>
-      </div>
+      {/* Cascading Centralized Filters */}
+      <CentralizedFilterBar
+        values={filters}
+        onChange={(next) => {
+          setFilters(next);
+          setPage(1);
+        }}
+        totalCount={total}
+        showHub
+        searchPlaceholder="Search branch name, code, company, city, or PIN..."
+        onClearExtra={() => setStatusFilter('')}
+        extraFilters={
+          <select
+            aria-label="Filter by branch status"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800"
+          >
+            <option value="">All Statuses</option>
+            <option value="ACTIVE">Active</option>
+            <option value="INACTIVE">Inactive</option>
+            <option value="UNDER_MAINTENANCE">Maintenance</option>
+          </select>
+        }
+      />
 
-      {/* Facility Cards */}
+      {/* Centralized Paginated Branches Table */}
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="h-44 rounded-xl border border-slate-200 lf-skeleton" />
+        <div className="space-y-2">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-14 rounded-xl border border-slate-200 lf-skeleton" />
           ))}
         </div>
       ) : branches.length === 0 ? (
         <EmptyState
           title="No Branches Registered"
-          description="No branches match the selected company context or search filter."
+          description="No branches match your active company, district, city, or hub filters."
           icon={GitBranch}
           action={
             canManage
@@ -208,19 +269,27 @@ export const BranchesPage: React.FC = () => {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {branches.map((branch) => (
-            <div
-              key={branch.id}
-              className="rounded-xl border border-slate-200 bg-white p-5 flex flex-col justify-between transition-shadow hover:shadow-sm"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
-                  <div className="min-w-0">
+        <div className="space-y-3">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Branch &amp; Code</TableHead>
+                <TableHead>Parent Company</TableHead>
+                <TableHead>District / City / PIN</TableHead>
+                <TableHead>Hub &amp; Manager</TableHead>
+                <TableHead>Resources</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {branches.map((branch) => (
+                <TableRow key={branch.id}>
+                  <TableCell>
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-sm font-semibold text-slate-900 truncate">{branch.branch_name}</span>
+                      <span className="font-semibold text-slate-900 text-xs">{branch.branch_name}</span>
                       {branch.is_hub && (
-                        <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold">
+                        <span className="px-1.5 py-0.5 rounded bg-blue-50 text-[#1558C9] border border-blue-200 text-[10px] font-semibold">
                           HUB
                         </span>
                       )}
@@ -230,71 +299,63 @@ export const BranchesPage: React.FC = () => {
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] font-mono text-slate-500 mt-0.5">
-                      {branch.branch_code} · {branch.city}
-                      {branch.district ? ` (${branch.district})` : ''}
-                    </p>
-                  </div>
-                  <StatusBadge status={branch.operating_status} size="sm" />
-                </div>
-
-                <div className="mt-3 space-y-1.5 text-xs text-slate-600">
-                  <div className="flex items-start gap-2">
-                    <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                    <span className="line-clamp-2">
-                      {branch.address}, {branch.state} - {branch.pincode}
-                    </span>
-                  </div>
-                  {branch.parent_hub_name && (
-                    <div className="flex items-center gap-2 text-blue-700">
-                      <Warehouse className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">Hub: {branch.parent_hub_name}</span>
+                    <div className="text-[11px] font-mono text-slate-500">{branch.branch_code}</div>
+                  </TableCell>
+                  <TableCell className="text-xs text-slate-700 max-w-[180px] truncate">
+                    {branch.company_name || `Org #${branch.organization_id}`}
+                  </TableCell>
+                  <TableCell className="text-xs text-slate-600">
+                    <div>{branch.district || branch.city}</div>
+                    <div className="text-[11px] font-mono text-slate-500">
+                      {branch.city} · PIN {branch.pincode}
                     </div>
-                  )}
-                  <div className="flex items-center gap-2">
-                    <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span>{branch.contact_phone}</span>
-                  </div>
-                </div>
+                  </TableCell>
+                  <TableCell className="text-xs text-slate-600">
+                    <div>{branch.parent_hub_name || 'Direct Branch'}</div>
+                    <div className="text-[11px] text-slate-500">{branch.manager_name || 'Unassigned'}</div>
+                  </TableCell>
+                  <TableCell className="text-[11px] font-mono text-slate-700">
+                    {branch.employee_count ?? 0} staff · {branch.vehicle_count ?? 0} veh
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge status={branch.operating_status} size="sm" />
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="inline-flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDetails(branch.id)}
+                        className="text-xs font-semibold text-[#1558C9] hover:underline cursor-pointer"
+                      >
+                        View Details
+                      </button>
+                      {canManage && branch.is_active && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeactivate(branch.id)}
+                          aria-label={`Deactivate ${branch.branch_name}`}
+                          className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
 
-                {/* Live Resource Counters */}
-                <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-100 text-[11px]">
-                  <div className="p-2 rounded-lg bg-slate-50">
-                    <span className="text-slate-500 block">Staff</span>
-                    <span className="font-semibold text-slate-900">{branch.employee_count ?? 0}</span>
-                  </div>
-                  <div className="p-2 rounded-lg bg-slate-50">
-                    <span className="text-slate-500 block">Vehicles</span>
-                    <span className="font-semibold text-slate-900">{branch.vehicle_count ?? 0}</span>
-                  </div>
-                  <div className="p-2 rounded-lg bg-slate-50">
-                    <span className="text-slate-500 block">Active</span>
-                    <span className="font-semibold text-blue-600">{branch.active_shipment_count ?? 0}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => handleOpenDetails(branch.id)}
-                  className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
-                >
-                  Inspect Branch Details
-                </button>
-                {canManage && branch.is_active && (
-                  <button
-                    type="button"
-                    onClick={() => handleDeactivate(branch.id)}
-                    aria-label={`Deactivate ${branch.branch_name}`}
-                    className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
+          <PaginationBar
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={(n) => {
+              setPageSize(n);
+              setPage(1);
+            }}
+          />
         </div>
       )}
 

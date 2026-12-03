@@ -130,6 +130,19 @@ vi.mock('../api', () => ({
     verifyLocation: vi.fn(),
     findNearest: vi.fn(),
   },
+  ecosystemApi: {
+    listNotifications: vi.fn().mockResolvedValue({ notifications: [] }),
+    updateOnboardingStatus: vi.fn(),
+  },
+  centralizedApi: {
+    getFilterOptions: vi.fn().mockResolvedValue({ companies: [], districts: [], cities: [], branches: [], hubs: [] }),
+    listCompanies: vi.fn().mockRejectedValue(new Error('use legacy mock')),
+    listBranches: vi.fn().mockRejectedValue(new Error('use legacy mock')),
+    listHubs: vi.fn().mockRejectedValue(new Error('use legacy mock')),
+    listEmployees: vi.fn().mockRejectedValue(new Error('use legacy mock')),
+    listVehicles: vi.fn().mockRejectedValue(new Error('use legacy mock')),
+    listShipments: vi.fn().mockRejectedValue(new Error('use legacy mock')),
+  },
 }));
 
 const sampleParcels = [
@@ -573,11 +586,15 @@ describe('Dashboard Simplification & Redesign Suite', () => {
     expect(screen.getByText('Route Planner')).toBeInTheDocument();
     expect(screen.getByText('Live Tracking')).toBeInTheDocument();
     expect(screen.getByText('Vehicles')).toBeInTheDocument();
-    expect(screen.getByText('Logistics Companies')).toBeInTheDocument();
+    expect(screen.getByText('Companies')).toBeInTheDocument();
     expect(screen.getByText('Branches')).toBeInTheDocument();
     expect(screen.getByText('Branch Hubs')).toBeInTheDocument();
-    expect(screen.getByText('Route History')).toBeInTheDocument();
     expect(screen.getByText('Employees')).toBeInTheDocument();
+    expect(screen.getByText('Partner Network')).toBeInTheDocument();
+    expect(screen.getByText('Billing and Payments')).toBeInTheDocument();
+    expect(screen.getByText('Reports and Analytics')).toBeInTheDocument();
+    expect(screen.getByText('Users and Access')).toBeInTheDocument();
+    expect(screen.getByText('Audit Logs')).toBeInTheDocument();
     expect(screen.getByText('Settings')).toBeInTheDocument();
     expect(screen.queryByText('Reports & Export')).not.toBeInTheDocument();
     expect(screen.queryByText('Customers')).not.toBeInTheDocument();
@@ -721,7 +738,7 @@ describe('Dashboard Simplification & Redesign Suite', () => {
     });
   });
 
-  it('CompanyProvider & Navbar render company and branch selectors for SUPER_ADMIN', async () => {
+  it('CompanyProvider & Navbar render LogiFlows Global Limited centralized workspace without mandatory company switcher for SUPER_ADMIN', async () => {
     vi.spyOn(AuthContext, 'useAuth').mockReturnValue({
       user: {
         id: 1,
@@ -754,11 +771,12 @@ describe('Dashboard Simplification & Redesign Suite', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Authorized company selector')).toBeInTheDocument();
-      expect(screen.getByLabelText('Active branch selector')).toBeInTheDocument();
+      expect(screen.getByText(/LogiFlows Global Limited · Centralized Network/i)).toBeInTheDocument();
     });
 
-    expect(screen.getAllByText(/A\.R\.C\. PARCEL SERVICE/i).length).toBeGreaterThan(0);
+    expect(screen.queryByLabelText('Authorized company selector')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Active branch selector')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Notifications')).toBeInTheDocument();
   });
 
   it('BranchHubsPage shows connected regional hubs and standalone hub-optional direct branches', async () => {

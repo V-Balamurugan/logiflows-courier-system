@@ -40,6 +40,8 @@ LogiFlows connects independent Tamil Nadu courier companies through a centralize
 | Capability | Key Models | Primary Endpoints |
 | :--- | :--- | :--- |
 | **Platform Admin & Onboarding** | `Organization`, `LogisticsCompany` | `GET /platform/overview`, `POST /platform/onboarding`, `PATCH /platform/onboarding/{org_id}/status` |
+| **Centralized Admin & Directory** | `Organization`, `Branch`, `BranchHub`, `User`, `Vehicle`, `Parcel` | `GET /centralized/filter-options`, `GET /centralized/{companies,branches,hubs,employees,vehicles,shipments}` |
+| **Users, Access & Audit Logs** | `User`, `AccountInvitation`, `AuditLog` | `GET /users`, `POST /users/invite`, `POST /users/accept-invite`, `PATCH /users/{id}/access`, `POST /users/{id}/revoke-sessions`, `POST /users/{id}/reset-password`, `GET /audit-logs` |
 | **Inter-Company Collaboration** | `PartnerAgreement`, `InterCompanyTransfer` | `GET /partners`, `POST /partners/agreements`, `POST /partners/agreements/{id}/respond`, `GET /transfers`, `POST /transfers`, `POST /transfers/{id}/action` |
 | **Customer Carrier Comparison** | `CompanyPricingRule`, `Organization`, `Branch` | `POST /bookings/recommendations` (`FASTEST` / `LOWEST_PRICE`) |
 | **Billing & Partner Settlements** | `CompanyPricingRule`, `Invoice`, `PartnerSettlement` | `POST /billing/pricing-rules`, `GET /billing/invoices`, `POST /billing/invoices/{parcel_id}`, `GET /billing/settlements`, `POST /billing/settlements/{id}/action` |
@@ -58,8 +60,8 @@ LogiFlows connects independent Tamil Nadu courier companies through a centralize
 ---
 
 ## 4. Verification Snapshot (Latest Observed Gate)
-- **Database Schema**: `alembic upgrade head` (`9d4e5f6a7b9c`) & `alembic check` -> `No new upgrade operations detected.`
-- **Backend Automated Tests**: `pytest --cov=app --cov-report=term-missing -q` -> `181 passed` (`87%` coverage across `17,079` statements), including 5 end-to-end tests in `backend/app/tests/test_multi_company_ecosystem.py`.
-- **Frontend Static Analysis & Unit Tests**: `oxlint` (`0` errors), `tsc -b && vite build` (built cleanly), `vitest run` (`56 passed` across `11` test files).
-- **End-to-End Browser Verification**: `npx playwright test` -> `66 passed` (`Desktop Chrome` `22/22`, `Mobile Chrome` `22/22`, `Tablet` `22/22`), including `Journey 22` across `/partner-network`, `/billing-intelligence`, and `/book-parcel` carrier comparison.
+- **Database Schema**: `alembic upgrade head` (`9e5f6a7b8c9d`) & `alembic check` -> `No new upgrade operations detected.`
+- **Backend Automated Tests**: `pytest --cov=app --cov-report=term-missing -q` -> `184 passed` (`87%` coverage across `17,719` statements), including centralized platform RBAC/pagination/revocation/audit tests (`backend/app/tests/test_centralized_platform.py`) and multi-company ecosystem tests (`backend/app/tests/test_multi_company_ecosystem.py`).
+- **Frontend Static Analysis & Unit Tests**: `oxlint` (`0` errors across 96 files), `tsc -b && vite build` (built cleanly), `vitest run` (`56 passed` across `11` test files).
+- **End-to-End Browser Verification**: `npx playwright test` -> `69 passed` (`Desktop Chrome` `23/23`, `Mobile Chrome` `23/23`, `Tablet` `23/23`), including `Journey 22` and `Journey 23` across the unified LogiFlows Global Limited control tower, cascading district filters, `/users-access`, and `/audit-logs`.
 - **Dependency Security**: `pip_audit` (`No known vulnerabilities found`), `npm audit --audit-level=high` (`found 0 vulnerabilities`).

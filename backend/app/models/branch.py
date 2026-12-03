@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Boolean, Float, DateTime, ForeignKey, Enum as SQLEnum, text
+from sqlalchemy import Column, Integer, String, Boolean, Float, DateTime, ForeignKey, Enum as SQLEnum, Index, text
 from sqlalchemy.orm import relationship
 from app.database.session import Base
 from app.models.enums import OperatingStatus
@@ -7,6 +7,9 @@ from app.models.enums import OperatingStatus
 
 class Branch(Base):
     __tablename__ = "branches"
+    __table_args__ = (
+        Index("ix_branches_org_district_city", "organization_id", "district", "city"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)

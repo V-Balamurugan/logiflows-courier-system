@@ -1,4 +1,4 @@
-# LogiFlows - Enterprise Full-Stack Courier Management System
+# LogiFlows Global Limited - Enterprise Full-Stack Courier Management System
 
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?style=flat-square&logo=fastapi)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TypeScript-61DAFB?style=flat-square&logo=react)](https://reactjs.org/)
@@ -6,7 +6,7 @@
 [![SQLAlchemy](https://img.shields.io/badge/ORM-SQLAlchemy%202.x-D71F00?style=flat-square)](https://www.sqlalchemy.org/)
 [![Docker](https://img.shields.io/badge/Deployment-Docker%20Compose-2496ED?style=flat-square&logo=docker)](https://www.docker.com/)
 
-LogiFlows is a production-oriented, full-stack Courier and Logistics Management Platform inspired by modern supply chain systems. Built with clean modular architecture, it powers end-to-end parcel booking, automated volumetric pricing, physical branch management, fleet assignment, QR code chain-of-custody tracking, and real-time interactive OpenStreetMap geo-tracking.
+LogiFlows Global Limited is a centralized, production-oriented Courier and Logistics Management Platform connecting independent courier companies across Tamil Nadu through one unified administration workspace. Built with clean modular architecture, it eliminates mandatory global company-switching while enforcing strict tenant/branch isolation, individual account invitations and session revocation, volumetric pricing, QR custody verification, and real-time OpenStreetMap route optimization.
 
 ---
 
@@ -15,10 +15,12 @@ LogiFlows is a production-oriented, full-stack Courier and Logistics Management 
 - **Rapido-Style Pickup Dispatch:** Expanding `2/5/10/20 km` radius search, `50/20/15/10/5` weighted scoring, 30s countdown offers with atomic concurrency lock (`uq_active_offer_parcel_type`), `75m` geofence check, QR verify auto-switch to Origin Branch, and pre-accept PII masking.
 - **Multi-Alternative Road Routing & Multi-Leg Journeys:** Up to 3 diverse routes (`#2563EB` selected vs `#64748B` alternates), Dijkstra/A* inter-hub linehaul, local hub-bypass rule, auto last-mile assignment, and full documentation in `docs/`.
 
-### 10. Centralized Multi-Company Courier & Logistics Ecosystem
-- **Dataset Normalization & Credential Security:** Idempotent `import-tn-ecosystem` CLI pipeline importing `2,238` TN companies, `2,238` demo branches, `8,952` 4-role employees, `2,238` scoped desk logins, `6` regional demo hubs, and `6,714` `DEMO-VEH-*` vehicles with Bcrypt password hashing and demo-to-production tenant isolation (`docs/MULTI_COMPANY_ECOSYSTEM.md`).
-- **Platform Governance & Partner Network:** Super Admin company onboarding (`VERIFICATION_PENDING` -> `ACTIVE`), partner collaboration agreements, continuous single-tracking-number inter-company transfers (`ACCEPT -> DISPATCH -> RECEIVE_HANDOVER`), and duplicate-safe INR partner settlements (`/partner-network`).
-- **Multi-Company Comparison, GST Invoicing, AI Analytics & B2B Sync:** Carrier recommendation engine (`FASTEST` / `LOWEST_PRICE`) comparing active organizations only, company-specific pricing rules, GST invoice auditing, operational AI ETA/delay-risk registry, notification inbox, and idempotent external shipment REST sync (`/billing-intelligence`, `/book-parcel`).
+### 10. LogiFlows Global Limited — Centralized Multi-Company Administration & Security
+- **Unified Multi-Company Control Without Context Switching:** Removes mandatory global Navbar company/branch selectors (`SUPER_ADMIN` manages all authorized companies, branches, hubs, employees, vehicles, shipments, users, and audit logs directly across unified pages while `ORG_ADMIN`, `BRANCH_MANAGER`, `DELIVERY_AGENT`, and `CUSTOMER` remain strictly tenant/branch-scoped server-side).
+- **Server-Side Pagination & Cascading 38-District Filtering:** Centralized endpoints (`/api/v1/centralized/filter-options`, `/centralized/companies`, `/branches`, `/hubs`, `/employees`, `/vehicles`, `/shipments`) with URL-synced cascading filters across company, all 38 Tamil Nadu districts, city, branch/hub, role, status, and search (`docs/MULTI_COMPANY_ECOSYSTEM.md`).
+- **Individual Accounts, Invitations & Session Revocation:** Dedicated `/users-access` & `/audit-logs` consoles plus `/set-password` invitation workflow (`AccountInvitation`), `email_verified` & `last_login_at` tracking, password resets, and instant JWT invalidation via `tokens_valid_after`.
+- **Dataset Normalization & Credential Security:** Idempotent `import-tn-ecosystem` CLI pipeline importing `2,238` TN companies, `2,238` demo branches, `8,952` 4-role employees, `2,238` scoped desk logins, `6` regional demo hubs, and `6,714` `DEMO-VEH-*` vehicles with Bcrypt password hashing (`docs/MULTI_COMPANY_ECOSYSTEM.md`).
+- **Platform Governance, Partner Comparison & Analytics Speed:** Super Admin company onboarding (`VERIFICATION_PENDING` -> `ACTIVE`), partner agreements, continuous inter-company tracking (`/partner-network`), GST invoicing (`/billing-intelligence`), and batched `GROUP BY` dashboard analytics (`/api/v1/analytics/dashboard` optimized from `21.7s` / `2,300` rows to `101.3 ms` / `42` summary rows).
 
 ---
 
@@ -91,7 +93,7 @@ Use the quick 1-click buttons on the Login page or log in with these credentials
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, React Router v7, TanStack Query, Axios, Lucide React, Leaflet.js with OpenStreetMap.
 - **Backend:** Python 3.12+, FastAPI, SQLAlchemy 2.x, Pydantic v2, Alembic, PyJWT, Bcrypt, ReportLab, QRCode.
 - **Databases:** PostgreSQL 16 (Production) / SQLite with WAL & StaticPool (Local Dev / Pytest).
-- **Testing:** Pytest (Backend: 181 tests, 87% coverage), Vitest & RTL (Frontend: 56 tests across 11 files), Playwright (E2E: 66 tests across Desktop Chrome, Mobile Chrome, Tablet).
+- **Testing:** Pytest (Backend: 184 tests, 87% coverage), Vitest & RTL (Frontend: 56 tests across 11 files), Playwright (E2E: 69 tests across Desktop Chrome, Mobile Chrome, Tablet).
 - **Security & Quality:** pip-audit (0 vulnerabilities), npm audit (0 high/critical vulnerabilities), Oxlint (0 errors), tsc (0 errors).
 - **DevOps:** Docker Compose with automated one-shot migration service, Nginx reverse proxy with security headers (CSP, HSTS, X-Frame-Options), GitHub Actions CI.
 

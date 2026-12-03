@@ -27,10 +27,10 @@ export const Footer: React.FC = () => {
             <div className="flex items-center gap-3 pt-1">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-[#edf5ee] text-[#2f6f6a] border border-[#c4dfc6]">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#2f6f6a] animate-pulse" />
-                <span>All Hubs Operational</span>
+                <span>All Hubs are Operational</span>
               </span>
               <span className="text-[11px] font-mono text-[var(--color-ink-3)] hidden sm:inline">
-                Mumbai · Delhi · Bangalore
+                All over Tamil Nadu...
               </span>
             </div>
           </div>
@@ -105,15 +105,15 @@ export const Footer: React.FC = () => {
             <div className="space-y-2 text-xs">
               <div className="flex items-start gap-2 text-[var(--color-ink-2)]">
                 <MapPin className="w-3.5 h-3.5 text-[var(--color-accent)] shrink-0 mt-0.5" />
-                <span className="leading-tight">Air Cargo Terminal, Andheri East, Mumbai 400069</span>
+                <span className="leading-tight">Logiflows courier system, Virudhunagar, Tamil Nadu</span>
               </div>
               <div className="flex items-center gap-2 text-[var(--color-ink-2)]">
                 <Phone className="w-3.5 h-3.5 text-[var(--color-accent)] shrink-0" />
-                <span className="font-mono">+91 (022) 2850-LOGI</span>
+                <span className="font-mono">+91 9500334590 </span>
               </div>
               <div className="flex items-center gap-2 text-[var(--color-ink-2)]">
                 <Mail className="w-3.5 h-3.5 text-[var(--color-accent)] shrink-0" />
-                <a href="mailto:support@logiflows.com" className="hover:text-[var(--color-accent)] hover:underline font-mono">
+                <a href="mailto:balamurugan880@gmail.com" className="hover:text-[var(--color-accent)] hover:underline font-mono">
                   support@logiflows.com
                 </a>
               </div>

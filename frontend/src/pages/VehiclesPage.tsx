@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { MapPin, Navigation, Plus, Search, Truck, UserCheck, Wrench } from 'lucide-react';
-import { branchApi, employeeApi, routeApi, vehicleApi } from '../api';
+import { Link, useSearchParams } from 'react-router-dom';
+import { MapPin, Navigation, Plus, Truck, UserCheck, Wrench } from 'lucide-react';
+import { branchApi, centralizedApi, employeeApi, routeApi, vehicleApi } from '../api';
 import { useCompany } from '../contexts/CompanyContext';
+import { CentralizedFilterBar, CentralizedFilterValues } from '../components/ui/CentralizedFilterBar';
+import { PaginationBar } from '../components/ui/PaginationBar';
 import { Branch, DeliveryRoute, User, Vehicle, VehicleType } from '../types';
 import { Modal } from '../components/Modal';
 import { StatusBadge } from '../design-system/components/StatusBadge';
@@ -23,14 +25,27 @@ const VEHICLE_TYPE_OPTIONS: { value: VehicleType; label: string }[] = [
 ];
 
 export const VehiclesPage: React.FC = () => {
-  const { contextVersion, activeCompany, selectedBranchId } = useCompany();
+  const { contextVersion, activeCompany } = useCompany();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [vehicles, setVehicles] = useState<any[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [drivers, setDrivers] = useState<User[]>([]);
   const [activeRoutes, setActiveRoutes] = useState<DeliveryRoute[]>([]);
-  const [search, setSearch] = useState('');
-  const [typeFilter, setTypeFilter] = useState('ALL');
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(Number(searchParams.get('page') || 1));
+  const [pageSize, setPageSize] = useState(25);
+  const [typeFilter, setTypeFilter] = useState(searchParams.get('vehicle_type') || 'ALL');
+  const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || '');
+  const [filters, setFilters] = useState<CentralizedFilterValues>({
+    search: searchParams.get('search') || '',
+    company_id: searchParams.get('company_id') || '',
+    district: searchParams.get('district') || '',
+    city: searchParams.get('city') || '',
+    branch_id: searchParams.get('branch_id') || '',
+    hub_id: searchParams.get('hub_id') || '',
+  });
+  const [debouncedSearch, setDebouncedSearch] = useState(filters.search);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [assignVehicle, setAssignVehicle] = useState<Vehicle | null>(null);
@@ -47,26 +62,82 @@ export const VehiclesPage: React.FC = () => {
     branch_id: '',
   });
 
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(filters.search);
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [filters.search]);
+
   const loadData = useCallback(async () => {
     setLoading(true);
-    setVehicles([]);
+    const nextParams = new URLSearchParams();
+    if (debouncedSearch) nextParams.set('search', debouncedSearch);
+    if (filters.company_id) nextParams.set('company_id', filters.company_id);
+    if (filters.district) nextParams.set('district', filters.district);
+    if (filters.city) nextParams.set('city', filters.city);
+    if (filters.branch_id) nextParams.set('branch_id', filters.branch_id);
+    if (filters.hub_id) nextParams.set('hub_id', filters.hub_id);
+    if (typeFilter !== 'ALL') nextParams.set('vehicle_type', typeFilter);
+    if (statusFilter) nextParams.set('status', statusFilter);
+    if (page > 1) nextParams.set('page', String(page));
+    setSearchParams(nextParams, { replace: true });
+
     try {
-      const [vData, bData, rData, empData] = await Promise.all([
-        vehicleApi.list({ branch_id: selectedBranchId !== 'ALL' ? selectedBranchId : undefined }),
+      const [bData, rData, empData] = await Promise.all([
         branchApi.list().catch(() => []),
         routeApi.listActive().catch(() => []),
         employeeApi.list().catch(() => []),
       ]);
-      setVehicles(vData);
       setBranches(bData);
       setActiveRoutes(rData);
       setDrivers(empData.filter((u) => u.role === 'DELIVERY_AGENT' || u.role === 'BRANCH_MANAGER'));
+
+      try {
+        const vehPage = await centralizedApi.listVehicles({
+          company_id: filters.company_id ? Number(filters.company_id) : undefined,
+          district: filters.district || undefined,
+          city: filters.city || undefined,
+          branch_id: filters.branch_id ? Number(filters.branch_id) : undefined,
+          hub_id: filters.hub_id ? Number(filters.hub_id) : undefined,
+          vehicle_type:
+            typeFilter !== 'ALL' && typeFilter !== 'TWO_WHEELER' && typeFilter !== 'TRUCKS'
+              ? typeFilter
+              : undefined,
+          status_filter: statusFilter || undefined,
+          search: debouncedSearch || undefined,
+          page,
+          page_size: pageSize,
+        });
+        setVehicles(vehPage.items || []);
+        setTotal(vehPage.total || 0);
+      } catch {
+        const vData = await vehicleApi.list({
+          branch_id: filters.branch_id ? Number(filters.branch_id) : undefined,
+        });
+        setVehicles(vData);
+        setTotal(vData.length);
+      }
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
-  }, [contextVersion, selectedBranchId]);
+  }, [
+    contextVersion,
+    debouncedSearch,
+    filters.company_id,
+    filters.district,
+    filters.city,
+    filters.branch_id,
+    filters.hub_id,
+    typeFilter,
+    statusFilter,
+    page,
+    pageSize,
+    setSearchParams,
+  ]);
 
   useEffect(() => {
     loadData();
@@ -133,11 +204,11 @@ export const VehiclesPage: React.FC = () => {
 
   const filteredVehicles = vehicles.filter((v) => {
     const matchesSearch =
-      v.vehicle_number.toLowerCase().includes(search.toLowerCase()) ||
-      (v.model && v.model.toLowerCase().includes(search.toLowerCase())) ||
-      (v.assigned_driver_name && v.assigned_driver_name.toLowerCase().includes(search.toLowerCase()));
-    const matchesType = typeFilter === 'ALL' || v.vehicle_type === typeFilter;
-    return matchesSearch && matchesType;
+      !filters.search ||
+      v.vehicle_number.toLowerCase().includes(filters.search.toLowerCase()) ||
+      (v.model && v.model.toLowerCase().includes(filters.search.toLowerCase())) ||
+      (v.assigned_driver_name && v.assigned_driver_name.toLowerCase().includes(filters.search.toLowerCase()));
+    return matchesSearch;
   });
 
   const typeTabs = [
@@ -183,7 +254,7 @@ export const VehiclesPage: React.FC = () => {
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Vehicles</h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            {activeCompany ? `${activeCompany.name} · ` : ''}Fleet assets, assigned drivers, payload limits, active routes, and live GPS status.
+            LogiFlows Global Limited · Centralized fleet vehicles across all authorized companies, branches, hubs, and live routes.
           </p>
         </div>
 
@@ -193,50 +264,73 @@ export const VehiclesPage: React.FC = () => {
             setActionError(null);
             setIsModalOpen(true);
           }}
-          className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-xs self-start sm:self-auto cursor-pointer"
+          className="px-3.5 py-2 rounded-lg bg-[#1558C9] hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-xs self-start sm:self-auto cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Add Vehicle</span>
         </button>
       </div>
 
-      {/* Filter Toolbar */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
-          {typeTabs.map((tab) => {
-            const active = typeFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setTypeFilter(tab.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
-                  active ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+      {/* Cascading Centralized Filters + Type Tabs */}
+      <CentralizedFilterBar
+        values={filters}
+        onChange={(next) => {
+          setFilters(next);
+          setPage(1);
+        }}
+        totalCount={total}
+        showBranch
+        showHub
+        searchPlaceholder="Search reg #, model, company, branch, or driver..."
+        onClearExtra={() => {
+          setTypeFilter('ALL');
+          setStatusFilter('');
+        }}
+        extraFilters={
+          <select
+            aria-label="Filter by vehicle status"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800"
+          >
+            <option value="">All Statuses</option>
+            <option value="AVAILABLE">Available</option>
+            <option value="ASSIGNED">Assigned</option>
+            <option value="IN_TRANSIT">In Transit</option>
+            <option value="MAINTENANCE">Maintenance</option>
+          </select>
+        }
+      />
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {typeTabs.map((tab) => {
+          const active = typeFilter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setTypeFilter(tab.id);
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
+                active ? 'bg-[#1558C9] text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                  active ? 'bg-blue-500 text-white' : 'bg-slate-100 text-slate-600'
                 }`}
               >
-                <span>{tab.label}</span>
-                <span
-                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${
-                    active ? 'bg-blue-500 text-white' : 'bg-white text-slate-600'
-                  }`}
-                >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search reg #, model, driver..."
-            className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-blue-500 focus:bg-white"
-          />
-        </div>
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Fleet Table */}
@@ -306,7 +400,10 @@ export const VehiclesPage: React.FC = () => {
                         )}
                       </td>
                       <td className="px-4 py-3 text-slate-600">
-                        {vehicle.branch_name || branch?.branch_name || 'Regional Fleet'}
+                        <div>{vehicle.branch_name || branch?.branch_name || 'Regional Fleet'}</div>
+                        {vehicle.company_name && (
+                          <div className="text-[10px] text-slate-500 truncate max-w-[170px]">{vehicle.company_name}</div>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-slate-700">
                         <div>{vehicle.max_weight_kg} kg</div>
@@ -375,6 +472,18 @@ export const VehiclesPage: React.FC = () => {
                 })}
               </tbody>
             </table>
+          </div>
+          <div className="p-3 border-t border-slate-200">
+            <PaginationBar
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              onPageChange={setPage}
+              onPageSizeChange={(n) => {
+                setPageSize(n);
+                setPage(1);
+              }}
+            />
           </div>
         </div>
       )}

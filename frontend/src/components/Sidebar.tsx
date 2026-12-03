@@ -10,11 +10,15 @@ import {
   Building2,
   Network,
   Receipt,
-  History,
+  BarChart3,
+  ShieldCheck,
+  FileText,
   Settings,
   LogOut,
   Navigation,
   Radio,
+  ArrowRightLeft,
+  ClipboardCheck,
   X,
   ChevronLeft,
   ChevronRight,
@@ -36,12 +40,17 @@ interface NavItem {
   roles: UserRole[];
 }
 
+type GroupKey = 'workspace' | 'orgMgmt' | 'resourceMgmt' | 'logisticsOps' | 'business' | 'admin';
+
 export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose }) => {
   const { user, logout } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
-  const [openGroups, setOpenGroups] = useState<{ workspace: boolean; companyOps: boolean; admin: boolean }>({
+  const [openGroups, setOpenGroups] = useState<Record<GroupKey, boolean>>({
     workspace: true,
-    companyOps: true,
+    orgMgmt: true,
+    resourceMgmt: true,
+    logisticsOps: true,
+    business: true,
     admin: true,
   });
 
@@ -49,97 +58,146 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
 
   const role = user.role;
 
-  // Navigation structure (§7)
-  const workspaceItems: NavItem[] = [
+  const groups: Array<{ key: GroupKey; title: string; items: NavItem[] }> = [
     {
-      label: 'Overview',
-      path: '/dashboard',
-      icon: LayoutDashboard,
-      roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT', 'CUSTOMER'],
+      key: 'workspace',
+      title: 'Workspace',
+      items: [
+        {
+          label: 'Overview',
+          path: '/dashboard',
+          icon: LayoutDashboard,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT', 'CUSTOMER'],
+        },
+        {
+          label: 'Shipments',
+          path: '/parcels',
+          icon: Package,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT', 'CUSTOMER'],
+        },
+        {
+          label: 'Route Planner',
+          path: '/route-planner',
+          icon: Navigation,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+        },
+        {
+          label: 'Live Tracking',
+          path: '/live-tracking',
+          icon: Radio,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT'],
+        },
+      ],
     },
     {
-      label: 'Shipments',
-      path: '/parcels',
-      icon: Package,
-      roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT', 'CUSTOMER'],
+      key: 'orgMgmt',
+      title: 'Organization Management',
+      items: [
+        {
+          label: 'Companies',
+          path: '/logistics-companies',
+          icon: Building2,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+        },
+        {
+          label: 'Branches',
+          path: '/branches',
+          icon: GitBranch,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+        },
+        {
+          label: 'Branch Hubs',
+          path: '/branch-hubs',
+          icon: Warehouse,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+        },
+      ],
     },
     {
-      label: 'Route Planner',
-      path: '/route-planner',
-      icon: Navigation,
-      roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+      key: 'resourceMgmt',
+      title: 'Resource Management',
+      items: [
+        {
+          label: 'Employees',
+          path: '/employees',
+          icon: Users,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+        },
+        {
+          label: 'Vehicles',
+          path: '/vehicles',
+          icon: Truck,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+        },
+      ],
     },
     {
-      label: 'Live Tracking',
-      path: '/live-tracking',
-      icon: Radio,
-      roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT'],
+      key: 'logisticsOps',
+      title: 'Logistics Operations',
+      items: [
+        {
+          label: 'Pickups and Deliveries',
+          path: '/assignments',
+          icon: ClipboardCheck,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT'],
+        },
+        {
+          label: 'Transfers and Manifests',
+          path: '/linehaul',
+          icon: ArrowRightLeft,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+        },
+        {
+          label: 'Partner Network',
+          path: '/partner-network',
+          icon: Network,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+        },
+      ],
     },
     {
-      label: 'Route History',
-      path: '/route-history',
-      icon: History,
-      roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+      key: 'business',
+      title: 'Business',
+      items: [
+        {
+          label: 'Billing and Payments',
+          path: '/billing-intelligence',
+          icon: Receipt,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+        },
+        {
+          label: 'Reports and Analytics',
+          path: '/route-history',
+          icon: BarChart3,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+        },
+      ],
+    },
+    {
+      key: 'admin',
+      title: 'Administration',
+      items: [
+        {
+          label: 'Users and Access',
+          path: '/users-access',
+          icon: ShieldCheck,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN'],
+        },
+        {
+          label: 'Audit Logs',
+          path: '/audit-logs',
+          icon: FileText,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN'],
+        },
+        {
+          label: 'Settings',
+          path: '/profile',
+          icon: Settings,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT', 'CUSTOMER'],
+        },
+      ],
     },
   ];
-
-  const companyOpsItems: NavItem[] = [
-    {
-      label: 'Logistics Companies',
-      path: '/logistics-companies',
-      icon: Building2,
-      roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
-    },
-    {
-      label: 'Branches',
-      path: '/branches',
-      icon: GitBranch,
-      roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
-    },
-    {
-      label: 'Branch Hubs',
-      path: '/branch-hubs',
-      icon: Warehouse,
-      roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
-    },
-    {
-      label: 'Employees',
-      path: '/employees',
-      icon: Users,
-      roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
-    },
-    {
-      label: 'Vehicles',
-      path: '/vehicles',
-      icon: Truck,
-      roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
-    },
-    {
-      label: 'Partner Network',
-      path: '/partner-network',
-      icon: Network,
-      roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
-    },
-    {
-      label: 'Billing & AI Ops',
-      path: '/billing-intelligence',
-      icon: Receipt,
-      roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
-    },
-  ];
-
-  const adminItems: NavItem[] = [
-    {
-      label: 'Settings',
-      path: '/profile',
-      icon: Settings,
-      roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT', 'CUSTOMER'],
-    },
-  ];
-
-  const visibleWorkspace = workspaceItems.filter((item) => item.roles.includes(role));
-  const visibleCompanyOps = companyOpsItems.filter((item) => item.roles.includes(role));
-  const visibleAdmin = adminItems.filter((item) => item.roles.includes(role));
 
   const renderLink = (item: NavItem) => {
     const Icon = item.icon;
@@ -150,9 +208,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
         onClick={onClose}
         title={collapsed ? item.label : undefined}
         className={({ isActive }) =>
-          `group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium min-h-[40px] transition-all duration-150 ${
+          `group flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium min-h-[38px] transition-all duration-150 ${
             isActive
-              ? 'bg-blue-50 text-blue-700 font-semibold border border-blue-200 shadow-2xs'
+              ? 'bg-blue-50 text-[#1558C9] font-semibold border border-blue-200 shadow-2xs'
               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
           }`
         }
@@ -160,26 +218,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
         <Icon className="w-4 h-4 shrink-0 transition-transform duration-150 group-hover:scale-105" />
         {!collapsed && <span className="truncate">{item.label}</span>}
       </NavLink>
-    );
-  };
-
-  const renderGroupHeader = (
-    key: 'workspace' | 'companyOps' | 'admin',
-    title: string,
-  ) => {
-    if (collapsed) return null;
-    const isOpen = openGroups[key];
-    return (
-      <button
-        type="button"
-        onClick={() => setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }))}
-        className="w-full flex items-center justify-between px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
-      >
-        <span>{title}</span>
-        <ChevronDown
-          className={`w-3.5 h-3.5 transition-transform duration-200 ${isOpen ? 'rotate-0' : '-rotate-90'}`}
-        />
-      </button>
     );
   };
 
@@ -201,16 +239,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
         {/* Brand Header */}
         <div className="h-16 px-4 flex items-center justify-between border-b border-slate-200 shrink-0">
           <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-xs shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-[#030407] text-[#D4FF24] flex items-center justify-center shadow-xs shrink-0">
               <Truck className="w-4 h-4" />
             </div>
             {!collapsed && (
               <div className="leading-tight truncate">
-                <span className="font-semibold text-base tracking-tight text-slate-900 block">
-                  LogiFlows
+                <span className="font-semibold text-sm tracking-tight text-slate-900 block">
+                  LogiFlows Global
                 </span>
-                <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 block">
-                  Tamil Nadu Ops
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[#1558C9] block">
+                  Global Limited
                 </span>
               </div>
             )}
@@ -249,33 +287,31 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
         )}
 
         {/* Navigation Sections */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-          {visibleWorkspace.length > 0 && (
-            <div>
-              {renderGroupHeader('workspace', 'Workspace')}
-              {(collapsed || openGroups.workspace) && (
-                <div className="space-y-1">{visibleWorkspace.map(renderLink)}</div>
-              )}
-            </div>
-          )}
-
-          {visibleCompanyOps.length > 0 && (
-            <div>
-              {renderGroupHeader('companyOps', 'Company Operations')}
-              {(collapsed || openGroups.companyOps) && (
-                <div className="space-y-1">{visibleCompanyOps.map(renderLink)}</div>
-              )}
-            </div>
-          )}
-
-          {visibleAdmin.length > 0 && (
-            <div>
-              {renderGroupHeader('admin', 'Administration')}
-              {(collapsed || openGroups.admin) && (
-                <div className="space-y-1">{visibleAdmin.map(renderLink)}</div>
-              )}
-            </div>
-          )}
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-4">
+          {groups.map((grp) => {
+            const visibleItems = grp.items.filter((item) => item.roles.includes(role));
+            if (visibleItems.length === 0) return null;
+            const isOpen = openGroups[grp.key];
+            return (
+              <div key={grp.key}>
+                {!collapsed && (
+                  <button
+                    type="button"
+                    onClick={() => setOpenGroups((prev) => ({ ...prev, [grp.key]: !prev[grp.key] }))}
+                    className="w-full flex items-center justify-between px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                  >
+                    <span>{grp.title}</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform duration-200 ${isOpen ? 'rotate-0' : '-rotate-90'}`}
+                    />
+                  </button>
+                )}
+                {(collapsed || isOpen) && (
+                  <div className="space-y-0.5">{visibleItems.map(renderLink)}</div>
+                )}
+              </div>
+            );
+          })}
         </nav>
 
         {/* Sign Out */}

@@ -1095,3 +1095,167 @@ export const ecosystemApi = {
   },
 };
 
+export interface PaginatedResponse<T = any> {
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  items: T[];
+}
+
+export const centralizedApi = {
+  getFilterOptions: async (params?: { company_id?: number; district?: string; city?: string }): Promise<any> => {
+    const res = await api.get('/centralized/filter-options', { params });
+    return res.data;
+  },
+  listCompanies: async (params?: {
+    q?: string;
+    district?: string;
+    city?: string;
+    service_category?: string;
+    verification_status?: string;
+    onboarding_status?: string;
+    is_active?: boolean;
+    page?: number;
+    page_size?: number;
+    sort_by?: string;
+    sort_order?: string;
+  }): Promise<PaginatedResponse> => {
+    const res = await api.get('/centralized/companies', { params });
+    return res.data;
+  },
+  createCompany: async (data: any): Promise<any> => {
+    const res = await api.post('/centralized/companies', data);
+    return res.data;
+  },
+  listBranches: async (params?: {
+    company_id?: number;
+    district?: string;
+    city?: string;
+    hub_id?: number;
+    operating_status?: string;
+    search?: string;
+    page?: number;
+    page_size?: number;
+    sort_by?: string;
+    sort_order?: string;
+  }): Promise<PaginatedResponse> => {
+    const res = await api.get('/centralized/branches', { params });
+    return res.data;
+  },
+  listHubs: async (params?: {
+    company_id?: number;
+    district?: string;
+    city?: string;
+    hub_type?: string;
+    operating_status?: string;
+    search?: string;
+    page?: number;
+    page_size?: number;
+    sort_by?: string;
+    sort_order?: string;
+  }): Promise<PaginatedResponse> => {
+    const res = await api.get('/centralized/hubs', { params });
+    return res.data;
+  },
+  listEmployees: async (params?: {
+    company_id?: number;
+    district?: string;
+    city?: string;
+    branch_id?: number;
+    hub_id?: number;
+    role?: string;
+    designation?: string;
+    availability?: string;
+    account_status?: string;
+    search?: string;
+    page?: number;
+    page_size?: number;
+    sort_by?: string;
+    sort_order?: string;
+  }): Promise<PaginatedResponse> => {
+    const res = await api.get('/centralized/employees', { params });
+    return res.data;
+  },
+  listVehicles: async (params?: {
+    company_id?: number;
+    district?: string;
+    city?: string;
+    branch_id?: number;
+    hub_id?: number;
+    vehicle_type?: string;
+    status_filter?: string;
+    search?: string;
+    page?: number;
+    page_size?: number;
+    sort_by?: string;
+    sort_order?: string;
+  }): Promise<PaginatedResponse> => {
+    const res = await api.get('/centralized/vehicles', { params });
+    return res.data;
+  },
+  listShipments: async (params?: {
+    company_id?: number;
+    district?: string;
+    city?: string;
+    branch_id?: number;
+    status_filter?: string;
+    priority?: string;
+    search?: string;
+    page?: number;
+    page_size?: number;
+  }): Promise<PaginatedResponse> => {
+    const res = await api.get('/centralized/shipments', { params });
+    return res.data;
+  },
+  listUsers: async (params?: {
+    company_id?: number;
+    branch_id?: number;
+    role?: string;
+    is_active?: boolean;
+    email_verified?: boolean;
+    search?: string;
+    page?: number;
+    page_size?: number;
+  }): Promise<PaginatedResponse> => {
+    const res = await api.get('/users', { params });
+    return res.data;
+  },
+  inviteUser: async (data: {
+    email: string;
+    full_name: string;
+    role: string;
+    organization_id?: number;
+    branch_id?: number;
+    designation?: string;
+    phone?: string;
+    licensed_vehicle_types?: string;
+  }): Promise<any> => {
+    const res = await api.post('/users/invite', data);
+    return res.data;
+  },
+  updateUserAccess: async (userId: number, data: { role?: string; is_active?: boolean; organization_id?: number; branch_id?: number }): Promise<any> => {
+    const res = await api.patch(`/users/${userId}/access`, data);
+    return res.data;
+  },
+  revokeUserSessions: async (userId: number): Promise<any> => {
+    const res = await api.post(`/users/${userId}/revoke-sessions`);
+    return res.data;
+  },
+  resetUserPassword: async (userId: number): Promise<any> => {
+    const res = await api.post(`/users/${userId}/reset-password`);
+    return res.data;
+  },
+  listAuditLogs: async (params?: {
+    company_id?: number;
+    action?: string;
+    resource_type?: string;
+    search?: string;
+    page?: number;
+    page_size?: number;
+  }): Promise<PaginatedResponse> => {
+    const res = await api.get('/audit-logs', { params });
+    return res.data;
+  },
+};
+

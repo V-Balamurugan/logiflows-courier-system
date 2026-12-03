@@ -47,17 +47,13 @@ export const CompanyProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       let targetOrgId: number | null = null;
       if (user.role === 'SUPER_ADMIN') {
-        const stored = getSelectedOrgHeaderStorage();
-        const storedExists = stored ? companies.some((c) => c.id === stored) : false;
-        const tnDemoFirst = companies.find((c) => c.code.startsWith('TN-DEMO-'));
-        targetOrgId = storedExists
-          ? stored
-          : tnDemoFirst?.id ?? companies[0]?.id ?? user.organization_id ?? null;
+        // Centralized administration view: load all authorized companies by default (no forced switching)
+        targetOrgId = null;
       } else {
         targetOrgId = user.organization_id ?? companies[0]?.id ?? null;
       }
 
-      setSelectedOrgHeaderStorage(targetOrgId);
+      setSelectedOrgHeaderStorage(null);
       setSelectedOrganizationId(targetOrgId);
 
       if (user.role !== 'CUSTOMER') {
@@ -117,7 +113,10 @@ export const CompanyProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [loadAuthorizedAndBranches, queryClient]);
 
   const activeCompany = useMemo(
-    () => authorizedCompanies.find((c) => c.id === selectedOrganizationId) || authorizedCompanies[0] || null,
+    () =>
+      selectedOrganizationId !== null
+        ? authorizedCompanies.find((c) => c.id === selectedOrganizationId) || null
+        : null,
     [authorizedCompanies, selectedOrganizationId],
   );
 

@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Enum as SQLEnum, Text, text
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Enum as SQLEnum, Index, Text, text
 from sqlalchemy.orm import relationship
 from app.database.session import Base
 from app.models.enums import UserRole
@@ -7,6 +7,9 @@ from app.models.enums import UserRole
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        Index("ix_users_org_branch_role", "organization_id", "branch_id", "role"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True, index=True)
@@ -22,8 +25,11 @@ class User(Base):
     phone = Column(String(50), nullable=True)
     role = Column(SQLEnum(UserRole), default=UserRole.CUSTOMER, nullable=False, index=True)
     is_active = Column(Boolean, default=True, nullable=False)
+    email_verified = Column(Boolean, default=True, server_default=text("true"), nullable=False)
     is_demo_branch_login = Column(Boolean, default=False, server_default=text("false"), nullable=False)
     must_change_password = Column(Boolean, default=False, server_default=text("false"), nullable=False)
+    last_login_at = Column(DateTime, nullable=True)
+    tokens_valid_after = Column(DateTime, nullable=True)
     licensed_vehicle_types = Column(String(255), nullable=True)
     shift_start = Column(String(8), nullable=True)  # e.g. "09:00:00"
     shift_end = Column(String(8), nullable=True)    # e.g. "18:00:00"
@@ -53,4 +59,24 @@ class CustomerProfile(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
     user = relationship("User", back_populates="customer_profile")
+
+
+class AccountInvitation(Base):
+    """Expiring invitation & password-reset audit record for individual account provisioning."""
+
+    __tablename__ = "account_invitations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    email = Column(String(255), nullable=False, index=True)
+    token_jti = Column(String(64), unique=True, nullable=False, index=True)
+    purpose = Column(String(32), default="INVITE", server_default="INVITE", nullable=False)
+    invited_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    expires_at = Column(DateTime, nullable=False)
+    accepted_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    user = relationship("User", foreign_keys=[user_id])
+    invited_by = relationship("User", foreign_keys=[invited_by_id])
+
 

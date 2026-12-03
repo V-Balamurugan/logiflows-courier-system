@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 import jwt
 
-from app.models.user import User
+from app.models.user import User, AccountInvitation
 from app.models.assignment import DeliveryAssignment
 from app.models.revoked_token import RevokedToken
 from app.models.enums import UserRole, AssignmentStatus
@@ -210,6 +210,16 @@ class EmployeeService:
             "exp": int(expires_at.timestamp())
         }
         token = jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+        inv = AccountInvitation(
+            user_id=emp.id,
+            email=emp.email,
+            token_jti=jti,
+            purpose="INVITE",
+            invited_by_id=current_user.id,
+            expires_at=expires_at,
+        )
+        db.add(inv)
+        db.commit()
 
         return EmployeeInviteResponse(
             employee_id=emp.id,
@@ -233,7 +243,7 @@ class EmployeeService:
                 detail="Invalid or expired invitation token"
             )
 
-        if payload.get("type") != "invite":
+        if payload.get("type") not in {"invite", "password_reset"}:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Token is not an invitation token"
@@ -250,18 +260,24 @@ class EmployeeService:
 
         user_id = int(payload.get("sub"))
         user = db.query(User).filter(User.id == user_id).first()
-        if not user or not user.is_active:
+        if not user:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Employee account not found or deactivated"
+                detail="Employee account not found"
             )
 
+        now = datetime.now(timezone.utc)
         user.hashed_password = get_password_hash(req.new_password)
+        user.email_verified = True
+        user.is_active = True
+        user.must_change_password = False
 
-        # Single-use enforcement: blacklist token jti
         if jti:
+            inv_row = db.query(AccountInvitation).filter(AccountInvitation.token_jti == jti).first()
+            if inv_row:
+                inv_row.accepted_at = now
             exp = payload.get("exp")
-            expires_at = datetime.fromtimestamp(exp, tz=timezone.utc) if exp else datetime.now(timezone.utc) + timedelta(days=1)
+            expires_at = datetime.fromtimestamp(exp, tz=timezone.utc) if exp else now + timedelta(days=1)
             revoked_record = RevokedToken(
                 jti=jti,
                 token_type="invite",

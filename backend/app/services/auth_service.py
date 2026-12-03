@@ -82,6 +82,9 @@ class AuthService:
                     detail="Organization is suspended or deactivated"
                 )
 
+        user.last_login_at = datetime.now(timezone.utc)
+        db.commit()
+
         access_token = create_access_token(subject=user.id, role=user.role.value)
         refresh_token = create_refresh_token(subject=user.id)
 

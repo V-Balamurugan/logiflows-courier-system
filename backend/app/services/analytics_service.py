@@ -99,28 +99,51 @@ class AnalyticsService:
             StatusCount(status=k, count=v) for k, v in counts_dict.items()
         ]
 
-        # Branch performance (for Admin & Org Admin)
+        # Branch performance (single GROUP BY batch instead of N+1 loop across 2,292+ branches)
         branch_metrics = []
         if role in [UserRole.SUPER_ADMIN, UserRole.ORG_ADMIN]:
+            orig_counts: Dict[int, int] = {
+                bid: int(cnt)
+                for bid, cnt in db.query(Parcel.origin_branch_id, func.count(Parcel.id))
+                .group_by(Parcel.origin_branch_id)
+                .all()
+                if bid is not None
+            }
+            dest_counts: Dict[int, int] = {
+                bid: int(cnt)
+                for bid, cnt in db.query(Parcel.dest_branch_id, func.count(Parcel.id))
+                .group_by(Parcel.dest_branch_id)
+                .all()
+                if bid is not None
+            }
+            deliv_counts: Dict[int, int] = {
+                bid: int(cnt)
+                for bid, cnt in db.query(Parcel.dest_branch_id, func.count(Parcel.id))
+                .filter(Parcel.delivery_status == ParcelStatus.DELIVERED)
+                .group_by(Parcel.dest_branch_id)
+                .all()
+                if bid is not None
+            }
+            active_branch_ids = set(orig_counts.keys()) | set(dest_counts.keys())
+
             b_query = db.query(Branch)
             if effective_org_id:
                 b_query = b_query.filter(Branch.organization_id == effective_org_id)
+            elif active_branch_ids:
+                b_query = b_query.filter(Branch.id.in_(active_branch_ids))
+            else:
+                b_query = b_query.limit(25)
 
-            for b in b_query.all():
-                handled = db.query(Parcel).filter(
-                    (Parcel.origin_branch_id == b.id) | (Parcel.dest_branch_id == b.id)
-                ).count()
-                deliv = db.query(Parcel).filter(
-                    Parcel.dest_branch_id == b.id,
-                    Parcel.delivery_status == ParcelStatus.DELIVERED
-                ).count()
+            for b in b_query.limit(50).all():
+                handled = orig_counts.get(b.id, 0) + dest_counts.get(b.id, 0)
+                deliv = deliv_counts.get(b.id, 0)
                 branch_metrics.append(
                     BranchMetric(
                         branch_id=b.id,
                         branch_name=b.branch_name,
                         branch_code=b.branch_code,
                         parcels_handled=handled,
-                        deliveries_completed=deliv
+                        deliveries_completed=deliv,
                     )
                 )
 

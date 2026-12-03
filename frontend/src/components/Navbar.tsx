@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { Building2, GitBranch, Menu, Search } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Bell, Building2, Menu, Search } from 'lucide-react';
+import { ecosystemApi } from '../api';
 import { useAuth } from '../contexts/AuthContext';
 import { useCompany } from '../contexts/CompanyContext';
 
@@ -13,39 +14,40 @@ const ROUTE_TITLES: Record<string, string> = {
   '/parcels': 'Shipments',
   '/route-planner': 'Route Planner',
   '/live-tracking': 'Live Tracking & Navigation',
-  '/vehicles': 'Vehicles',
-  '/logistics-companies': 'Logistics Companies',
+  '/logistics-companies': 'Companies',
   '/branches': 'Branches',
-  '/branch-hubs': 'Branch Hubs & Network',
+  '/branch-hubs': 'Branch Hubs',
   '/employees': 'Employees',
-  '/route-history': 'Route History',
+  '/vehicles': 'Vehicles',
+  '/assignments': 'Pickups and Deliveries',
+  '/linehaul': 'Transfers and Manifests',
+  '/partner-network': 'Partner Network',
+  '/billing-intelligence': 'Billing and Payments',
+  '/route-history': 'Reports and Analytics',
+  '/users-access': 'Users and Access',
+  '/audit-logs': 'Audit Logs',
   '/profile': 'Settings',
-  '/book-parcel': 'Book Parcel',
+  '/book-parcel': 'Book Shipment',
   '/qr-scanner': 'QR Custody Scanner',
-  '/linehaul': 'Linehaul Transfers',
-  '/assignments': 'Delivery Assignments',
 };
 
 export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
   const { user } = useAuth();
-  const {
-    authorizedCompanies,
-    selectedOrganizationId,
-    activeCompany,
-    branches,
-    selectedBranchId,
-    switchCompany,
-    switchBranch,
-  } = useCompany();
+  const { activeCompany } = useCompany();
   const location = useLocation();
   const navigate = useNavigate();
   const [trackingQuery, setTrackingQuery] = useState('');
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [notifLoading, setNotifLoading] = useState(false);
 
   if (!user) return null;
 
-  const isStaff = user.role !== 'CUSTOMER';
-  const canSwitchCompany = user.role === 'SUPER_ADMIN' && authorizedCompanies.length > 0;
-  const pageTitle = ROUTE_TITLES[location.pathname] || 'LogiFlows Workspace';
+  const pageTitle = ROUTE_TITLES[location.pathname] || 'LogiFlows Global Limited';
+  const scopeSubtitle =
+    user.role === 'SUPER_ADMIN'
+      ? 'LogiFlows Global Limited · Centralized Network'
+      : activeCompany?.name || (user.organization_id ? `Company #${user.organization_id}` : 'LogiFlows Global Limited');
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,6 +59,22 @@ export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
       navigate(`/parcels?search=${encodeURIComponent(cleaned)}`);
     }
     setTrackingQuery('');
+  };
+
+  const toggleNotifications = async () => {
+    const next = !notifOpen;
+    setNotifOpen(next);
+    if (next && user.role !== 'CUSTOMER') {
+      setNotifLoading(true);
+      try {
+        const res = await ecosystemApi.listNotifications();
+        setNotifications(res.notifications || []);
+      } catch {
+        setNotifications([]);
+      } finally {
+        setNotifLoading(false);
+      }
+    }
   };
 
   return (
@@ -77,12 +95,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
             {pageTitle}
           </h2>
           <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-            <span className="truncate max-w-[180px] sm:max-w-[260px]">
-              {activeCompany
-                ? activeCompany.name
-                : user.organization_id
-                  ? `Company #${user.organization_id}`
-                  : 'Tamil Nadu Network'}
+            <Building2 className="w-3 h-3 text-[#1558C9] shrink-0" />
+            <span className="truncate max-w-[240px] sm:max-w-[360px]">
+              {scopeSubtitle}
             </span>
             {activeCompany?.company_cin && (
               <span className="hidden md:inline font-mono text-[10px] px-1.5 py-0.2 rounded bg-slate-100 text-slate-600">
@@ -98,53 +113,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
         </div>
       </div>
 
-      {/* Authorized Company & Branch Context Selectors + Quick Search + Profile */}
-      <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
-        {canSwitchCompany && (
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1">
-            <Building2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-            <select
-              aria-label="Authorized company selector"
-              value={selectedOrganizationId ?? ''}
-              onChange={(e) => {
-                const val = Number(e.target.value);
-                if (Number.isFinite(val) && val > 0) switchCompany(val);
-              }}
-              className="bg-transparent text-xs font-medium text-slate-800 max-w-[155px] sm:max-w-[210px] focus:outline-none cursor-pointer"
-            >
-              {authorizedCompanies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {isStaff && branches.length > 0 && (
-          <div className="hidden md:flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1">
-            <GitBranch className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-            <select
-              aria-label="Active branch selector"
-              value={selectedBranchId === 'ALL' ? 'ALL' : String(selectedBranchId)}
-              onChange={(e) => {
-                const v = e.target.value;
-                switchBranch(v === 'ALL' ? 'ALL' : Number(v));
-              }}
-              className="bg-transparent text-xs text-slate-700 max-w-[160px] focus:outline-none cursor-pointer"
-            >
-              {user.role !== 'BRANCH_MANAGER' && <option value="ALL">All Branches ({branches.length})</option>}
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.is_hub ? 'Hub: ' : ''}
-                  {b.branch_name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        <form onSubmit={handleSearch} className="hidden xl:block relative w-56">
+      {/* Global Search, Notifications, and User Profile */}
+      <div className="flex items-center gap-2 sm:gap-3">
+        <form onSubmit={handleSearch} className="hidden md:block relative w-56 lg:w-64">
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -152,19 +123,66 @@ export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
             value={trackingQuery}
             onChange={(e) => setTrackingQuery(e.target.value)}
             placeholder="Track LF-... or search"
-            className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-blue-500 transition-colors duration-150"
+            className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#1558C9] transition-colors duration-150"
           />
         </form>
 
-        <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
-          <div className="w-8 h-8 rounded-full bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center text-xs font-semibold">
+        {user.role !== 'CUSTOMER' && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={toggleNotifications}
+              aria-label="Notifications"
+              className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 relative cursor-pointer"
+            >
+              <Bell className="w-4 h-4" />
+              {notifications.length > 0 && (
+                <span className="w-2 h-2 rounded-full bg-[#1558C9] absolute top-1.5 right-1.5" />
+              )}
+            </button>
+            {notifOpen && (
+              <div className="absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-xl shadow-lg p-3 z-50 space-y-2">
+                <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                  <span className="text-xs font-semibold text-slate-900">Operational Alerts</span>
+                  <button
+                    type="button"
+                    onClick={() => setNotifOpen(false)}
+                    className="text-[11px] text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+                {notifLoading ? (
+                  <p className="text-xs text-slate-500 py-3 text-center">Loading alerts...</p>
+                ) : notifications.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-3 text-center">No pending notifications.</p>
+                ) : (
+                  <div className="max-h-64 overflow-y-auto space-y-1.5">
+                    {notifications.slice(0, 6).map((n: any, idx: number) => (
+                      <div key={n.id || idx} className="p-2 rounded-lg bg-slate-50 border border-slate-100 text-xs">
+                        <div className="font-semibold text-slate-800">{n.event_type || n.title || 'Update'}</div>
+                        <div className="text-[11px] text-slate-600 line-clamp-2">{n.message}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        <Link
+          to="/profile"
+          className="flex items-center gap-2 pl-2 border-l border-slate-200 hover:opacity-80 transition-opacity"
+        >
+          <div className="w-8 h-8 rounded-full bg-[#030407] text-[#D4FF24] flex items-center justify-center text-xs font-bold">
             {user.full_name?.charAt(0).toUpperCase() || 'U'}
           </div>
           <div className="hidden sm:block text-left leading-tight">
-            <p className="text-xs font-medium text-slate-900 truncate max-w-[120px]">{user.full_name}</p>
+            <p className="text-xs font-medium text-slate-900 truncate max-w-[130px]">{user.full_name}</p>
             <p className="text-[10px] font-mono text-slate-500">{user.role.replace(/_/g, ' ')}</p>
           </div>
-        </div>
+        </Link>
       </div>
     </header>
   );
