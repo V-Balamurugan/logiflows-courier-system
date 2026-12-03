@@ -273,6 +273,18 @@ def main() -> None:
     subparsers.add_parser("seed-madurai-chennai-case-study", help="Run deterministic Anna Nagar Madurai -> Velachery Chennai Phase 15 case study")
     subparsers.add_parser("benchmark-phase15", help="Run Phase 15 workload benchmarks across 10/50/100/500/1000 shipments")
 
+    eco_parser = subparsers.add_parser(
+        "import-tn-ecosystem",
+        help="Import 2,238 TN companies, 2,238 demo branches, and 8,952 demo employees from LogiFlow_Tamil_Nadu_Branch_Employee_Demo.csv",
+    )
+    eco_parser.add_argument("--csv", dest="csv_path", default=None)
+    eco_parser.add_argument("--max-rows", type=int, default=None)
+    eco_parser.add_argument("--dry-run", action="store_true")
+    eco_parser.add_argument("--no-demo-orgs", action="store_true")
+    eco_parser.add_argument("--with-branch-logins", action="store_true")
+    eco_parser.add_argument("--with-vehicles", action="store_true")
+    eco_parser.add_argument("--with-hubs", action="store_true")
+
     sim_parser = subparsers.add_parser("simulate-drivers", help="Simulate live GPS driver telemetry on active routes")
     sim_parser.add_argument("--routes", type=int, default=5, help="Maximum number of active routes to simulate (default: 5)")
     sim_parser.add_argument("--steps", type=int, default=5, help="Number of telemetry pings per route (default: 5)")
@@ -322,6 +334,25 @@ def main() -> None:
         from app.services.madurai_chennai_case_study import run_phase15_workload_benchmarks
         print(f"Phase 15 Benchmarks: {run_phase15_workload_benchmarks()}")
         sys.exit(0)
+    elif args.command == "import-tn-ecosystem":
+        from app.services.branch_employee_importer import import_tn_branch_employee_dataset
+        db = SessionLocal()
+        try:
+            init_db(db)
+            summary = import_tn_branch_employee_dataset(
+                db=db,
+                csv_path=args.csv_path,
+                max_rows=args.max_rows,
+                dry_run=args.dry_run,
+                enable_demo_orgs=not args.no_demo_orgs,
+                import_branch_logins=args.with_branch_logins,
+                seed_vehicles=args.with_vehicles,
+                seed_demo_hubs=args.with_hubs,
+            )
+            print(f"Ecosystem Import Summary: {summary}")
+            sys.exit(0)
+        finally:
+            db.close()
     elif args.command == "simulate-drivers":
         sys.exit(simulate_drivers_command(max_routes=args.routes, steps_per_route=args.steps, delay=args.delay))
     else:

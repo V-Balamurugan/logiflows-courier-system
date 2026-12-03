@@ -28,6 +28,7 @@ from app.routers import (
     locations,
     pickup_dispatch,
     journeys,
+    ecosystem,
 )
 
 
@@ -85,6 +86,7 @@ app.include_router(geography.router, prefix=settings.API_V1_STR)
 app.include_router(locations.router, prefix=settings.API_V1_STR)
 app.include_router(pickup_dispatch.router, prefix=settings.API_V1_STR)
 app.include_router(journeys.router, prefix=settings.API_V1_STR)
+app.include_router(ecosystem.router, prefix=settings.API_V1_STR)
 
 
 @app.get("/", tags=["Health"])

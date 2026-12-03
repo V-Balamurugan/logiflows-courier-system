@@ -141,7 +141,7 @@ class EmployeeService:
                 | (User.designation.ilike(pat))
             )
 
-        return query.order_by(User.full_name.asc()).all()
+        return query.order_by(User.full_name.asc()).limit(100).all()
 
     @staticmethod
     def get_employee(db: Session, current_user: User, employee_id: int) -> User:

@@ -50,4 +50,5 @@ playwright-report/
 # Local private credentials & DB backups (never commit secrets or binary dumps)
 artifacts/private/
 artifacts/backups/
+*Branch_Employee*.csv
 

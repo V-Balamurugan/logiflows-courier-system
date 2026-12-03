@@ -60,6 +60,14 @@ const TamilNaduLogisticsPage = lazy(() =>
 const RoutePlannerPage = lazy(() =>
   import('../pages/RoutePlannerPage').then((m) => ({ default: m.RoutePlannerPage })),
 );
+const PartnerNetworkPage = lazy(() =>
+  import('../pages/PartnerNetworkPage').then((m) => ({ default: m.PartnerNetworkPage })),
+);
+const BillingAndIntelligencePage = lazy(() =>
+  import('../pages/BillingAndIntelligencePage').then((m) => ({
+    default: m.BillingAndIntelligencePage,
+  })),
+);
 const LiveTrackingPage = lazy(() =>
   import('../pages/LiveTrackingPage').then((m) => ({ default: m.LiveTrackingPage })),
 );
@@ -136,6 +144,8 @@ export const AppRoutes: React.FC = () => {
               <Route path="/vehicles" element={<VehiclesPage />} />
               <Route path="/branches" element={<BranchesPage />} />
               <Route path="/branch-hubs" element={<BranchHubsPage />} />
+              <Route path="/partner-network" element={<PartnerNetworkPage />} />
+              <Route path="/billing-intelligence" element={<BillingAndIntelligencePage />} />
             </Route>
           </Route>
         </Route>

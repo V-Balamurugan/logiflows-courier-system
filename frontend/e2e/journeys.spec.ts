@@ -455,4 +455,33 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     await page.setViewportSize({ width: 1280, height: 720 });
   });
 
+  test('Journey 22: Centralized Multi-Company Ecosystem — Partner Network, Billing/AI Ops & Company Comparison', async ({ page }) => {
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill('superadmin@logiflows.com');
+    await page.locator('input[type="password"]').fill('SuperAdmin@LogiFlows2026!');
+    await page.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/.*dashboard/);
+
+    // 1. Partner Network & Platform Governance
+    await page.goto('/partner-network');
+    await expect(page.locator('h1:has-text("Partner Network & Multi-Company Transfers")')).toBeVisible({ timeout: 10000 });
+    await page.locator('button:has-text("Platform Governance & Onboarding")').click();
+    await expect(page.locator('text=Directory Listed')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('text=Onboard Directory Company')).toBeVisible();
+    await page.screenshot({ path: 'C:/Users/PUTTU/.gemini/antigravity/brain/520bd223-d8cb-4c42-89a3-651dccb529f4/scratch/ecosystem_partner_network.png' });
+
+    // 2. Billing, Partner Settlements & AI Operations
+    await page.goto('/billing-intelligence');
+    await expect(page.locator('h1:has-text("Billing, Partner Settlements, AI Intelligence & Integrations")')).toBeVisible({ timeout: 10000 });
+    await page.locator('button:has-text("AI & Utilization")').click();
+    await page.screenshot({ path: 'C:/Users/PUTTU/.gemini/antigravity/brain/520bd223-d8cb-4c42-89a3-651dccb529f4/scratch/ecosystem_billing_ai.png' });
+
+    // 3. Multi-Company Comparison on Booking Page
+    await page.goto('/book-parcel');
+    await expect(page.locator('text=Compare Eligible Tamil Nadu Courier Companies')).toBeVisible({ timeout: 10000 });
+    await page.locator('button:has-text("Compare Partners")').click();
+    await expect(page.locator('button:has-text("Select Carrier")').first()).toBeVisible({ timeout: 15000 });
+    await page.screenshot({ path: 'C:/Users/PUTTU/.gemini/antigravity/brain/520bd223-d8cb-4c42-89a3-651dccb529f4/scratch/ecosystem_company_compare.png' });
+  });
+
 });

@@ -60,6 +60,16 @@ from app.models.dispatch_network import (
     GeofenceEvent,
     DeliveryAttempt,
 )
+from app.models.ecosystem import (
+    PartnerAgreement,
+    InterCompanyTransfer,
+    CompanyPricingRule,
+    Invoice,
+    PartnerSettlement,
+    AIModelRegistry,
+    ExternalIntegration,
+    IntegrationSyncLog,
+)
 
 __all__ = [
     "Base",
@@ -124,5 +134,13 @@ __all__ = [
     "ShipmentLeg",
     "GeofenceEvent",
     "DeliveryAttempt",
+    "PartnerAgreement",
+    "InterCompanyTransfer",
+    "CompanyPricingRule",
+    "Invoice",
+    "PartnerSettlement",
+    "AIModelRegistry",
+    "ExternalIntegration",
+    "IntegrationSyncLog",
 ]
 

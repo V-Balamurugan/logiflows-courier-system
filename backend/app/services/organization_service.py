@@ -211,7 +211,13 @@ class OrganizationService:
     def list_authorized_companies(db: Session, current_user: User) -> List[Organization]:
         """Returns organizations this user is authorized to inspect/manage."""
         if current_user.role == UserRole.SUPER_ADMIN:
-            return db.query(Organization).filter(Organization.is_active == True).order_by(Organization.id.asc()).all()
+            return (
+                db.query(Organization)
+                .filter(Organization.is_active == True)
+                .order_by(Organization.is_demo.asc(), Organization.id.asc())
+                .limit(100)
+                .all()
+            )
         if not current_user.organization_id:
             return []
         org = db.query(Organization).filter(Organization.id == current_user.organization_id).first()

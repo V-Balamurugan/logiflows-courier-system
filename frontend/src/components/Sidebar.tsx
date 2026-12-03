@@ -8,6 +8,8 @@ import {
   Users,
   Truck,
   Building2,
+  Network,
+  Receipt,
   History,
   Settings,
   LogOut,
@@ -110,6 +112,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
       label: 'Vehicles',
       path: '/vehicles',
       icon: Truck,
+      roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+    },
+    {
+      label: 'Partner Network',
+      path: '/partner-network',
+      icon: Network,
+      roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+    },
+    {
+      label: 'Billing & AI Ops',
+      path: '/billing-intelligence',
+      icon: Receipt,
       roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
     },
   ];

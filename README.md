@@ -15,6 +15,11 @@ LogiFlows is a production-oriented, full-stack Courier and Logistics Management 
 - **Rapido-Style Pickup Dispatch:** Expanding `2/5/10/20 km` radius search, `50/20/15/10/5` weighted scoring, 30s countdown offers with atomic concurrency lock (`uq_active_offer_parcel_type`), `75m` geofence check, QR verify auto-switch to Origin Branch, and pre-accept PII masking.
 - **Multi-Alternative Road Routing & Multi-Leg Journeys:** Up to 3 diverse routes (`#2563EB` selected vs `#64748B` alternates), Dijkstra/A* inter-hub linehaul, local hub-bypass rule, auto last-mile assignment, and full documentation in `docs/`.
 
+### 10. Centralized Multi-Company Courier & Logistics Ecosystem
+- **Dataset Normalization & Credential Security:** Idempotent `import-tn-ecosystem` CLI pipeline importing `2,238` TN companies, `2,238` demo branches, `8,952` 4-role employees, `2,238` scoped desk logins, `6` regional demo hubs, and `6,714` `DEMO-VEH-*` vehicles with Bcrypt password hashing and demo-to-production tenant isolation (`docs/MULTI_COMPANY_ECOSYSTEM.md`).
+- **Platform Governance & Partner Network:** Super Admin company onboarding (`VERIFICATION_PENDING` -> `ACTIVE`), partner collaboration agreements, continuous single-tracking-number inter-company transfers (`ACCEPT -> DISPATCH -> RECEIVE_HANDOVER`), and duplicate-safe INR partner settlements (`/partner-network`).
+- **Multi-Company Comparison, GST Invoicing, AI Analytics & B2B Sync:** Carrier recommendation engine (`FASTEST` / `LOWEST_PRICE`) comparing active organizations only, company-specific pricing rules, GST invoice auditing, operational AI ETA/delay-risk registry, notification inbox, and idempotent external shipment REST sync (`/billing-intelligence`, `/book-parcel`).
+
 ---
 
 ## 🚀 Key Features by Module
@@ -86,7 +91,7 @@ Use the quick 1-click buttons on the Login page or log in with these credentials
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, React Router v7, TanStack Query, Axios, Lucide React, Leaflet.js with OpenStreetMap.
 - **Backend:** Python 3.12+, FastAPI, SQLAlchemy 2.x, Pydantic v2, Alembic, PyJWT, Bcrypt, ReportLab, QRCode.
 - **Databases:** PostgreSQL 16 (Production) / SQLite with WAL & StaticPool (Local Dev / Pytest).
-- **Testing:** Pytest (Backend: 169 tests, 88% coverage), Vitest & RTL (Frontend: 56 tests across 11 files), Playwright (E2E: 60 tests across Desktop Chrome, Mobile Chrome, Tablet).
+- **Testing:** Pytest (Backend: 181 tests, 87% coverage), Vitest & RTL (Frontend: 56 tests across 11 files), Playwright (E2E: 66 tests across Desktop Chrome, Mobile Chrome, Tablet).
 - **Security & Quality:** pip-audit (0 vulnerabilities), npm audit (0 high/critical vulnerabilities), Oxlint (0 errors), tsc (0 errors).
 - **DevOps:** Docker Compose with automated one-shot migration service, Nginx reverse proxy with security headers (CSP, HSTS, X-Frame-Options), GitHub Actions CI.
 
@@ -128,7 +133,7 @@ Web application will be live at `http://localhost:5173`.
 cd backend
 .\venv\Scripts\pytest -v --cov=app --cov-report=term-missing
 ```
-*Current test suite: 169/169 tests passing (88% total coverage; auth, security, state machine, tenant isolation, Track & Custody atomicity, Tamil Nadu GIS, Dijkstra/A*/2-Opt/OR-Tools routing, multi-vehicle dispatch, and RBAC matrix).*
+*Current test suite: 181/181 tests passing (87% total coverage; auth, security, state machine, tenant isolation, Track & Custody atomicity, Tamil Nadu GIS, Dijkstra/A*/2-Opt/OR-Tools routing, multi-company ecosystem, and RBAC matrix).*
 
 ### Frontend Component Tests (Vitest)
 ```bash
@@ -142,7 +147,7 @@ npm test
 cd frontend
 npx playwright test
 ```
-*Current test suite: 60/60 tests passing across Desktop Chrome (20), Mobile Chrome (20), and Tablet (20).*
+*Current test suite: 66/66 tests passing across Desktop Chrome (22), Mobile Chrome (22), and Tablet (22).*
 
 ### Security & Linter Verification
 ```bash

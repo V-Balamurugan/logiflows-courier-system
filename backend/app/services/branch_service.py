@@ -216,7 +216,7 @@ class BranchService:
         if is_active is not None:
             query = query.filter(Branch.is_active == is_active)
 
-        return query.order_by(Branch.is_hub.desc(), Branch.branch_name.asc()).all()
+        return query.order_by(Branch.is_hub.desc(), Branch.branch_name.asc()).limit(100).all()
 
     @staticmethod
     def get_branch_by_id(db: Session, branch_id: int, current_user: Optional[User] = None) -> Branch:

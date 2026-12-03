@@ -780,10 +780,42 @@ class JourneyService:
                 }
             )
 
+        from app.models.organization import Organization
+        from app.models.ecosystem import InterCompanyTransfer
+
+        booking_org = (
+            db.query(Organization).filter(Organization.id == parcel.booking_organization_id).first()
+            if parcel.booking_organization_id
+            else (parcel.origin_branch.organization if parcel.origin_branch else None)
+        )
+        owner_org = (
+            db.query(Organization).filter(Organization.id == parcel.current_owner_organization_id).first()
+            if parcel.current_owner_organization_id
+            else booking_org
+        )
+        transfers = (
+            db.query(InterCompanyTransfer)
+            .filter(InterCompanyTransfer.parcel_id == parcel.id)
+            .order_by(InterCompanyTransfer.created_at.asc())
+            .all()
+        )
+
         return {
             "journey_id": journey.id,
             "tracking_number": parcel.tracking_number,
             "parcel_id": parcel.id,
+            "booking_company_name": booking_org.name if booking_org else None,
+            "current_owner_company_name": owner_org.name if owner_org else None,
+            "inter_company_transfers": [
+                {
+                    "transfer_code": t.transfer_code,
+                    "status": t.status,
+                    "source_org_name": t.source_org.name if t.source_org else None,
+                    "partner_org_name": t.partner_org.name if t.partner_org else None,
+                    "handover_qr_verified": t.handover_qr_verified,
+                }
+                for t in transfers
+            ],
             "parcel_status": parcel.delivery_status.value,
             "customer_status_label": CUSTOMER_STATUS_LABELS.get(parcel.delivery_status, parcel.delivery_status.value),
             "journey_status": journey.journey_status,

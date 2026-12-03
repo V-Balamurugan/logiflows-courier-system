@@ -98,6 +98,32 @@ export const ShipmentJourneyCard: React.FC<ShipmentJourneyCardProps> = ({
           <h3 className="font-heading font-bold text-base text-[var(--ink,#1e1b18)] mt-1">
             {journey.customer_status_label || journey.parcel_status}
           </h3>
+          {(journey.booking_company_name || journey.current_owner_company_name) && (
+            <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+              {journey.booking_company_name && (
+                <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-300">
+                  Booked via: {journey.booking_company_name}
+                </span>
+              )}
+              {journey.current_owner_company_name && (
+                <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-[#030407] text-[#D4FF24] border border-slate-800">
+                  Custody Owner: {journey.current_owner_company_name}
+                </span>
+              )}
+            </div>
+          )}
+          {Array.isArray(journey.inter_company_transfers) && journey.inter_company_transfers.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mt-1.5">
+              {journey.inter_company_transfers.map((tx: any, idx: number) => (
+                <span
+                  key={tx.id || idx}
+                  className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200"
+                >
+                  Partner Handover: {tx.from_org_name || 'Origin'} → {tx.to_org_name || 'Partner'} ({tx.status})
+                </span>
+              ))}
+            </div>
+          )}
           {journey.pickup_request?.branch_selection_reason && !isPublic && (
             <p className="text-[11px] font-mono text-emerald-800 mt-0.5">
               {journey.pickup_request.branch_selection_reason}

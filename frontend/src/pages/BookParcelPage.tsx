@@ -2,17 +2,20 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
+  Building2,
   Calculator,
   CheckCircle2,
   LocateFixed,
   MapPin,
   Search,
+  Sparkles,
   Truck,
   AlertCircle,
 } from 'lucide-react';
 import {
   bookingApi,
   branchApi,
+  ecosystemApi,
   geographyApi,
   locationApi,
   parcelApi,
@@ -42,6 +45,11 @@ export const BookParcelPage: React.FC = () => {
   const [nearestBranchInfo, setNearestBranchInfo] = useState<any>(null);
   const [previewAlternatives, setPreviewAlternatives] = useState<AlternativeRouteResult[]>([]);
   const [selectedAltIdx, setSelectedAltIdx] = useState(0);
+  const [recommendations, setRecommendations] = useState<any[]>([]);
+  const [recPreference, setRecPreference] = useState<'FASTEST' | 'LOWEST_PRICE'>('FASTEST');
+  const [recLoading, setRecLoading] = useState(false);
+  const [recError, setRecError] = useState<string | null>(null);
+  const [selectedRecOrgId, setSelectedRecOrgId] = useState<number | null>(null);
 
   const [formData, setFormData] = useState({
     origin_branch_id: '',
@@ -276,6 +284,33 @@ export const BookParcelPage: React.FC = () => {
     );
   };
 
+  const handleCompareCompanies = async (pref: 'FASTEST' | 'LOWEST_PRICE' = recPreference) => {
+    setRecLoading(true);
+    setRecError(null);
+    setRecPreference(pref);
+    try {
+      const res = await ecosystemApi.getRecommendations({
+        sender_city: formData.sender_city || formData.sender_district || 'Madurai',
+        receiver_city: formData.receiver_city || formData.receiver_district || 'Chennai',
+        weight_kg: parseFloat(formData.weight_kg) || 1.0,
+        length_cm: parseFloat(formData.length_cm) || 20,
+        width_cm: parseFloat(formData.width_cm) || 15,
+        height_cm: parseFloat(formData.height_cm) || 10,
+        service_type: formData.service_type,
+        preference: pref,
+        include_demo: true,
+      });
+      setRecommendations(res.recommendations || []);
+      if (!res.recommendations?.length) {
+        setRecError('No verified/eligible active companies match this direct or partner corridor yet.');
+      }
+    } catch (e: any) {
+      setRecError(e?.response?.data?.detail || 'Could not load company comparison.');
+    } finally {
+      setRecLoading(false);
+    }
+  };
+
   const selectedOrigin = branches.find((item) => item.id.toString() === formData.origin_branch_id);
   const allowedDestBranches = selectedOrigin
     ? branches.filter(
@@ -451,21 +486,122 @@ export const BookParcelPage: React.FC = () => {
             )}
           </div>
 
-          {/* Nearest Branch Auto Selection vs Manual Branch */}
+          {/* Multi-Company Recommendation & Nearest Branch Selection */}
           <div className="bg-[var(--surface)] p-5 rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-mono font-bold text-[var(--ink)] uppercase tracking-wider flex items-center gap-2">
                 <Truck className="w-4 h-4 text-[var(--accent)]" />
-                02. Origin Branch Selection
+                02. Courier Company Comparison & Branch Selection
               </h3>
               <label className="flex items-center gap-2 text-xs font-mono cursor-pointer">
                 <input
                   type="checkbox"
                   checked={autoBranchSelect}
-                  onChange={(e) => setAutoBranchSelect(e.target.checked)}
+                  onChange={(e) => {
+                    setAutoBranchSelect(e.target.checked);
+                    if (e.target.checked) setSelectedRecOrgId(null);
+                  }}
                 />
                 Auto-Select Nearest Serviceable Branch
               </label>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                  <Building2 className="w-4 h-4 text-blue-600" />
+                  <span>Compare Eligible Tamil Nadu Courier Companies</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleCompareCompanies('FASTEST')}
+                    disabled={recLoading}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border cursor-pointer ${
+                      recPreference === 'FASTEST'
+                        ? 'bg-[#030407] text-[#D4FF24] border-slate-900'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    <Sparkles className="w-3 h-3 inline mr-1" />
+                    Fastest SLA
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCompareCompanies('LOWEST_PRICE')}
+                    disabled={recLoading}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border cursor-pointer ${
+                      recPreference === 'LOWEST_PRICE'
+                        ? 'bg-blue-600 text-white border-blue-700'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    Lowest Price
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCompareCompanies(recPreference)}
+                    disabled={recLoading}
+                    className="px-3 py-1 rounded-full text-[11px] font-mono font-bold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+                  >
+                    {recLoading ? 'Comparing...' : 'Compare Partners'}
+                  </button>
+                </div>
+              </div>
+              {recError && <p className="text-[11px] font-mono text-amber-800">{recError}</p>}
+              {recommendations.length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
+                  {recommendations.slice(0, 6).map((opt: any) => {
+                    const isPicked = selectedRecOrgId === opt.organization_id;
+                    return (
+                      <div
+                        key={`${opt.organization_id}-${opt.origin_branch_id}`}
+                        className={`p-3 rounded-xl border text-xs space-y-1.5 transition-colors ${
+                          isPicked ? 'bg-blue-50 border-blue-500' : 'bg-white border-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="font-bold text-slate-900">{opt.company_name}</div>
+                            <div className="text-[10px] font-mono text-slate-500">
+                              {opt.onboarding_status} • {opt.pricing_source}
+                            </div>
+                          </div>
+                          <div className="text-right font-mono">
+                            <div className="font-bold text-blue-700">₹{opt.quoted_price_inr}</div>
+                            <div className="text-[10px] text-slate-500">~{opt.estimated_transit_hours} hrs</div>
+                          </div>
+                        </div>
+                        <p className="text-[11px] text-slate-600">{opt.explanation}</p>
+                        <div className="flex items-center justify-between pt-1">
+                          <span className="text-[10px] font-mono text-slate-500">
+                            {opt.uses_partner_network ? `Partner: ${opt.partner_org_name}` : 'Direct Branch Corridor'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAutoBranchSelect(false);
+                              setSelectedRecOrgId(opt.organization_id);
+                              setFormData((prev) => ({
+                                ...prev,
+                                origin_branch_id: String(opt.origin_branch_id),
+                                dest_branch_id: String(opt.dest_branch_id),
+                              }));
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold cursor-pointer ${
+                              isPicked
+                                ? 'bg-blue-600 text-white'
+                                : 'bg-slate-900 text-[#D4FF24] hover:bg-slate-800'
+                            }`}
+                          >
+                            {isPicked ? 'Selected' : 'Select Carrier'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {nearestBranchInfo && !nearestBranchInfo.error && (

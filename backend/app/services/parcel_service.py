@@ -103,6 +103,8 @@ class ParcelService:
             customer_id=customer_id,
             origin_branch_id=data.origin_branch_id,
             dest_branch_id=data.dest_branch_id,
+            booking_organization_id=origin_branch.organization_id,
+            current_owner_organization_id=origin_branch.organization_id,
             sender_name=data.sender_name,
             sender_phone=data.sender_phone,
             sender_email=data.sender_email,

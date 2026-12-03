@@ -969,3 +969,129 @@ export const journeyApi = {
   },
 };
 
+export const ecosystemApi = {
+  getPlatformOverview: async (): Promise<any> => {
+    const res = await api.get('/platform/overview');
+    return res.data;
+  },
+  onboardCompany: async (data: {
+    cin: string;
+    representative_name: string;
+    admin_email: string;
+    admin_full_name: string;
+    admin_password: string;
+    serviceable_districts: string[];
+    supported_service_types: string[];
+    activate_immediately: boolean;
+  }): Promise<any> => {
+    const res = await api.post('/platform/onboarding', data);
+    return res.data;
+  },
+  updateOnboardingStatus: async (orgId: number, onboarding_status: string, representative_verified?: boolean): Promise<any> => {
+    const res = await api.patch(`/platform/onboarding/${orgId}/status`, {
+      onboarding_status,
+      representative_verified,
+    });
+    return res.data;
+  },
+  listPartnerAgreements: async (orgId?: number): Promise<any> => {
+    const res = await api.get('/partners', { params: orgId ? { org_id: orgId } : undefined });
+    return res.data;
+  },
+  createPartnerAgreement: async (data: {
+    source_org_id?: number;
+    partner_org_id: number;
+    permitted_services?: string;
+    permitted_districts?: string;
+    allow_hub_sharing?: boolean;
+    allow_vehicle_sharing?: boolean;
+    allow_last_mile_transfer?: boolean;
+    commission_pct?: number;
+    settlement_terms?: string;
+    auto_activate?: boolean;
+  }): Promise<any> => {
+    const res = await api.post('/partners/agreements', data);
+    return res.data;
+  },
+  respondPartnerAgreement: async (agreementId: number, action: 'APPROVE' | 'REJECT' | 'SUSPEND', reason?: string): Promise<any> => {
+    const res = await api.post(`/partners/agreements/${agreementId}/respond`, { action, reason });
+    return res.data;
+  },
+  getRecommendations: async (data: {
+    sender_city: string;
+    receiver_city: string;
+    weight_kg: number;
+    length_cm?: number;
+    width_cm?: number;
+    height_cm?: number;
+    service_type?: string;
+    preference?: string;
+    include_demo?: boolean;
+  }): Promise<any> => {
+    const res = await api.post('/bookings/recommendations', data);
+    return res.data;
+  },
+  listTransfers: async (): Promise<any> => {
+    const res = await api.get('/transfers');
+    return res.data;
+  },
+  initiateTransfer: async (data: {
+    parcel_id: number;
+    partner_org_id: number;
+    to_branch_id: number;
+    transfer_fee_inr?: number;
+    notes?: string;
+  }): Promise<any> => {
+    const res = await api.post('/transfers', data);
+    return res.data;
+  },
+  actionTransfer: async (transferId: number, action: 'ACCEPT' | 'DISPATCH' | 'RECEIVE_HANDOVER', vehicle_id?: number, driver_id?: number): Promise<any> => {
+    const res = await api.post(`/transfers/${transferId}/action`, { action, vehicle_id, driver_id });
+    return res.data;
+  },
+  upsertPricingRule: async (data: any): Promise<any> => {
+    const res = await api.post('/billing/pricing-rules', data);
+    return res.data;
+  },
+  listInvoices: async (): Promise<any> => {
+    const res = await api.get('/billing/invoices');
+    return res.data;
+  },
+  generateInvoice: async (parcelId: number): Promise<any> => {
+    const res = await api.post(`/billing/invoices/${parcelId}`);
+    return res.data;
+  },
+  listSettlements: async (): Promise<any> => {
+    const res = await api.get('/billing/settlements');
+    return res.data;
+  },
+  actionSettlement: async (settlementId: number, action: 'APPROVE' | 'SETTLE'): Promise<any> => {
+    const res = await api.post(`/billing/settlements/${settlementId}/action`, { action });
+    return res.data;
+  },
+  listAiModels: async (): Promise<any> => {
+    const res = await api.get('/ai/models');
+    return res.data;
+  },
+  trainAiModel: async (): Promise<any> => {
+    const res = await api.post('/ai/models/train');
+    return res.data;
+  },
+  getUtilization: async (): Promise<any> => {
+    const res = await api.get('/ai/utilization');
+    return res.data;
+  },
+  listNotifications: async (): Promise<any> => {
+    const res = await api.get('/notifications');
+    return res.data;
+  },
+  listIntegrations: async (): Promise<any> => {
+    const res = await api.get('/integrations');
+    return res.data;
+  },
+  createIntegration: async (data: { provider_name: string; base_url: string; sync_direction?: string }): Promise<any> => {
+    const res = await api.post('/integrations', data);
+    return res.data;
+  },
+};
+

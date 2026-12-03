@@ -96,7 +96,7 @@ class VehicleService:
         if status:
             query = query.filter(Vehicle.status == status)
 
-        return query.order_by(Vehicle.vehicle_number.asc()).all()
+        return query.order_by(Vehicle.vehicle_number.asc()).limit(100).all()
 
     @staticmethod
     def get_vehicle(db: Session, vehicle_id: int, current_user: Optional[User] = None) -> Vehicle:
@@ -158,6 +158,9 @@ class VehicleService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Driver {driver.full_name} is currently marked {driver.availability_status}",
             )
+
+        from app.services.ecosystem_service import validate_driver_vehicle_eligibility
+        validate_driver_vehicle_eligibility(driver, vehicle)
 
         # Prevent duplicate active driver assignment across other vehicles
         other_vehicle = (

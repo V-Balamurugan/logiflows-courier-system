@@ -68,6 +68,16 @@ def get_current_user(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Organization is suspended or deactivated"
             )
+        if (
+            user.is_demo
+            and user.organization
+            and not user.organization.is_demo
+            and user.organization.onboarding_status in {"ACTIVE", "VERIFIED"}
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Demonstration accounts are isolated from production organizations"
+            )
     return user
 
 
@@ -107,6 +117,16 @@ require_staff = RoleChecker([
     UserRole.DELIVERY_AGENT
 ])
 require_customer = RoleChecker([UserRole.CUSTOMER])
+
+
+def require_individual_account(current_user: User = Depends(get_current_active_user)) -> User:
+    """Prevent shared branch_email demo logins from executing sensitive org-wide or financial actions."""
+    if current_user.is_demo_branch_login:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Shared branch demonstration login is restricted to branch counter actions; sign in with an individual account.",
+        )
+    return current_user
 
 
 # --- REUSABLE TENANT & BRANCH ISOLATION HELPERS ---

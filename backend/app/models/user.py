@@ -13,6 +13,7 @@ class User(Base):
     branch_id = Column(Integer, ForeignKey("branches.id", ondelete="SET NULL"), nullable=True, index=True)
     employee_code = Column(String(32), nullable=True, index=True)
     designation = Column(String(64), nullable=True)
+    employee_role_type = Column(String(40), nullable=True, index=True)
     department = Column(String(64), nullable=True)
     availability_status = Column(String(32), default="AVAILABLE", server_default="AVAILABLE", nullable=False)
     email = Column(String(255), unique=True, index=True, nullable=False)
@@ -21,6 +22,9 @@ class User(Base):
     phone = Column(String(50), nullable=True)
     role = Column(SQLEnum(UserRole), default=UserRole.CUSTOMER, nullable=False, index=True)
     is_active = Column(Boolean, default=True, nullable=False)
+    is_demo_branch_login = Column(Boolean, default=False, server_default=text("false"), nullable=False)
+    must_change_password = Column(Boolean, default=False, server_default=text("false"), nullable=False)
+    licensed_vehicle_types = Column(String(255), nullable=True)
     shift_start = Column(String(8), nullable=True)  # e.g. "09:00:00"
     shift_end = Column(String(8), nullable=True)    # e.g. "18:00:00"
     source_type = Column(String(40), default="VERIFIED_OPERATIONAL", server_default="VERIFIED_OPERATIONAL", nullable=False)
@@ -30,7 +34,7 @@ class User(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
-    organization = relationship("Organization", back_populates="users")
+    organization = relationship("Organization", back_populates="users", foreign_keys=[organization_id])
     branch = relationship("Branch", back_populates="employees", foreign_keys=[branch_id])
     customer_profile = relationship("CustomerProfile", uselist=False, back_populates="user", cascade="all, delete-orphan")
     booked_parcels = relationship("Parcel", back_populates="customer", foreign_keys="Parcel.customer_id")
