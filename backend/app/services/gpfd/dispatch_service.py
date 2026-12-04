@@ -130,6 +130,7 @@ class DispatchService:
             "fairness_weight": float(settings.DISPATCH_FAIRNESS_WEIGHT),
             "allow_cross_branch": bool(settings.DISPATCH_ALLOW_CROSS_BRANCH),
             "allow_cross_company": bool(settings.DISPATCH_ALLOW_CROSS_COMPANY),
+            "allow_direct_delivery": False,
         }
 
     @classmethod
@@ -187,6 +188,7 @@ class DispatchService:
             "fairness_weight": float(pol.fairness_weight),
             "allow_cross_branch": bool(pol.allow_cross_branch),
             "allow_cross_company": bool(pol.allow_cross_company),
+            "allow_direct_delivery": bool(getattr(pol, "allow_direct_delivery", False)),
             "updated_at": ensure_utc(pol.updated_at).isoformat() if pol.updated_at else None,
         }
 
@@ -229,6 +231,7 @@ class DispatchService:
                 fairness_weight=platform_pol.fairness_weight,
                 allow_cross_branch=platform_pol.allow_cross_branch,
                 allow_cross_company=False,
+                allow_direct_delivery=bool(getattr(platform_pol, "allow_direct_delivery", False)),
             )
             db.add(org_pol)
             db.commit()
@@ -1552,9 +1555,49 @@ class DispatchService:
                             "dispatch_request_id": req.id,
                             "tracking_number": parcel.tracking_number,
                             "agent_name": winner_user.full_name if winner_user else "Assigned Agent",
-                            "customer_message": "Pickup agent assigned",
+                            "customer_message": "Your pickup agent has been assigned.",
                         },
                     )
+                try:
+                    from app.services.notification_service import NotificationService
+
+                    if winner_user:
+                        NotificationService.send_in_app_to_user(
+                            db,
+                            winner_user,
+                            organization_id=req.organization_id,
+                            branch_id=req.origin_branch_id,
+                            parcel_id=parcel.id,
+                            category="DISPATCH_ASSIGNMENT",
+                            severity="INFO",
+                            title=f"Assignment Confirmed: {parcel.tracking_number}",
+                            message_body=(
+                                f"Navigate to {'Destination Branch collection' if str(req.assignment_type).upper() == 'LAST_MILE' else parcel.sender_address} "
+                                f"for {parcel.tracking_number}."
+                            ),
+                            template_id="AGENT_TASK_ASSIGNED",
+                            action_url="/driver",
+                            dedup_key=f"gpfd:assign:{confirmed_assignment.id}:agent:{winner_user.id}",
+                        )
+                    if parcel.customer_id:
+                        cust_u = db.query(User).filter(User.id == parcel.customer_id).first()
+                        if cust_u:
+                            NotificationService.send_in_app_to_user(
+                                db,
+                                cust_u,
+                                organization_id=req.organization_id,
+                                branch_id=req.origin_branch_id,
+                                parcel_id=parcel.id,
+                                category="PARCEL_UPDATE",
+                                severity="INFO",
+                                title=f"Pickup Agent Assigned: {parcel.tracking_number}",
+                                message_body="Your pickup agent has been assigned.",
+                                template_id="CUSTOMER_AGENT_ASSIGNED",
+                                action_url=f"/tracking?number={parcel.tracking_number}",
+                                dedup_key=f"gpfd:assign:{confirmed_assignment.id}:cust:{cust_u.id}",
+                            )
+                except Exception:
+                    pass
                 cls._emit_outbox(
                     db,
                     organization_id=req.organization_id,

@@ -414,6 +414,8 @@ class AssignmentService:
             assignment_source=assignment_source,
             dispatch_request_id=dispatch_request_id,
             status=AssignmentStatus.ASSIGNED,
+            workflow_stage="ASSIGNED",
+            workflow_version=1,
             notes=notes,
             assigned_at=now,
         )
@@ -474,6 +476,44 @@ class AssignmentService:
         AssignmentService._sync_manual_with_gpfd_and_presence(
             db=db, parcel=parcel, assignment=assignment, employee=employee, actor=actor, now=now
         )
+
+        # Notify assigned agent and sender cleanly (deduplicated per assignment + recipient)
+        try:
+            from app.services.notification_service import NotificationService
+
+            NotificationService.send_in_app_to_user(
+                db,
+                employee,
+                organization_id=parcel.booking_organization_id or employee.organization_id,
+                branch_id=parcel.origin_branch_id if assignment_type == AssignmentType.PICKUP else parcel.dest_branch_id,
+                parcel_id=parcel.id,
+                category="DISPATCH_ASSIGNMENT",
+                severity="INFO",
+                title=f"New {assignment_type.value} Task: {parcel.tracking_number}",
+                message_body=f"Assigned parcel {parcel.tracking_number} ({parcel.sender_city} -> {parcel.receiver_city}). Open Driver Desk to start navigation.",
+                template_id="AGENT_TASK_ASSIGNED",
+                action_url="/driver",
+                dedup_key=f"assign:{assignment.id}:agent:{employee.id}",
+            )
+            if assignment_type == AssignmentType.PICKUP and parcel.customer_id:
+                cust_user = db.query(User).filter(User.id == parcel.customer_id).first()
+                if cust_user:
+                    NotificationService.send_in_app_to_user(
+                        db,
+                        cust_user,
+                        organization_id=parcel.booking_organization_id or employee.organization_id,
+                        branch_id=parcel.origin_branch_id,
+                        parcel_id=parcel.id,
+                        category="PARCEL_UPDATE",
+                        severity="INFO",
+                        title=f"Pickup Agent Assigned: {parcel.tracking_number}",
+                        message_body="Your pickup agent has been assigned.",
+                        template_id="CUSTOMER_AGENT_ASSIGNED",
+                        action_url=f"/tracking?number={parcel.tracking_number}",
+                        dedup_key=f"assign:{assignment.id}:cust:{cust_user.id}",
+                    )
+        except Exception:
+            pass
 
         if commit:
             db.commit()
@@ -715,6 +755,13 @@ class AssignmentService:
                 detail=f"Cannot cancel assignment with status '{assignment.status.value}'"
             )
 
+        parcel = assignment.parcel
+        if parcel and parcel.delivery_status == ParcelStatus.PICKED_UP:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Parcel is already picked up in physical custody; use branch handover or authorized custody recovery instead of cancelling.",
+            )
+
         assignment.status = AssignmentStatus.CANCELLED
         assignment.completed_at = datetime.now(timezone.utc)
         assignment.notes = cancellation_reason
@@ -724,7 +771,6 @@ class AssignmentService:
             assignment.vehicle.status = VehicleStatus.AVAILABLE
 
         # Revert parcel state cleanly on cancellation
-        parcel = assignment.parcel
         if parcel and parcel.delivery_status in {ParcelStatus.OUT_FOR_DELIVERY, ParcelStatus.PICKUP_SCHEDULED}:
             target_status = (
                 ParcelStatus.AT_DESTINATION_BRANCH

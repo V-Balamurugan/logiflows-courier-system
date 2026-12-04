@@ -1,9 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { LandingPage } from '../pages/LandingPage';
 import { ReceiverConfirmDeliveryPage } from '../pages/ReceiverConfirmDeliveryPage';
-import { deliveryConfirmationApi } from '../api';
+import { StageNextActionWorkspace } from '../components/StageNextActionWorkspace';
+import { deliveryConfirmationApi, lifecycleApi } from '../api';
+
+vi.mock('../components/LeafletMap', () => ({
+  LeafletMap: () => <div data-testid="mock-leaflet-map">Map</div>,
+}));
 
 vi.mock('../api', () => ({
   parcelApi: {
@@ -16,6 +21,50 @@ vi.mock('../api', () => ({
       chargeable_weight_kg: 2,
       estimated_days: 2,
     }),
+  },
+  routeApi: {
+    reroute: vi.fn().mockResolvedValue({}),
+  },
+  lifecycleApi: {
+    getMyTasks: vi.fn().mockResolvedValue({
+      parcel_tasks: [
+        {
+          tracking_number: 'LF-2026-991001',
+          parcel_status: 'PICKED_UP',
+          workflow_stage: 'READY_FOR_TRANSPORT',
+          action_code: 'START_DELIVERY_TO_BRANCH',
+          title: 'Next Destination: Origin Branch',
+          subtitle: 'Drop off at Madurai West Branch',
+          primary_cta: 'Start Delivery to Branch',
+          confirmation_statement: 'I confirm that I am transporting the collected parcel to the assigned branch.',
+          parcel_info: {
+            parcel_type: 'ELECTRONICS',
+            weight_kg: 3.5,
+            service_type: 'EXPRESS',
+            sender_name: 'Meenakshi',
+            sender_address: '14 West Tower St',
+            sender_city: 'Madurai',
+          },
+          next_destination: {
+            next_destination_type: 'ORIGIN_BRANCH',
+            heading: 'Next Destination: Origin Branch',
+            branch_name: 'Madurai West Branch',
+            company_name: 'TN Express',
+            address: '10 West Tower Rd',
+            city: 'Madurai',
+            district: 'Madurai',
+            latitude: 9.9252,
+            longitude: 78.1198,
+            estimated_distance_km: 4.2,
+            estimated_duration_min: 11,
+            branch_receiving_available: true,
+          },
+          multi_parcel_pickup: { additional_pending_pickups_count: 0 },
+        },
+      ],
+      linehaul_tasks: [],
+    }),
+    startTransportation: vi.fn().mockResolvedValue({ workflow_stage: 'IN_TRANSIT_TO_BRANCH' }),
   },
   deliveryConfirmationApi: {
     getPublicSession: vi.fn().mockResolvedValue({
@@ -79,5 +128,21 @@ describe('Customer & Receiver Lifecycle UI', () => {
     expect(screen.getByPlaceholderText('Enter 6-digit OTP')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Confirm Receipt/i })).toBeTruthy();
     expect(deliveryConfirmationApi.getPublicSession).toHaveBeenCalledWith('tok-test-123');
+  });
+
+  it('renders StageNextActionWorkspace Next Destination card and Start Delivery to Branch control', async () => {
+    render(<StageNextActionWorkspace />);
+    const destMatches = await screen.findAllByText(/Next Destination: Origin Branch/i);
+    expect(destMatches.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Madurai West Branch/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Branch Receiving Open/i)).toBeTruthy();
+    const startBtn = screen.getByRole('button', { name: /Start Delivery to Branch/i });
+    fireEvent.click(startBtn);
+    await waitFor(() =>
+      expect(lifecycleApi.startTransportation).toHaveBeenCalledWith(
+        'LF-2026-991001',
+        expect.objectContaining({ confirmed_acknowledgment: true }),
+      ),
+    );
   });
 });

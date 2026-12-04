@@ -59,6 +59,7 @@ class DispatchPolicy(Base):
     fairness_weight = Column(Float, default=0.10, server_default="0.10", nullable=False)
     allow_cross_branch = Column(Boolean, default=False, server_default=text("false"), nullable=False)
     allow_cross_company = Column(Boolean, default=False, server_default=text("false"), nullable=False)
+    allow_direct_delivery = Column(Boolean, default=False, server_default=text("false"), nullable=False)
     updated_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(

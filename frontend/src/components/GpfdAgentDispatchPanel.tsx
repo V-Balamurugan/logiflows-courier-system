@@ -55,14 +55,16 @@ export const GpfdAgentDispatchPanel: React.FC<GpfdAgentDispatchPanelProps> = ({ 
   const [demoLng, setDemoLng] = useState('80.2707');
   const [soundEnabled, setSoundEnabled] = useState(false);
   const gpsHeartbeatRef = useRef<any>(null);
+  const presenceSeqRef = useRef(0);
 
   const loadDispatchState = useCallback(async () => {
+    const seq = ++presenceSeqRef.current;
     try {
       const [availRes, offersRes] = await Promise.all([
         gpfdDispatchApi.getMyAvailability().catch(() => null),
         gpfdDispatchApi.getMyOffers(true).catch(() => ({ offers: [] })),
       ]);
-      if (availRes) setPresence(availRes);
+      if (availRes && seq === presenceSeqRef.current) setPresence(availRes);
       if (offersRes?.offers) setOffers(offersRes.offers);
     } catch {
       // ignore initial transition
@@ -112,6 +114,7 @@ export const GpfdAgentDispatchPanel: React.FC<GpfdAgentDispatchPanelProps> = ({ 
       if (typeof navigator === 'undefined' || !('geolocation' in navigator)) return;
       navigator.geolocation.getCurrentPosition(
         async (pos) => {
+          const seq = ++presenceSeqRef.current;
           try {
             const updated = await gpfdDispatchApi.updateMyLocation({
               latitude: pos.coords.latitude,
@@ -123,7 +126,9 @@ export const GpfdAgentDispatchPanel: React.FC<GpfdAgentDispatchPanelProps> = ({ 
               location_source: 'BROWSER_GPS',
               is_simulated: false,
             });
-            setPresence(updated);
+            if (seq === presenceSeqRef.current) {
+              setPresence(updated);
+            }
             onSyncCoords?.(pos.coords.latitude, pos.coords.longitude);
           } catch {
             // stay silent if backgrounded or outside TN
@@ -156,13 +161,16 @@ export const GpfdAgentDispatchPanel: React.FC<GpfdAgentDispatchPanelProps> = ({ 
   }, [offers]);
 
   const handleStateChange = async (nextState: string) => {
+    const seq = ++presenceSeqRef.current;
     setLoading(true);
     setErrorMsg(null);
     try {
       const updated = await gpfdDispatchApi.setMyAvailability({
         availability_state: nextState,
       });
-      setPresence(updated);
+      if (seq === presenceSeqRef.current) {
+        setPresence(updated);
+      }
       setStatusBanner(
         nextState === 'AVAILABLE'
           ? 'Operational status set to AVAILABLE. Real-time GPS & GPFD pickup offers active.'
@@ -177,6 +185,7 @@ export const GpfdAgentDispatchPanel: React.FC<GpfdAgentDispatchPanelProps> = ({ 
 
   const handleSubmitDemoCoords = async (e: React.FormEvent) => {
     e.preventDefault();
+    const seq = ++presenceSeqRef.current;
     setLoading(true);
     setErrorMsg(null);
     try {
@@ -190,7 +199,9 @@ export const GpfdAgentDispatchPanel: React.FC<GpfdAgentDispatchPanelProps> = ({ 
         location_source: 'DEMO_GPS_CONTROL',
         is_simulated: true,
       });
-      setPresence(updated);
+      if (seq === presenceSeqRef.current) {
+        setPresence(updated);
+      }
       onSyncCoords?.(lat, lng);
       setStatusBanner(`Demonstration GPS presence synced (${lat.toFixed(4)}, ${lng.toFixed(4)}).`);
     } catch (err) {

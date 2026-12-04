@@ -1565,11 +1565,87 @@ export const lifecycleApi = {
     const res = await api.get(`/lifecycle/parcels/${encodeURIComponent(trackingNumber)}/next-action`);
     return res.data;
   },
+  startPickupNavigation: async (
+    trackingNumber: string,
+    payload: { latitude?: number; longitude?: number } = {},
+  ) => {
+    const res = await api.post(`/lifecycle/parcels/${encodeURIComponent(trackingNumber)}/start-pickup-navigation`, payload);
+    return res.data;
+  },
+  confirmPickupArrival: async (
+    trackingNumber: string,
+    payload: { latitude?: number; longitude?: number; accuracy_m?: number } = {},
+  ) => {
+    const res = await api.post(`/lifecycle/parcels/${encodeURIComponent(trackingNumber)}/confirm-pickup-arrival`, payload);
+    return res.data;
+  },
+  verifyPickupQr: async (
+    trackingNumber: string,
+    payload: { qr_payload: string; latitude?: number; longitude?: number },
+  ) => {
+    const res = await api.post(`/lifecycle/parcels/${encodeURIComponent(trackingNumber)}/verify-pickup-qr`, payload);
+    return res.data;
+  },
   confirmPickup: async (
     trackingNumber: string,
-    payload: { qr_payload?: string; latitude?: number; longitude?: number; notes?: string },
+    payload: {
+      qr_payload?: string;
+      latitude?: number;
+      longitude?: number;
+      notes?: string;
+      confirmed_acknowledgment?: boolean;
+    },
   ) => {
     const res = await api.post(`/lifecycle/parcels/${encodeURIComponent(trackingNumber)}/confirm-pickup`, payload);
+    return res.data;
+  },
+  authorizeDirectDelivery: async (
+    trackingNumber: string,
+    payload: { authorize: boolean; reason?: string },
+  ) => {
+    const res = await api.post(`/lifecycle/parcels/${encodeURIComponent(trackingNumber)}/authorize-direct-delivery`, payload);
+    return res.data;
+  },
+  startTransportation: async (
+    trackingNumber: string,
+    payload: {
+      latitude?: number;
+      longitude?: number;
+      alternative_id?: string;
+      confirmed_acknowledgment?: boolean;
+      provider?: string;
+    } = {},
+  ) => {
+    const res = await api.post(`/lifecycle/parcels/${encodeURIComponent(trackingNumber)}/start-transportation`, payload);
+    return res.data;
+  },
+  confirmBranchArrival: async (
+    trackingNumber: string,
+    payload: { latitude?: number; longitude?: number } = {},
+  ) => {
+    const res = await api.post(`/lifecycle/parcels/${encodeURIComponent(trackingNumber)}/confirm-branch-arrival`, payload);
+    return res.data;
+  },
+  confirmReceiverArrival: async (
+    trackingNumber: string,
+    payload: { latitude?: number; longitude?: number } = {},
+  ) => {
+    const res = await api.post(`/lifecycle/parcels/${encodeURIComponent(trackingNumber)}/confirm-receiver-arrival`, payload);
+    return res.data;
+  },
+  verifyDeliveryQr: async (trackingNumber: string, payload: { qr_payload: string }) => {
+    const res = await api.post(`/lifecycle/parcels/${encodeURIComponent(trackingNumber)}/verify-delivery-qr`, payload);
+    return res.data;
+  },
+  optimizeMyPickups: async (payload: { latitude?: number; longitude?: number; objective?: string } = {}) => {
+    const res = await api.post('/lifecycle/agents/me/optimize-pickups', payload);
+    return res.data;
+  },
+  reportException: async (
+    trackingNumber: string,
+    payload: { exception_type: string; description: string; latitude?: number; longitude?: number },
+  ) => {
+    const res = await api.post(`/lifecycle/parcels/${encodeURIComponent(trackingNumber)}/report-exception`, payload);
     return res.data;
   },
   listPendingHandovers: async (branchId?: number) => {
@@ -1583,6 +1659,7 @@ export const lifecycleApi = {
     handover_type?: string;
     branch_id?: number;
     manifest_id?: number;
+    qr_payload?: string;
     latitude?: number;
     longitude?: number;
     notes?: string;

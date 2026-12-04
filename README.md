@@ -101,7 +101,7 @@ Use the quick 1-click buttons on the Login page or log in with these credentials
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, React Router v7, TanStack Query, Axios, Lucide React, Leaflet.js with OpenStreetMap.
 - **Backend:** Python 3.12+, FastAPI, SQLAlchemy 2.x, Pydantic v2, Alembic, PyJWT, Bcrypt, ReportLab, QRCode.
 - **Databases:** PostgreSQL 16 (Production) / SQLite with WAL & StaticPool (Local Dev / Pytest).
-- **Testing:** Pytest (Backend: 199 tests, 84.37% coverage), Vitest & RTL (Frontend: 62 tests across 13 files), Playwright (Multi-role automated lifecycle E2E verified on Chromium).
+- **Testing:** Pytest (Backend: 202 tests, 84.59% coverage), Vitest & RTL (Frontend: 63 tests across 13 files), Playwright (Multi-role automated lifecycle E2E verified on Chromium).
 - **Security & Quality:** pip-audit (0 vulnerabilities), npm audit (0 high/critical vulnerabilities), Oxlint (0 errors), tsc (0 errors).
 - **DevOps:** Docker Compose with automated one-shot migration service, Nginx reverse proxy with security headers (CSP, HSTS, X-Frame-Options), GitHub Actions CI.
 
@@ -143,21 +143,21 @@ Web application will be live at `http://localhost:5173`.
 cd backend
 .\venv\Scripts\pytest -v --cov=app --cov-report=term-missing
 ```
-*Current test suite: 181/181 tests passing (87% total coverage; auth, security, state machine, tenant isolation, Track & Custody atomicity, Tamil Nadu GIS, Dijkstra/A*/2-Opt/OR-Tools routing, multi-company ecosystem, and RBAC matrix).*
+*Current test suite: 202/202 tests passing (84.59% total coverage; auth, security, state machine, tenant isolation, Track & Custody atomicity, Tamil Nadu GIS, Dijkstra/A*/2-Opt/OR-Tools routing, multi-company ecosystem, GPFD dispatch, and staged pickup/navigation lifecycle).*
 
 ### Frontend Component Tests (Vitest)
 ```bash
 cd frontend
 npm test
 ```
-*Current test suite: 56/56 tests passing across 11 test files.*
+*Current test suite: 63/63 tests passing across 13 test files.*
 
 ### End-to-End User Journeys (Playwright)
 ```bash
 cd frontend
 npx playwright test
 ```
-*Current test suite: 66/66 tests passing across Desktop Chrome (22), Mobile Chrome (22), and Tablet (22).*
+*Verified Desktop Chrome Playwright suite: 28/28 tests passing (full 27-journey suite + multi-role automated lifecycle suite).*
 
 ### Security & Linter Verification
 ```bash
@@ -181,6 +181,16 @@ LogiFlows includes a bounded-wave, concurrency-safe **Geospatial Proximity-Based
 - **Weighted Scoring & Fairness:** Multi-criteria scoring (`0.40 ETA + 0.30 Workload + 0.20 Idle + 0.10 Fairness`) with batched OSRM `/table/v1/` (explicit `PROXIMITY_DEGRADED` fallback) and 6-level SHA-256 deterministic tie-breaking.
 - **Real-Time SSE Offers & Atomic Finalization:** Mask-before-confirm PII protection, idempotent `ACCEPT` (`ACCEPTED_PENDING_CONFIRMATION`) & neutral `DECLINE`, wave finalization with savepoint fallback and `uq_active_parcel_assignment`, plus live customer & manager visibility.
 - Full technical guide: [`docs/GPFD_AUTO_DISPATCH.md`](docs/GPFD_AUTO_DISPATCH.md).
+
+---
+
+## 🧭 Secure Pickup Confirmation, Destination Selection & Live Navigation
+
+LogiFlows enforces explicit, stage-gated physical custody and embedded live navigation inside the Driver Desk:
+- **Staged Pickup Confirmation:** Delivery agents advance explicitly from `Start Navigation to Sender` → `I Have Reached the Pickup Location` → `Scan Parcel QR` → `I Have Picked Up the Parcel` (blocking duplicate submissions with `409 Conflict` and blocking post-pickup cancellation with `409 Conflict`).
+- **Automatic Next-Destination Selection:** Defaults collected shipments to **Next Destination: Origin Branch** (same-city parcels never bypass branches unless all direct-delivery policy, service, weight, coordinate, and vehicle gates pass), or routes to **Receiver Location** for last-mile/authorized direct deliveries and **Next Pickup** for multi-pickup batches (`/api/v1/lifecycle/agents/me/optimize-pickups`).
+- **Explicit Transportation & Embedded Cockpit:** Agents acknowledge `Start Delivery to Branch` / `Start Delivery to Receiver` before transit begins, then operate inside the embedded dark navigation cockpit (`LiveNavigationPanel`) with Leaflet OSM controls (`Recenter Map`, `Follow Current Location`, `View Complete Route`), alternative road routes, turn-by-turn steps, GPS health checks, and automatic deviation rerouting.
+- Lifecycle guide: [`docs/AUTOMATED_COURIER_LIFECYCLE.md`](docs/AUTOMATED_COURIER_LIFECYCLE.md).
 
 ```bash
 # Run GPFD durable dispatch worker standalone

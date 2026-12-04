@@ -67,3 +67,20 @@ flowchart LR
 - Backend creates a high-entropy `DeliveryConfirmationSession.session_token`, issues a cryptographically random 6-digit OTP (`secrets.randbelow`), stores only its keyed `HMAC-SHA256` digest (`otp_hash`), and dispatches the OTP strictly to the receiver's registered contact (`DELIVERY_OTP` category is filtered from staff/agent notification endpoints).
 - Receiver opens `/confirm-delivery/{token}`, verifies the 6-digit OTP (max 5 attempts, 300s expiry, 30s resend cooldown), draws handwritten acknowledgment signature on touchscreen/mouse/stylus canvas, and confirms receipt.
 - `DeliveryConfirmationService.verify_and_complete_delivery` atomically records `ProofOfDelivery` (with SHA-256 `signature_hash`), appends a hash-chained `DELIVERY_CONFIRMATION` `CustodyScan`, transitions parcel to `DELIVERED`, completes active assignments/route stops/journey legs, releases agent workload slots, and blocks session replay (`HTTP 409`).
+
+---
+
+## Secure Pickup Confirmation, Automatic Next-Destination Selection & Live Delivery Navigation
+
+1. **Staged Driver Execution Workflow (`DeliveryAssignment.workflow_stage`):**
+   - `ASSIGNED` → `EN_ROUTE_TO_PICKUP` (`Start Navigation to Sender`) → `ARRIVED_AT_PICKUP` (`I Have Reached the Pickup Location`, proximity arrival only — never auto-collects) → `PICKUP_VERIFIED` (`Scan Parcel QR`, HMAC + tenant + assignment + custody + replay validation) → `READY_FOR_TRANSPORT` (`I Have Picked Up the Parcel` with explicit physical custody acknowledgment and `409 Conflict` duplicate rejection) → `IN_TRANSIT_TO_BRANCH` / `OUT_FOR_DELIVERY` (`Start Delivery to Branch` / `Start Delivery to Receiver`) → `ARRIVED_AT_BRANCH` / `ARRIVED_AT_RECEIVER` → `BRANCH_HANDOVER_PENDING` / `DELIVERY_VERIFICATION_PENDING` → `RECEIVED_AT_BRANCH` / `DELIVERED`.
+2. **Automatic Next-Destination Selection Engine (`resolve_next_destination`):**
+   - **Scenario A (Default — Branch-First Inbound):** Routes collected parcels to `Origin Branch` even when sender and receiver are in the same city.
+   - **Scenario B (Strictly Policy-Gated Direct Delivery):** Routes directly to `Receiver Location` only when ALL safety gates pass (`DispatchPolicy.allow_direct_delivery`, `Parcel.direct_delivery_authorized`, eligible express/same-day/overnight service, valid Tamil Nadu coordinates, weight ≤ 25 kg, and vehicle/route eligibility).
+   - **Scenario C (Last-Mile Delivery After Branch Dispatch):** Automatically sets next destination to `Receiver Location` for `BRANCH_TO_LAST_MILE_AGENT` assignments with `Start Delivery to Receiver`.
+   - **Scenario D (Multi-Parcel Pickup Sequencing):** Recommends `NAVIGATE_TO_NEXT_PICKUP` when additional `ASSIGNED` pickup tasks remain, with `/api/v1/lifecycle/agents/me/optimize-pickups` re-sequencing remaining uncollected pickups by nearest road order.
+3. **Embedded Google Maps-Style Live Navigation (`LiveNavigationPanel` + `LeafletMap`):**
+   - Dark cockpit navigation HUD (`#030407` / `#1558C9` / `#D4FF24`), active road polyline and alternative route comparison (`20s` timeout / explicit `live_traffic_aware: False` honesty), turn-by-turn maneuver instructions, GPS accuracy/freshness monitoring, `Recenter Map` / `Follow Current Location` / `View Complete Route` viewport controls, `Retry Route Calculation`, and `Report Delivery Issue`.
+   - Automatic off-route detection (`route_deviation_service.evaluate_deviation_and_maybe_reroute`) recalculates the active leg while preserving destination stops and completed stops, and retains valid previous geometry if OSRM fails.
+4. **Database Migration:**
+   - Schema additions delivered in Alembic revision `8b3c2d9e1a44_pickup_destination_navigation_workflow.py` (`revises: 7ad1ede79338`).

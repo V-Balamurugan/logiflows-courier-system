@@ -153,7 +153,7 @@ class DeliveryConfirmationService:
             db.query(DeliveryAssignment)
             .filter(
                 DeliveryAssignment.parcel_id == parcel.id,
-                DeliveryAssignment.assignment_type == AssignmentType.LAST_MILE,
+                DeliveryAssignment.assignment_type.in_([AssignmentType.LAST_MILE, AssignmentType.PICKUP]),
                 DeliveryAssignment.status.in_([AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS]),
             )
             .order_by(DeliveryAssignment.id.desc())
@@ -161,6 +161,8 @@ class DeliveryConfirmationService:
         )
         if current_user.role == UserRole.DELIVERY_AGENT and active_assign and active_assign.employee_id != current_user.id:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the assigned delivery agent can initiate delivery confirmation")
+        if active_assign:
+            active_assign.workflow_stage = "DELIVERY_VERIFICATION_PENDING"
 
         route_stop = (
             db.query(RouteStop)
@@ -436,7 +438,7 @@ class DeliveryConfirmationService:
             if rs:
                 rs.status = RouteStopStatus.COMPLETED
                 rs.completed_at = now
-                rs.actual_arrival = rs.actual_arrival or now
+                rs.arrived_at = rs.arrived_at or now
                 route_id = rs.route_id
                 route = db.query(DeliveryRoute).filter(DeliveryRoute.id == rs.route_id).first()
                 if route:
@@ -516,7 +518,16 @@ class DeliveryConfirmationService:
         )
         for assign in active_assigns:
             assign.status = AssignmentStatus.COMPLETED
+            assign.workflow_stage = "DELIVERED"
             assign.completed_at = now
+            if assign.active_route_id:
+                r_obj = db.query(DeliveryRoute).filter(DeliveryRoute.id == assign.active_route_id).first()
+                if r_obj:
+                    r_obj.status = RouteStatus.COMPLETED
+                    r_obj.is_active_dispatch = False
+                    r_obj.completed_at = now
+                    r_obj.remaining_distance_km = 0.0
+                    r_obj.remaining_duration_min = 0.0
             if assign.employee_id:
                 pres = db.query(AgentPresence).filter(AgentPresence.user_id == assign.employee_id).first()
                 if pres:

@@ -340,10 +340,10 @@ def test_madurai_to_coimbatore_complete_automated_lifecycle(db_session, client):
     assert dr_pickup.dispatch_status == "ASSIGNED"
     winner_agent = next(a for a in env["pickup_agents"] if a.id == dr_pickup.winning_agent_id)
 
-    # 3. Winner sees Next Action -> confirms pickup via QR -> zero duplicate CustodyScans
+    # 3. Winner sees Next Action (START_NAVIGATION_TO_SENDER) -> confirms pickup via QR -> zero duplicate CustodyScans
     na1 = client.get(f"/api/v1/lifecycle/parcels/{tn}/next-action", headers=_auth(winner_agent))
     assert na1.status_code == 200
-    assert na1.json()["action_code"] == "CONFIRM_PICKUP_FROM_SENDER"
+    assert na1.json()["action_code"] == "START_NAVIGATION_TO_SENDER"
 
     conf_pk = client.post(
         f"/api/v1/lifecycle/parcels/{tn}/confirm-pickup",
@@ -354,6 +354,15 @@ def test_madurai_to_coimbatore_complete_automated_lifecycle(db_session, client):
     assert conf_pk.json()["parcel_status"] == "PICKED_UP"
     assert conf_pk.json()["next_step"] == "DELIVER_TO_ORIGIN_BRANCH"
     assert db_session.query(CustodyScan).filter(CustodyScan.parcel_id == pid).count() == 1
+
+    # Explicitly start transportation toward Origin Branch
+    start_br = client.post(
+        f"/api/v1/lifecycle/parcels/{tn}/start-transportation",
+        headers=_auth(winner_agent),
+        json={"latitude": 9.9255, "longitude": 78.1201, "confirmed_acknowledgment": True},
+    )
+    assert start_br.status_code == 200
+    assert start_br.json()["workflow_stage"] == "IN_TRANSIT_TO_BRANCH"
 
     # 4. Agent initiates Origin Branch handover; self-confirmation is REJECTED (403); Manager confirms cleanly
     ho_init = client.post(

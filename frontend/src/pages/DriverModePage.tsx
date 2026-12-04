@@ -497,7 +497,18 @@ export const DriverModePage: React.FC = () => {
 
       {/* Stage-Aware Single Next Required Action Card (Pickup -> Origin Branch -> Collection -> OTP Confirmation) */}
       <StageNextActionWorkspace
-        currentCoords={currentCoords ? { latitude: currentCoords.latitude, longitude: currentCoords.longitude } : null}
+        currentCoords={
+          currentCoords
+            ? {
+                latitude: currentCoords.latitude,
+                longitude: currentCoords.longitude,
+                accuracy: currentCoords.accuracy,
+                lastPing: currentCoords.lastPing,
+              }
+            : null
+        }
+        gpsWarning={gpsWarning}
+        isOffline={isOffline}
         onTaskUpdated={loadDriverRoute}
       />
 

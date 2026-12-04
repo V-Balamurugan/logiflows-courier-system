@@ -13,6 +13,7 @@ test.describe('End-to-End Automated Courier Lifecycle Visual & Multi-Role Suite'
   test('Customer Homepage (EN/TA + 6 steps), Booking, Dispatch, Driver Next-Action, Handover & Receiver OTP Confirmation', async ({
     browser,
   }) => {
+    test.setTimeout(90_000);
     const contextCustomer = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await contextCustomer.newPage();
 
@@ -200,12 +201,30 @@ test.describe('End-to-End Automated Courier Lifecycle Visual & Multi-Role Suite'
     await expect(agentPage.locator(`text=${tn}`).first()).toBeVisible({ timeout: 15000 });
     await agentPage.screenshot({ path: `${SHOT_DIR}/03_agent_next_action_pickup.png`, fullPage: true });
 
-    await agentPage.locator('button:has-text("Confirm Pickup from Sender")').first().click();
-    await expect(agentPage.locator('button:has-text("Handover to Origin Branch")')).toBeVisible({ timeout: 15000 });
+    // Staged pickup confirmation: Start Navigation -> Reached Pickup -> Scan QR -> I Have Picked Up -> Start Delivery to Branch -> Reached Branch -> Handover
+    await agentPage.locator('button:has-text("Start Navigation to Sender")').first().click();
+    await expect(agentPage.locator('button:has-text("I Have Reached the Pickup Location")')).toBeVisible({ timeout: 15000 });
+    await agentPage.locator('button:has-text("I Have Reached the Pickup Location")').first().click();
+
+    await expect(agentPage.locator('button:has-text("Scan Parcel QR")')).toBeVisible({ timeout: 15000 });
+    await agentPage.locator('button:has-text("Scan Parcel QR")').first().click();
+
+    await expect(agentPage.locator('button:has-text("I Have Picked Up the Parcel")')).toBeVisible({ timeout: 15000 });
+    await agentPage.locator('button:has-text("I Have Picked Up the Parcel")').first().click();
+
+    await expect(agentPage.locator('text=Next Destination: Origin Branch').first()).toBeVisible({ timeout: 15000 });
+    await expect(agentPage.locator('button:has-text("Start Delivery to Branch")').first()).toBeVisible({ timeout: 15000 });
     await agentPage.screenshot({ path: `${SHOT_DIR}/04_agent_deliver_to_origin_branch.png`, fullPage: true });
 
-    await agentPage.locator('button:has-text("Handover to Origin Branch")').first().click();
-    await expect(agentPage.locator('text=Two-party custody active')).toBeVisible({ timeout: 15000 });
+    await agentPage.locator('button:has-text("Start Delivery to Branch")').first().click();
+    await expect(agentPage.locator('button:has-text("I Have Reached the Branch")').first()).toBeVisible({ timeout: 15000 });
+    await agentPage.screenshot({ path: `${SHOT_DIR}/04b_agent_live_nav_to_branch.png`, fullPage: true });
+
+    await agentPage.locator('button:has-text("I Have Reached the Branch")').first().click();
+    await expect(agentPage.locator('button:has-text("Hand Over Parcel to Branch")').first()).toBeVisible({ timeout: 15000 });
+
+    await agentPage.locator('button:has-text("Hand Over Parcel to Branch")').first().click();
+    await expect(agentPage.locator('text=Waiting for Branch Receipt Confirmation').first()).toBeVisible({ timeout: 15000 });
 
     // 4. Separate Madurai Manager browser session opens QR Scanner -> confirms incoming two-party handover
     const mgrCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });

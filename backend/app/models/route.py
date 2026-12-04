@@ -76,6 +76,7 @@ class DeliveryRoute(Base):
     completed_stops = Column(Integer, default=0, nullable=False)
     route_geometry = Column(Text, nullable=True)
     planned_polyline = Column(Text, nullable=True)
+    navigation_steps_json = Column(Text, nullable=True)
     optimization_summary = Column(Text, nullable=True)  # JSON formatted metadata
     notes = Column(Text, nullable=True)
     version_id = Column(Integer, default=1, nullable=False)

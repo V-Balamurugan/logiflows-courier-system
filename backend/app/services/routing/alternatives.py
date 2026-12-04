@@ -171,6 +171,8 @@ def compute_alternative_road_routes(
                                     "distance_basis": "PROVIDER_ROAD",
                                     "data_source": data_source,
                                     "confidence": 0.96,
+                                    "live_traffic_aware": False,
+                                    "traffic_note": "Road geometry and posted speeds used (no live traffic provider)",
                                 }
                             )
             except Exception as exc:
@@ -220,6 +222,8 @@ def compute_alternative_road_routes(
                     "distance_basis": "ROAD_ESTIMATE",
                     "data_source": data_source,
                     "confidence": 0.82,
+                    "live_traffic_aware": False,
+                    "traffic_note": "Road corridor speed estimate used (no live traffic provider)",
                 }
             )
         else:
@@ -295,6 +299,8 @@ def compute_alternative_road_routes(
                             "distance_basis": "ROAD_ESTIMATE",
                             "data_source": data_source,
                             "confidence": 0.85,
+                            "live_traffic_aware": False,
+                            "traffic_note": "TN corridor highway graph estimate used (no live traffic provider)",
                         }
                     )
 

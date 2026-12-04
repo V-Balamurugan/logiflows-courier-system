@@ -14,11 +14,50 @@ from app.services.lifecycle_service import LifecycleService
 router = APIRouter(prefix="/lifecycle", tags=["Automated Courier Lifecycle"])
 
 
+class LocationActionRequest(BaseModel):
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    accuracy_m: Optional[float] = None
+
+
+class VerifyQrRequest(BaseModel):
+    qr_payload: str = Field(..., min_length=3)
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+
+
 class ConfirmPickupRequest(BaseModel):
     qr_payload: Optional[str] = None
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     notes: Optional[str] = None
+    confirmed_acknowledgment: bool = True
+
+
+class AuthorizeDirectDeliveryRequest(BaseModel):
+    authorize: bool = True
+    reason: Optional[str] = Field(None, max_length=255)
+
+
+class StartTransportationRequest(BaseModel):
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    alternative_id: Optional[str] = None
+    confirmed_acknowledgment: bool = True
+    provider: str = "auto"
+
+
+class OptimizePickupsRequest(BaseModel):
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    objective: str = "FASTEST"
+
+
+class ReportExceptionRequest(BaseModel):
+    exception_type: str = Field(..., min_length=3, max_length=64)
+    description: str = Field(..., min_length=3, max_length=2000)
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
 
 
 class InitiateHandoverRequest(BaseModel):
@@ -26,6 +65,7 @@ class InitiateHandoverRequest(BaseModel):
     handover_type: str = "PICKUP_TO_ORIGIN_BRANCH"
     branch_id: Optional[int] = None
     manifest_id: Optional[int] = None
+    qr_payload: Optional[str] = None
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     notes: Optional[str] = None
@@ -70,6 +110,59 @@ def get_parcel_next_action(
     return LifecycleService.get_parcel_next_action(db, current_user, tracking_number)
 
 
+@router.post("/parcels/{tracking_number}/start-pickup-navigation", response_model=Dict[str, Any])
+def start_pickup_navigation(
+    tracking_number: str,
+    payload: LocationActionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Begin pickup navigation from agent current GPS to sender pickup location."""
+    return LifecycleService.start_pickup_navigation(
+        db,
+        current_user,
+        tracking_number,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+    )
+
+
+@router.post("/parcels/{tracking_number}/confirm-pickup-arrival", response_model=Dict[str, Any])
+def confirm_pickup_arrival(
+    tracking_number: str,
+    payload: LocationActionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Record sender doorstep arrival timestamp & GPS proximity without confirming parcel collection."""
+    return LifecycleService.confirm_pickup_arrival(
+        db,
+        current_user,
+        tracking_number,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+        accuracy_m=payload.accuracy_m,
+    )
+
+
+@router.post("/parcels/{tracking_number}/verify-pickup-qr", response_model=Dict[str, Any])
+def verify_pickup_qr(
+    tracking_number: str,
+    payload: VerifyQrRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Verify parcel QR authenticity, assignment ownership, custody, and replay protection prior to pickup confirmation."""
+    return LifecycleService.verify_pickup_qr(
+        db,
+        current_user,
+        tracking_number,
+        qr_payload=payload.qr_payload,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+    )
+
+
 @router.post("/parcels/{tracking_number}/confirm-pickup", response_model=Dict[str, Any])
 def confirm_pickup_from_sender(
     tracking_number: str,
@@ -77,7 +170,7 @@ def confirm_pickup_from_sender(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_staff),
 ):
-    """Confirm physical parcel pickup via QR scan and switch task guidance to Origin Branch drop-off."""
+    """Confirm physical parcel pickup via QR scan, record custody, and resolve the next authorized destination."""
     return LifecycleService.confirm_pickup_from_sender(
         db,
         current_user,
@@ -86,6 +179,129 @@ def confirm_pickup_from_sender(
         latitude=payload.latitude,
         longitude=payload.longitude,
         notes=payload.notes,
+        confirmed_acknowledgment=payload.confirmed_acknowledgment,
+    )
+
+
+@router.post("/parcels/{tracking_number}/authorize-direct-delivery", response_model=Dict[str, Any])
+def authorize_direct_delivery(
+    tracking_number: str,
+    payload: AuthorizeDirectDeliveryRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_manager),
+):
+    """Manager/Admin policy gate to authorize or revoke direct Sender->Receiver delivery when permitted."""
+    return LifecycleService.authorize_direct_delivery(
+        db,
+        current_user,
+        tracking_number,
+        authorize=payload.authorize,
+        reason=payload.reason,
+    )
+
+
+@router.post("/parcels/{tracking_number}/start-transportation", response_model=Dict[str, Any])
+def start_transportation(
+    tracking_number: str,
+    payload: StartTransportationRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Explicitly begin parcel transportation toward the assigned Origin Branch or Receiver Location."""
+    return LifecycleService.start_transportation(
+        db,
+        current_user,
+        tracking_number,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+        alternative_id=payload.alternative_id,
+        confirmed_acknowledgment=payload.confirmed_acknowledgment,
+        provider=payload.provider,
+    )
+
+
+@router.post("/parcels/{tracking_number}/confirm-branch-arrival", response_model=Dict[str, Any])
+def confirm_branch_arrival(
+    tracking_number: str,
+    payload: LocationActionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Record delivery agent arrival at Origin Branch without skipping two-party branch receipt verification."""
+    return LifecycleService.confirm_branch_arrival(
+        db,
+        current_user,
+        tracking_number,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+    )
+
+
+@router.post("/parcels/{tracking_number}/confirm-receiver-arrival", response_model=Dict[str, Any])
+def confirm_receiver_arrival(
+    tracking_number: str,
+    payload: LocationActionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Record delivery agent arrival at receiver location before secure QR/OTP/signature confirmation."""
+    return LifecycleService.confirm_receiver_arrival(
+        db,
+        current_user,
+        tracking_number,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+    )
+
+
+@router.post("/parcels/{tracking_number}/verify-delivery-qr", response_model=Dict[str, Any])
+def verify_delivery_qr(
+    tracking_number: str,
+    payload: VerifyQrRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Verify parcel QR and active delivery custody before initiating receiver OTP confirmation."""
+    return LifecycleService.verify_delivery_qr(
+        db,
+        current_user,
+        tracking_number,
+        qr_payload=payload.qr_payload,
+    )
+
+
+@router.post("/agents/me/optimize-pickups", response_model=Dict[str, Any])
+def optimize_my_pickups(
+    payload: OptimizePickupsRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Optimize multi-parcel pickup stop sequence and subsequent Origin Branch drop-off."""
+    return LifecycleService.optimize_my_pickups(
+        db,
+        current_user,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+        objective=payload.objective,
+    )
+
+
+@router.post("/parcels/{tracking_number}/report-exception", response_model=Dict[str, Any])
+def report_parcel_exception(
+    tracking_number: str,
+    payload: ReportExceptionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Report operational delivery/routing/GPS exception while preserving verified custody & state."""
+    return LifecycleService.report_parcel_exception(
+        db,
+        current_user,
+        tracking_number,
+        exception_type=payload.exception_type,
+        description=payload.description,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
     )
 
 
@@ -95,7 +311,7 @@ def initiate_two_party_handover(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_staff),
 ):
-    """Initiate a two-party physical parcel handover (awaiting recipient QR acknowledgment)."""
+    """Initiate a two-party physical parcel handover request (awaiting recipient QR acknowledgment)."""
     ho = LifecycleService.initiate_handover(
         db,
         current_user,
@@ -103,6 +319,7 @@ def initiate_two_party_handover(
         handover_type=payload.handover_type,
         branch_id=payload.branch_id,
         manifest_id=payload.manifest_id,
+        qr_payload=payload.qr_payload,
         latitude=payload.latitude,
         longitude=payload.longitude,
         notes=payload.notes,

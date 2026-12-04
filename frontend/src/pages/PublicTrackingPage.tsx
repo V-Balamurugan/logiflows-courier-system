@@ -346,21 +346,21 @@ export const PublicTrackingPage: React.FC = () => {
               </span>
               <span className="text-[11px] text-[var(--ink-muted)]">
                 {data.status === 'BOOKED'
-                  ? 'We are finding a nearby pickup agent for your parcel.'
+                  ? 'Your parcel is booked. We are finding a nearby pickup agent.'
                   : data.status === 'PICKUP_SCHEDULED'
-                    ? 'A pickup agent is on the way to collect your parcel.'
+                    ? 'Your pickup agent has been assigned and is on the way.'
                     : data.status === 'PICKED_UP'
-                      ? 'Your parcel has been collected and is heading to our branch.'
+                      ? 'Your parcel has been collected successfully and is on its way to the local courier branch.'
                       : data.status === 'AT_ORIGIN_BRANCH' || data.status === 'SORTED'
-                        ? 'Your parcel is at our origin branch preparing for dispatch.'
+                        ? 'Your parcel has arrived at the courier branch.'
                         : data.status === 'IN_TRANSIT' || data.status === 'AT_ORIGIN_HUB' || data.status === 'AT_DESTINATION_HUB'
-                          ? 'Your parcel is travelling safely toward its destination city.'
+                          ? 'Your parcel is travelling to the destination city.'
                           : data.status === 'AT_DESTINATION_BRANCH'
-                            ? 'Arrived at the destination branch and ready for delivery.'
+                            ? 'Your parcel has arrived at the destination courier branch.'
                             : data.status === 'OUT_FOR_DELIVERY'
-                              ? 'Out for delivery! Our delivery partner is on the way.'
+                              ? 'Your parcel is out for delivery.'
                               : data.status === 'DELIVERED'
-                                ? 'Delivered safely and confirmed by the receiver.'
+                                ? 'Your parcel has been delivered successfully.'
                                 : 'Our local team is actively coordinating your shipment.'}
               </span>
             </div>

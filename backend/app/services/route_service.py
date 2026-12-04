@@ -646,6 +646,19 @@ class RouteService:
             )
             for s in ordered_stops
         ]
+        nav_steps: List[Dict[str, Any]] = []
+        nav_alts: List[Dict[str, Any]] = []
+        if getattr(route, "navigation_steps_json", None):
+            try:
+                nav_blob = json.loads(route.navigation_steps_json)
+                if isinstance(nav_blob, dict):
+                    nav_steps = nav_blob.get("steps") or []
+                    nav_alts = nav_blob.get("alternatives") or []
+                elif isinstance(nav_blob, list):
+                    nav_steps = nav_blob
+            except Exception:
+                pass
+
         return DeliveryRouteResponse(
             id=route.id,
             route_code=route.route_code,
@@ -678,12 +691,18 @@ class RouteService:
             completed_stops=route.completed_stops,
             geometry_points=RouteService._parse_geometry(route.route_geometry),
             planned_polyline=route.planned_polyline,
+            navigation_steps=nav_steps,
+            alternatives=nav_alts,
             optimization_summary=route.optimization_summary,
             current_latitude=route.current_latitude,
             current_longitude=route.current_longitude,
             last_telemetry_at=route.last_telemetry_at,
             eta_source=route.eta_source,
             eta_calculated_at=route.eta_calculated_at,
+            current_eta_ist=route_deviation_service.format_ist_iso(route.current_eta_at),
+            remaining_distance_km=float(route.remaining_distance_km if route.remaining_distance_km is not None else route.total_distance_km),
+            remaining_duration_min=float(route.remaining_duration_min if route.remaining_duration_min is not None else route.estimated_duration_min),
+            deviation_status=route.deviation_status,
             notes=route.notes,
             version_id=route.version_id,
             idempotency_key=route.idempotency_key,
@@ -2296,6 +2315,8 @@ class RouteService:
             },
         )
 
+        nav_prog = route_deviation_service.compute_navigation_progress(route, telemetry.latitude, telemetry.longitude)
+
         return DriverTelemetryResponse(
             route_id=route.id,
             current_latitude=telemetry.latitude,
@@ -2317,6 +2338,11 @@ class RouteService:
             route_version=int(route.version_id or 1),
             telemetry_source=loc_record.telemetry_source,
             is_simulated=bool(loc_record.is_simulated),
+            current_direction=nav_prog.get("current_direction"),
+            next_turn_instruction=nav_prog.get("next_turn_instruction"),
+            distance_to_next_turn_m=nav_prog.get("distance_to_next_turn_m"),
+            route_progress_pct=float(nav_prog.get("route_progress_pct") or 0.0),
+            accuracy_m=telemetry.accuracy_m,
         )
 
     @staticmethod
