@@ -304,12 +304,14 @@ export interface DeliveryAssignment {
   employee_id: number;
   vehicle_id?: number;
   assignment_type: AssignmentType;
+  assignment_source?: string;
   status: AssignmentStatus;
   notes?: string;
   assigned_at: string;
   completed_at?: string;
   employee_name?: string;
   tracking_number?: string;
+  parcel_status?: string;
   vehicle_number?: string;
 }
 
@@ -420,6 +422,9 @@ export interface DispatchSuggestionsResponse {
   tracking_number: string;
   parcel_weight_kg: number;
   parcel_volume_cbm: number;
+  parcel_status?: string;
+  recommended_assignment_type?: AssignmentType;
+  active_dispatch_status?: string;
   branch_id: number;
   branch_name: string;
   suggested_employees: EmployeeSuggestion[];

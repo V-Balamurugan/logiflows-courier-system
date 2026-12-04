@@ -1,10 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { GpfdAgentDispatchPanel } from '../components/GpfdAgentDispatchPanel';
 import { GpfdManagerDispatchTab } from '../components/GpfdManagerDispatchTab';
 import { GpfdPolicySettingsPanel } from '../components/GpfdPolicySettingsPanel';
+import { AssignmentsPage } from '../pages/AssignmentsPage';
 import * as AuthContext from '../contexts/AuthContext';
-import { gpfdDispatchApi } from '../api';
+import * as CompanyContext from '../contexts/CompanyContext';
+import { assignmentApi, employeeApi, gpfdDispatchApi, parcelApi, vehicleApi } from '../api';
 
 vi.mock('leaflet', () => ({
   default: {
@@ -33,6 +36,22 @@ vi.mock('../api', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
   return {
     ...actual,
+    assignmentApi: {
+      list: vi.fn(),
+      getSuggestions: vi.fn(),
+      create: vi.fn(),
+      updateStatus: vi.fn(),
+      cancel: vi.fn(),
+    },
+    parcelApi: {
+      list: vi.fn(),
+    },
+    employeeApi: {
+      list: vi.fn(),
+    },
+    vehicleApi: {
+      list: vi.fn(),
+    },
     geographyApi: {
       getTamilNaduBoundary: vi.fn().mockResolvedValue(null),
     },
@@ -283,5 +302,149 @@ describe('GPFD Auto-Dispatch UI Workflows', () => {
       expect(mockedApi.updatePolicy).toHaveBeenCalled();
     });
     expect(await screen.findByText(/Saved GPFD Dispatch Policy v2/i)).toBeInTheDocument();
+  });
+
+  it('Pickups and Deliveries page loads assignable parcels without invalid empty status, auto-selects PICKUP type, and creates manual assignment', async () => {
+    vi.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      user: { id: 2, role: 'BRANCH_MANAGER', full_name: 'Chennai Mgr', organization_id: 1, branch_id: 10 },
+      isAuthenticated: true,
+      loading: false,
+      login: vi.fn(),
+      logout: vi.fn(),
+    } as any);
+    vi.spyOn(CompanyContext, 'useCompany').mockReturnValue({
+      authorizedCompanies: [],
+      selectedOrganizationId: 1,
+      activeCompany: null,
+      branches: [{ id: 10, organization_id: 1, branch_name: 'Chennai Egmore', city: 'Chennai' } as any],
+      selectedBranchId: 'ALL',
+      contextVersion: 1,
+      switching: false,
+      switchCompany: vi.fn(),
+      switchBranch: vi.fn(),
+      refreshContext: vi.fn(),
+    });
+
+    (assignmentApi.list as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+    (parcelApi.list as ReturnType<typeof vi.fn>).mockResolvedValue([
+      {
+        id: 701,
+        tracking_number: 'LF-2026-MAN701',
+        origin_branch_id: 10,
+        dest_branch_id: 10,
+        sender_city: 'Chennai',
+        receiver_name: 'Arjun Nair',
+        receiver_city: 'Chennai',
+        weight_kg: 2.5,
+        delivery_status: 'BOOKED',
+      },
+    ]);
+    (employeeApi.list as ReturnType<typeof vi.fn>).mockResolvedValue([
+      {
+        id: 301,
+        full_name: 'Karthik Agent',
+        email: 'karthik@logiflows.in',
+        role: 'DELIVERY_AGENT',
+        organization_id: 1,
+        branch_id: 10,
+        availability_status: 'AVAILABLE',
+        is_active: true,
+      },
+    ]);
+    (vehicleApi.list as ReturnType<typeof vi.fn>).mockResolvedValue([
+      {
+        id: 401,
+        organization_id: 1,
+        branch_id: 10,
+        vehicle_number: 'TN02MK401',
+        vehicle_type: 'BIKE',
+        max_weight_kg: 30,
+        status: 'AVAILABLE',
+        is_active: true,
+      },
+    ]);
+    (assignmentApi.getSuggestions as ReturnType<typeof vi.fn>).mockResolvedValue({
+      parcel_id: 701,
+      tracking_number: 'LF-2026-MAN701',
+      parcel_weight_kg: 2.5,
+      parcel_volume_cbm: 0.01,
+      parcel_status: 'BOOKED',
+      recommended_assignment_type: 'PICKUP',
+      active_dispatch_status: 'OFFERING',
+      branch_id: 10,
+      branch_name: 'Chennai Egmore',
+      suggested_employees: [
+        {
+          employee_id: 301,
+          full_name: 'Karthik Agent',
+          active_assignments: 0,
+          max_capacity: 10,
+          workload_utilization_pct: 0,
+          is_available: true,
+          score: 100,
+          explanation: 'Agent Karthik Agent has 0/10 active tasks',
+        },
+      ],
+      suggested_vehicles: [
+        {
+          vehicle_id: 401,
+          vehicle_number: 'TN02MK401',
+          vehicle_type: 'BIKE',
+          max_weight_kg: 30,
+          parcel_weight_kg: 2.5,
+          weight_utilization_pct: 8.33,
+          fits_capacity: true,
+          score: 58.3,
+          explanation: 'Capacity 30kg',
+        },
+      ],
+      summary_recommendation: 'Optimal match: Karthik Agent',
+    });
+    (assignmentApi.create as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: 88,
+      parcel_id: 701,
+      employee_id: 301,
+      vehicle_id: 401,
+      assignment_type: 'PICKUP',
+      assignment_source: 'MANUAL_ASSIGNMENT',
+      status: 'ASSIGNED',
+      tracking_number: 'LF-2026-MAN701',
+      employee_name: 'Karthik Agent',
+      vehicle_number: 'TN02MK401',
+      assigned_at: new Date().toISOString(),
+    });
+
+    render(
+      <MemoryRouter>
+        <AssignmentsPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(parcelApi.list).toHaveBeenCalledWith();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Create Assignment/i }));
+    const parcelSelect = await screen.findByLabelText('Select Consignment');
+    fireEvent.change(parcelSelect, { target: { value: '701' } });
+
+    expect(await screen.findByText(/Parallel GPFD Auto-Dispatch is currently/i)).toBeInTheDocument();
+    const typeSelect = screen.getByLabelText('Assignment Type') as HTMLSelectElement;
+    await waitFor(() => {
+      expect(typeSelect.value).toBe('PICKUP');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Assignment & Dispatch/i }));
+    await waitFor(() => {
+      expect(assignmentApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          parcel_id: 701,
+          employee_id: 301,
+          vehicle_id: 401,
+          assignment_type: 'PICKUP',
+        }),
+      );
+    });
+    expect(await screen.findByText(/Assigned LF-2026-MAN701 to Karthik Agent \(PICKUP\)/i)).toBeInTheDocument();
   });
 });

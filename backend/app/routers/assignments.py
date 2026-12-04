@@ -13,25 +13,19 @@ from app.schemas.assignment import (
 from app.models.user import User
 from app.models.enums import AssignmentStatus
 from app.services.assignment_service import AssignmentService
-from app.dependencies.auth_deps import require_branch_manager_or_higher, require_staff, get_current_user
+from app.dependencies.auth_deps import require_branch_manager_or_higher, require_staff, resolve_scoped_org_id
 
 router = APIRouter(prefix="/assignments", tags=["Delivery Assignments"])
 
 
-@router.post("", response_model=AssignmentResponse, status_code=status.HTTP_201_CREATED)
-def create_assignment(
-    data: AssignmentCreate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_branch_manager_or_higher)
-):
-    """Assigns a parcel to a delivery agent and optional vehicle."""
-    assignment = AssignmentService.create_assignment(db, current_user, data)
+def _serialize_assignment(assignment) -> AssignmentResponse:
     return AssignmentResponse(
         id=assignment.id,
         parcel_id=assignment.parcel_id,
         employee_id=assignment.employee_id,
         vehicle_id=assignment.vehicle_id,
         assignment_type=assignment.assignment_type,
+        assignment_source=assignment.assignment_source or "MANUAL_ASSIGNMENT",
         status=assignment.status,
         notes=assignment.notes,
         assigned_at=assignment.assigned_at,
@@ -39,8 +33,21 @@ def create_assignment(
         created_at=assignment.created_at,
         employee_name=assignment.employee.full_name if assignment.employee else None,
         tracking_number=assignment.parcel.tracking_number if assignment.parcel else None,
-        vehicle_number=assignment.vehicle.vehicle_number if assignment.vehicle else None
+        parcel_status=assignment.parcel.delivery_status.value if (assignment.parcel and assignment.parcel.delivery_status) else None,
+        vehicle_number=assignment.vehicle.vehicle_number if assignment.vehicle else None,
     )
+
+
+@router.post("", response_model=AssignmentResponse, status_code=status.HTTP_201_CREATED)
+def create_assignment(
+    data: AssignmentCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_branch_manager_or_higher),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
+):
+    """Assigns a parcel to a delivery agent and optional vehicle."""
+    assignment = AssignmentService.create_assignment(db, current_user, data, scoped_org_id=scoped_org_id)
+    return _serialize_assignment(assignment)
 
 
 @router.get("", response_model=List[AssignmentResponse])
@@ -48,11 +55,12 @@ def list_assignments(
     employee_id: Optional[int] = Query(None),
     status: Optional[AssignmentStatus] = Query(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff)
+    current_user: User = Depends(require_staff),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
 ):
     """Lists assignments for staff or delivery personnel."""
     return AssignmentService.list_assignments(
-        db, current_user, employee_id=employee_id, status=status
+        db, current_user, employee_id=employee_id, status=status, scoped_org_id=scoped_org_id
     )
 
 
@@ -60,13 +68,14 @@ def list_assignments(
 def get_dispatch_suggestions(
     parcel_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_branch_manager_or_higher)
+    current_user: User = Depends(require_branch_manager_or_higher),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
 ):
     """
     Returns explainable dispatch recommendations for a parcel, showing candidate agents'
     workload utilization and vehicles' payload capacity compatibility.
     """
-    return AssignmentService.get_dispatch_suggestions(db, current_user, parcel_id)
+    return AssignmentService.get_dispatch_suggestions(db, current_user, parcel_id, scoped_org_id=scoped_org_id)
 
 
 @router.get("/{assignment_id}", response_model=AssignmentResponse)
@@ -77,21 +86,7 @@ def get_assignment(
 ):
     """Retrieves assignment details with tenant isolation."""
     assignment = AssignmentService.get_assignment(db, current_user, assignment_id)
-    return AssignmentResponse(
-        id=assignment.id,
-        parcel_id=assignment.parcel_id,
-        employee_id=assignment.employee_id,
-        vehicle_id=assignment.vehicle_id,
-        assignment_type=assignment.assignment_type,
-        status=assignment.status,
-        notes=assignment.notes,
-        assigned_at=assignment.assigned_at,
-        completed_at=assignment.completed_at,
-        created_at=assignment.created_at,
-        employee_name=assignment.employee.full_name if assignment.employee else None,
-        tracking_number=assignment.parcel.tracking_number if assignment.parcel else None,
-        vehicle_number=assignment.vehicle.vehicle_number if assignment.vehicle else None
-    )
+    return _serialize_assignment(assignment)
 
 
 @router.put("/{assignment_id}/status", response_model=AssignmentResponse)
@@ -103,21 +98,7 @@ def update_assignment_status(
 ):
     """Updates assignment status (e.g. IN_PROGRESS, COMPLETED)."""
     assignment = AssignmentService.update_assignment_status(db, current_user, assignment_id, req)
-    return AssignmentResponse(
-        id=assignment.id,
-        parcel_id=assignment.parcel_id,
-        employee_id=assignment.employee_id,
-        vehicle_id=assignment.vehicle_id,
-        assignment_type=assignment.assignment_type,
-        status=assignment.status,
-        notes=assignment.notes,
-        assigned_at=assignment.assigned_at,
-        completed_at=assignment.completed_at,
-        created_at=assignment.created_at,
-        employee_name=assignment.employee.full_name if assignment.employee else None,
-        tracking_number=assignment.parcel.tracking_number if assignment.parcel else None,
-        vehicle_number=assignment.vehicle.vehicle_number if assignment.vehicle else None
-    )
+    return _serialize_assignment(assignment)
 
 
 @router.post("/{assignment_id}/cancel", response_model=AssignmentResponse)
@@ -127,20 +108,6 @@ def cancel_assignment(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_branch_manager_or_higher)
 ):
-    """Cancels an active delivery assignment, restores vehicle availability, and logs state transition."""
+    """Cancels an active delivery assignment, restores resources, and logs state transition."""
     assignment = AssignmentService.cancel_assignment(db, current_user, assignment_id, req.reason)
-    return AssignmentResponse(
-        id=assignment.id,
-        parcel_id=assignment.parcel_id,
-        employee_id=assignment.employee_id,
-        vehicle_id=assignment.vehicle_id,
-        assignment_type=assignment.assignment_type,
-        status=assignment.status,
-        notes=assignment.notes,
-        assigned_at=assignment.assigned_at,
-        completed_at=assignment.completed_at,
-        created_at=assignment.created_at,
-        employee_name=assignment.employee.full_name if assignment.employee else None,
-        tracking_number=assignment.parcel.tracking_number if assignment.parcel else None,
-        vehicle_number=assignment.vehicle.vehicle_number if assignment.vehicle else None
-    )
+    return _serialize_assignment(assignment)

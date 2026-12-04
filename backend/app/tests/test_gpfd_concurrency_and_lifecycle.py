@@ -420,3 +420,107 @@ def test_competing_parcels_decline_expansion_cancellation_and_manual_override(db
     db_session.expire_all()
     dr3_canc = db_session.query(DispatchRequest).filter(DispatchRequest.id == dr3.id).first()
     assert dr3_canc.dispatch_status == "CANCELLED"
+
+
+def test_manual_assignment_works_in_parallel_and_closes_active_gpfd_offers(db_session, client):
+    """Manual /api/v1/assignments cleanly overrides active GPFD waves for Parcel A while GPFD finishes Parcel B in parallel."""
+    org, br, customer, manager, agents = _setup_gpfd_cluster(db_session, num_agents=3)
+
+    booked_ids = []
+    for idx in range(2):
+        res = client.post(
+            "/api/v1/parcels",
+            headers=_auth(customer),
+            json={
+                "origin_branch_id": br.id,
+                "dest_branch_id": br.id,
+                "sender_name": f"Parallel Sender {idx}",
+                "sender_phone": "9840011223",
+                "sender_address": f"10 Anna Salai {idx}",
+                "sender_city": "Chennai",
+                "sender_state": "Tamil Nadu",
+                "sender_pincode": "600008",
+                "receiver_name": "Receiver Y",
+                "receiver_phone": "9840099887",
+                "receiver_address": "22 Adyar Road",
+                "receiver_city": "Chennai",
+                "receiver_state": "Tamil Nadu",
+                "receiver_pincode": "600020",
+                "origin_latitude": 13.0827,
+                "origin_longitude": 80.2707,
+                "location_confirmed": True,
+                "weight_kg": 1.5,
+                "length_cm": 15,
+                "width_cm": 15,
+                "height_cm": 10,
+                "service_type": "EXPRESS",
+            },
+        )
+        assert res.status_code == 201
+        booked_ids.append(res.json()["id"])
+
+    now = datetime.now(timezone.utc) + timedelta(seconds=1)
+    DispatchWorker.run_once(db_session, now_utc=now)
+    db_session.expire_all()
+
+    p_a_id, p_b_id = booked_ids
+    dr_a = db_session.query(DispatchRequest).filter(DispatchRequest.parcel_id == p_a_id).first()
+    dr_b = db_session.query(DispatchRequest).filter(DispatchRequest.parcel_id == p_b_id).first()
+    assert dr_a.dispatch_status == "OFFERING"
+    assert dr_b.dispatch_status == "OFFERING"
+
+    # Suggestions recommend PICKUP and surface active GPFD dispatch state
+    sugg = client.get(f"/api/v1/assignments/suggestions/{p_a_id}", headers=_auth(manager))
+    assert sugg.status_code == 200
+    assert sugg.json()["recommended_assignment_type"] == "PICKUP"
+    assert sugg.json()["active_dispatch_status"] == "OFFERING"
+
+    # Branch manager manually assigns Agent 0 to Parcel A via Pickups & Deliveries form endpoint
+    man_res = client.post(
+        "/api/v1/assignments",
+        headers=_auth(manager),
+        json={
+            "parcel_id": p_a_id,
+            "employee_id": agents[0].id,
+            "assignment_type": "PICKUP",
+            "notes": "Priority VIP manual dispatch",
+        },
+    )
+    assert man_res.status_code == 201, man_res.text
+    man_body = man_res.json()
+    assert man_body["assignment_source"] == "MANUAL_ASSIGNMENT"
+    assert man_body["assignment_type"] == "PICKUP"
+
+    db_session.expire_all()
+    dr_a_after = db_session.query(DispatchRequest).filter(DispatchRequest.id == dr_a.id).first()
+    assert dr_a_after.dispatch_status == "ASSIGNED"
+    assert dr_a_after.winning_agent_id == agents[0].id
+    assert dr_a_after.confirmed_assignment_id == man_body["id"]
+
+    # Open GPFD offers on Parcel A are REVOKED cleanly so late clicks return 409
+    a_offers = db_session.query(DispatchOffer).filter(DispatchOffer.dispatch_request_id == dr_a.id).all()
+    assert all(o.offer_status == "REVOKED" for o in a_offers)
+    late_accept = client.post(f"/api/v1/dispatch/offers/{a_offers[1].id}/accept", headers=_auth(agents[1]))
+    assert late_accept.status_code == 409
+
+    # Parallel GPFD workflow for Parcel B proceeds seamlessly with remaining eligible agents
+    b_offers = db_session.query(DispatchOffer).filter(DispatchOffer.dispatch_request_id == dr_b.id).all()
+    b_offer_ag1 = next(o for o in b_offers if o.agent_user_id == agents[1].id)
+    acc_b = client.post(f"/api/v1/dispatch/offers/{b_offer_ag1.id}/accept", headers=_auth(agents[1]))
+    assert acc_b.status_code == 200
+    DispatchWorker.run_once(db_session, now_utc=now + timedelta(seconds=20))
+    db_session.expire_all()
+    b_assign = db_session.query(DeliveryAssignment).filter(DeliveryAssignment.parcel_id == p_b_id).first()
+    assert b_assign is not None
+    assert b_assign.assignment_source == "AUTO_DISPATCH"
+    assert b_assign.employee_id == agents[1].id
+
+    # Cancelling manual pickup assignment reverts Parcel A to BOOKED cleanly
+    cancel_res = client.post(
+        f"/api/v1/assignments/{man_body['id']}/cancel",
+        headers=_auth(manager),
+        json={"reason": "Customer requested afternoon pickup"},
+    )
+    assert cancel_res.status_code == 200
+    p_a_after = db_session.query(Parcel).filter(Parcel.id == p_a_id).first()
+    assert p_a_after.delivery_status == ParcelStatus.BOOKED

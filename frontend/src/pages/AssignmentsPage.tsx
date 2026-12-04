@@ -1,88 +1,224 @@
-import React, { useState, useEffect } from 'react';
-import { Plus, User, Sparkles, XCircle, AlertTriangle, Truck } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Plus,
+  User,
+  Sparkles,
+  XCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Search,
+  RefreshCw,
+} from 'lucide-react';
 import { assignmentApi, parcelApi, employeeApi, vehicleApi } from '../api';
+import { formatApiError } from '../api/client';
 import { DeliveryAssignment, Parcel, User as UserType, Vehicle, DispatchSuggestionsResponse } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import { useCompany } from '../contexts/CompanyContext';
 import { Modal } from '../components/Modal';
 import { Badge } from '../components/Badge';
 import { GpfdManagerDispatchTab } from '../components/GpfdManagerDispatchTab';
 import { PageHeader } from '../design-system/layouts/PageHeader';
 import { MetricCard } from '../design-system/components/MetricCard';
 
+function inferDefaultAssignmentType(parcel?: Parcel | null): 'LAST_MILE' | 'PICKUP' | 'TRANSFER' {
+  if (!parcel) return 'PICKUP';
+  if (
+    parcel.delivery_status === 'BOOKED' ||
+    parcel.delivery_status === 'PICKUP_FAILED' ||
+    parcel.delivery_status === 'PICKUP_SCHEDULED'
+  ) {
+    return 'PICKUP';
+  }
+  if (
+    parcel.delivery_status === 'AT_ORIGIN_BRANCH' ||
+    parcel.delivery_status === 'AT_ORIGIN_HUB' ||
+    parcel.delivery_status === 'SORTED'
+  ) {
+    if (parcel.origin_branch_id && parcel.dest_branch_id && parcel.origin_branch_id !== parcel.dest_branch_id) {
+      return 'TRANSFER';
+    }
+    return 'LAST_MILE';
+  }
+  return 'LAST_MILE';
+}
+
 export const AssignmentsPage: React.FC = () => {
   const { user } = useAuth();
+  const { selectedOrganizationId, contextVersion, branches } = useCompany();
   const [assignments, setAssignments] = useState<DeliveryAssignment[]>([]);
   const [parcels, setParcels] = useState<Parcel[]>([]);
   const [employees, setEmployees] = useState<UserType[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [pageNotice, setPageNotice] = useState<string | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
+
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [parcelSearch, setParcelSearch] = useState('');
   const [suggestions, setSuggestions] = useState<DispatchSuggestionsResponse | null>(null);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [assignmentToCancel, setAssignmentToCancel] = useState<number | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [activeDispatchTab, setActiveDispatchTab] = useState<'MANUAL' | 'AUTO_DISPATCH'>('MANUAL');
 
   const [formData, setFormData] = useState({
     parcel_id: '',
     employee_id: '',
     vehicle_id: '',
-    assignment_type: 'LAST_MILE',
+    assignment_type: 'PICKUP',
     notes: '',
   });
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
+    setPageError(null);
     try {
-      const [assignData, parcelData, empData, vehData] = await Promise.all([
+      const results = await Promise.allSettled([
         assignmentApi.list(),
-        parcelApi.list({ status: '' }),
+        parcelApi.list(),
         employeeApi.list(),
         vehicleApi.list(),
       ]);
-      setAssignments(assignData);
-      setParcels(parcelData);
-      setEmployees(empData.filter((e) => e.role === 'DELIVERY_AGENT' || e.role === 'BRANCH_MANAGER'));
-      setVehicles(vehData);
+      const [assignRes, parcelRes, empRes, vehRes] = results;
+
+      if (assignRes.status === 'fulfilled') setAssignments(assignRes.value);
+      else setPageError(formatApiError(assignRes.reason, 'Failed to load assignments.'));
+
+      if (parcelRes.status === 'fulfilled') setParcels(parcelRes.value);
+      if (empRes.status === 'fulfilled') {
+        setEmployees(
+          empRes.value.filter(
+            (e) => e.is_active !== false && (e.role === 'DELIVERY_AGENT' || e.role === 'BRANCH_MANAGER'),
+          ),
+        );
+      }
+      if (vehRes.status === 'fulfilled') setVehicles(vehRes.value);
     } catch (err) {
-      console.error(err);
+      setPageError(formatApiError(err, 'Failed to load delivery assignment workspace.'));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData, selectedOrganizationId, contextVersion]);
+
+  const activeAssignedParcelIds = useMemo(
+    () =>
+      new Set(
+        assignments
+          .filter((a) => a.status === 'ASSIGNED' || a.status === 'IN_PROGRESS')
+          .map((a) => a.parcel_id),
+      ),
+    [assignments],
+  );
+
+  const assignableParcels = useMemo(() => {
+    const q = parcelSearch.trim().toLowerCase();
+    return parcels.filter((p) => {
+      if (
+        p.delivery_status === 'DELIVERED' ||
+        p.delivery_status === 'CANCELLED' ||
+        p.delivery_status === 'RETURNED_TO_SENDER'
+      ) {
+        return false;
+      }
+      if (activeAssignedParcelIds.has(p.id)) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        (p.tracking_number || '').toLowerCase().includes(q) ||
+        (p.sender_city || '').toLowerCase().includes(q) ||
+        (p.receiver_city || '').toLowerCase().includes(q) ||
+        (p.receiver_name || '').toLowerCase().includes(q)
+      );
+    });
+  }, [parcels, activeAssignedParcelIds, parcelSearch]);
+
+  const selectedParcel = useMemo(
+    () => parcels.find((p) => p.id === Number(formData.parcel_id)) || null,
+    [parcels, formData.parcel_id],
+  );
+
+  const parcelBranchId = useMemo(() => {
+    if (!selectedParcel) return null;
+    return (
+      suggestions?.branch_id ||
+      (selectedParcel.delivery_status === 'AT_DESTINATION_BRANCH' ||
+      selectedParcel.delivery_status === 'AT_DESTINATION_HUB' ||
+      selectedParcel.delivery_status === 'DELIVERY_FAILED'
+        ? selectedParcel.dest_branch_id
+        : selectedParcel.origin_branch_id)
+    );
+  }, [selectedParcel, suggestions?.branch_id]);
+
+  const parcelOrgId = useMemo(() => {
+    if (!parcelBranchId) return selectedOrganizationId || null;
+    return branches.find((b) => b.id === parcelBranchId)?.organization_id || selectedOrganizationId || null;
+  }, [branches, parcelBranchId, selectedOrganizationId]);
+
+  const scopedVehicles = useMemo(() => {
+    const avail = vehicles.filter((v) => v.status === 'AVAILABLE' && v.is_active !== false);
+    if (!selectedParcel) return avail;
+    const sameOrg = parcelOrgId ? avail.filter((v) => v.organization_id === parcelOrgId) : avail;
+    const base = sameOrg.length > 0 ? sameOrg : avail;
+    return [...base].sort((a, b) => {
+      const aBranch = a.branch_id === parcelBranchId ? 0 : 1;
+      const bBranch = b.branch_id === parcelBranchId ? 0 : 1;
+      return aBranch - bBranch;
+    });
+  }, [vehicles, selectedParcel, parcelOrgId, parcelBranchId]);
+
+  const scopedEmployees = useMemo(() => {
+    if (!selectedParcel) return employees;
+    const sameOrg = parcelOrgId ? employees.filter((emp) => emp.organization_id === parcelOrgId) : employees;
+    const base = sameOrg.length > 0 ? sameOrg : employees;
+    return [...base].sort((a, b) => {
+      const aBranch = a.branch_id === parcelBranchId ? 0 : 1;
+      const bBranch = b.branch_id === parcelBranchId ? 0 : 1;
+      return aBranch - bBranch;
+    });
+  }, [employees, selectedParcel, parcelOrgId, parcelBranchId]);
 
   const handleParcelSelect = async (parcelIdStr: string) => {
-    setFormData((prev) => ({ ...prev, parcel_id: parcelIdStr }));
+    const parcelObj = parcels.find((p) => p.id === Number(parcelIdStr)) || null;
+    const defaultType = inferDefaultAssignmentType(parcelObj);
+    setFormError(null);
+    setFormData((prev) => ({
+      ...prev,
+      parcel_id: parcelIdStr,
+      employee_id: '',
+      vehicle_id: '',
+      assignment_type: defaultType,
+    }));
     if (!parcelIdStr) {
       setSuggestions(null);
       return;
     }
-    const pid = parseInt(parcelIdStr);
+    const pid = parseInt(parcelIdStr, 10);
     setSuggestionsLoading(true);
     try {
       const res = await assignmentApi.getSuggestions(pid);
       setSuggestions(res);
-      // Auto-prefill best scored available agent and vehicle if unselected
-      if (res.suggested_employees.length > 0 && res.suggested_employees[0].is_available) {
-        setFormData((prev) => ({
-          ...prev,
-          employee_id: res.suggested_employees[0].employee_id.toString(),
-        }));
-      }
-      if (res.suggested_vehicles.length > 0 && res.suggested_vehicles[0].fits_capacity) {
-        setFormData((prev) => ({
-          ...prev,
-          vehicle_id: res.suggested_vehicles[0].vehicle_id.toString(),
-        }));
-      }
+      const topEmp = res.suggested_employees.find((emp) => emp.is_available);
+      const topVeh = res.suggested_vehicles.find((veh) => veh.fits_capacity);
+      setFormData((prev) => ({
+        ...prev,
+        assignment_type: (res.recommended_assignment_type as string) || prev.assignment_type,
+        employee_id: topEmp ? topEmp.employee_id.toString() : '',
+        vehicle_id: topVeh ? topVeh.vehicle_id.toString() : '',
+      }));
     } catch (err) {
       console.error('Failed to load dispatch suggestions', err);
       setSuggestions(null);
@@ -91,43 +227,66 @@ export const AssignmentsPage: React.FC = () => {
     }
   };
 
+  const resetCreateModal = () => {
+    setIsModalOpen(false);
+    setSuggestions(null);
+    setFormError(null);
+    setParcelSearch('');
+    setFormData({
+      parcel_id: '',
+      employee_id: '',
+      vehicle_id: '',
+      assignment_type: 'PICKUP',
+      notes: '',
+    });
+  };
+
   const handleCreateAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
+    if (!formData.parcel_id || !formData.employee_id) {
+      setFormError('Please select both an unassigned parcel and a delivery agent.');
+      return;
+    }
+    setSubmitting(true);
     try {
-      await assignmentApi.create({
-        parcel_id: parseInt(formData.parcel_id),
-        employee_id: parseInt(formData.employee_id),
-        vehicle_id: formData.vehicle_id ? parseInt(formData.vehicle_id) : undefined,
+      const created = await assignmentApi.create({
+        parcel_id: parseInt(formData.parcel_id, 10),
+        employee_id: parseInt(formData.employee_id, 10),
+        vehicle_id: formData.vehicle_id ? parseInt(formData.vehicle_id, 10) : undefined,
         assignment_type: formData.assignment_type,
-        notes: formData.notes || undefined,
+        notes: formData.notes.trim() || undefined,
       });
-      setIsModalOpen(false);
-      setFormData({
-        parcel_id: '',
-        employee_id: '',
-        vehicle_id: '',
-        assignment_type: 'LAST_MILE',
-        notes: '',
-      });
-      setSuggestions(null);
+      setPageNotice(
+        `Assigned ${created.tracking_number || `Parcel #${created.parcel_id}`} to ${created.employee_name || `Agent #${created.employee_id}`} (${created.assignment_type}).`,
+      );
+      resetCreateModal();
       loadData();
     } catch (err: any) {
-      alert(err.response?.data?.detail || 'Failed to create assignment');
+      setFormError(formatApiError(err, 'Failed to create delivery assignment.'));
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleUpdateStatus = async (id: number, status: string) => {
+    setPageError(null);
+    setPageNotice(null);
     try {
-      await assignmentApi.updateStatus(id, status);
+      const updated = await assignmentApi.updateStatus(id, status);
+      setPageNotice(
+        `Updated Assignment ASN-${updated.id.toString().padStart(4, '0')} to ${updated.status}.`,
+      );
       loadData();
     } catch (err: any) {
-      alert(err.response?.data?.detail || 'Failed to update assignment status');
+      setPageError(formatApiError(err, 'Failed to update assignment status.'));
     }
   };
 
   const handleOpenCancelModal = (id: number) => {
     setAssignmentToCancel(id);
     setCancelReason('');
+    setCancelError(null);
     setCancelModalOpen(true);
   };
 
@@ -135,20 +294,36 @@ export const AssignmentsPage: React.FC = () => {
     e.preventDefault();
     if (!assignmentToCancel || !cancelReason.trim()) return;
     setCancelling(true);
+    setCancelError(null);
     try {
-      await assignmentApi.cancel(assignmentToCancel, cancelReason);
+      await assignmentApi.cancel(assignmentToCancel, cancelReason.trim());
+      setPageNotice(`Cancelled Assignment ASN-${assignmentToCancel.toString().padStart(4, '0')} and restored resources.`);
       setCancelModalOpen(false);
       setAssignmentToCancel(null);
       setCancelReason('');
       loadData();
     } catch (err: any) {
-      alert(err.response?.data?.detail || 'Failed to cancel assignment');
+      setCancelError(formatApiError(err, 'Failed to cancel assignment.'));
     } finally {
       setCancelling(false);
     }
   };
 
   const isStaff = user?.role !== 'DELIVERY_AGENT' && user?.role !== 'CUSTOMER';
+
+  const filteredAssignments = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return assignments.filter((a) => {
+      if (statusFilter && a.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        (a.tracking_number || '').toLowerCase().includes(q) ||
+        (a.employee_name || '').toLowerCase().includes(q) ||
+        (a.vehicle_number || '').toLowerCase().includes(q) ||
+        `asn-${a.id.toString().padStart(4, '0')}`.includes(q)
+      );
+    });
+  }, [assignments, searchQuery, statusFilter]);
 
   const inProgressCount = assignments.filter((a) => a.status === 'IN_PROGRESS').length;
   const assignedCount = assignments.filter((a) => a.status === 'ASSIGNED').length;
@@ -223,6 +398,24 @@ export const AssignmentsPage: React.FC = () => {
         </div>
       )}
 
+      {pageNotice && (
+        <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+            <span>{pageNotice}</span>
+          </div>
+          <button type="button" onClick={() => setPageNotice(null)} className="underline text-[11px] cursor-pointer">
+            Dismiss
+          </button>
+        </div>
+      )}
+      {pageError && (
+        <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{pageError}</span>
+        </div>
+      )}
+
       {isStaff && activeDispatchTab === 'AUTO_DISPATCH' ? (
         <GpfdManagerDispatchTab
           employees={employees}
@@ -231,6 +424,42 @@ export const AssignmentsPage: React.FC = () => {
           onRefreshParent={loadData}
         />
       ) : (
+      <div className="space-y-3">
+        <div className="bg-[var(--surface)] p-3.5 rounded-2xl border border-[var(--border)] flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 flex-1">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search assignment #, tracking #, agent, or vehicle..."
+                className="w-full pl-8 pr-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+              />
+            </div>
+            <select
+              aria-label="Filter assignment status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+            >
+              <option value="">All Statuses</option>
+              <option value="ASSIGNED">Assigned</option>
+              <option value="IN_PROGRESS">In Progress</option>
+              <option value="COMPLETED">Completed</option>
+              <option value="CANCELLED">Cancelled</option>
+              <option value="FAILED">Failed</option>
+            </select>
+          </div>
+          <button
+            type="button"
+            onClick={loadData}
+            className="px-3 py-2 rounded-xl border border-[var(--border)] hover:bg-[var(--bg)] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> Refresh
+          </button>
+        </div>
+
       <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -240,7 +469,7 @@ export const AssignmentsPage: React.FC = () => {
                 <th className="py-3.5 px-4">Tracking Number</th>
                 <th className="py-3.5 px-4">Assigned Agent</th>
                 <th className="py-3.5 px-4">Vehicle Used</th>
-                <th className="py-3.5 px-4">Type</th>
+                <th className="py-3.5 px-4">Type &amp; Source</th>
                 <th className="py-3.5 px-4">Status</th>
                 <th className="py-3.5 px-6 text-right">Action</th>
               </tr>
@@ -252,24 +481,29 @@ export const AssignmentsPage: React.FC = () => {
                     Loading assignments...
                   </td>
                 </tr>
-              ) : assignments.length === 0 ? (
+              ) : filteredAssignments.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-stone-500 font-medium">
-                    No active assignments found.
+                    No active assignments match your filter.
                   </td>
                 </tr>
               ) : (
-                assignments.map((a) => (
+                filteredAssignments.map((a) => (
                   <tr key={a.id} className="hover:bg-[var(--bg)]/40 transition-colors">
                     <td className="py-4 px-6 font-mono font-bold text-[var(--ink)]">
                       ASN-{a.id.toString().padStart(4, '0')}
                     </td>
                     <td className="py-4 px-4 font-mono font-bold text-[var(--accent)]">
-                      {a.tracking_number || `Parcel #${a.parcel_id}`}
+                      <div>{a.tracking_number || `Parcel #${a.parcel_id}`}</div>
+                      {a.parcel_status && (
+                        <div className="text-[10px] text-stone-500 font-normal">{a.parcel_status}</div>
+                      )}
                     </td>
-                    <td className="py-4 px-4 text-[var(--ink)] font-semibold flex items-center gap-1.5">
-                      <User className="w-3.5 h-3.5 text-stone-400" />
-                      <span>{a.employee_name || `Agent #${a.employee_id}`}</span>
+                    <td className="py-4 px-4 text-[var(--ink)] font-semibold">
+                      <div className="flex items-center gap-1.5">
+                        <User className="w-3.5 h-3.5 text-stone-400" />
+                        <span>{a.employee_name || `Agent #${a.employee_id}`}</span>
+                      </div>
                     </td>
                     <td className="py-4 px-4 text-stone-600">
                       {a.vehicle_number ? (
@@ -280,7 +514,18 @@ export const AssignmentsPage: React.FC = () => {
                         <span className="text-stone-400">Self / Standard</span>
                       )}
                     </td>
-                    <td className="py-4 px-4 text-stone-600 font-mono">{a.assignment_type}</td>
+                    <td className="py-4 px-4 text-stone-600 font-mono">
+                      <div>{a.assignment_type}</div>
+                      <span
+                        className={`inline-block mt-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                          a.assignment_source === 'AUTO_DISPATCH'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {a.assignment_source === 'AUTO_DISPATCH' ? 'AUTO GPFD' : 'MANUAL'}
+                      </span>
+                    </td>
                     <td className="py-4 px-4">
                       <Badge status={a.status} />
                     </td>
@@ -288,7 +533,7 @@ export const AssignmentsPage: React.FC = () => {
                       {a.status === 'ASSIGNED' && (
                         <button
                           onClick={() => handleUpdateStatus(a.id, 'IN_PROGRESS')}
-                          className="px-2.5 py-1 rounded-lg bg-blue-50 hover:border-[var(--accent)] border border-[var(--border)] text-[var(--ink)] font-semibold text-[11px] transition-colors"
+                          className="px-2.5 py-1 rounded-lg bg-blue-50 hover:border-[var(--accent)] border border-[var(--border)] text-[var(--ink)] font-semibold text-[11px] transition-colors cursor-pointer"
                         >
                           Start Run
                         </button>
@@ -296,15 +541,15 @@ export const AssignmentsPage: React.FC = () => {
                       {a.status === 'IN_PROGRESS' && (
                         <button
                           onClick={() => handleUpdateStatus(a.id, 'COMPLETED')}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100 font-semibold text-[11px] transition-colors"
+                          className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100 font-semibold text-[11px] transition-colors cursor-pointer"
                         >
-                          Mark Delivered
+                          {a.assignment_type === 'PICKUP' ? 'Mark Picked Up' : 'Mark Delivered'}
                         </button>
                       )}
                       {(a.status === 'ASSIGNED' || a.status === 'IN_PROGRESS') && isStaff && (
                         <button
                           onClick={() => handleOpenCancelModal(a.id)}
-                          className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-300 hover:bg-rose-100 font-semibold text-[11px] transition-colors inline-flex items-center gap-1"
+                          className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-300 hover:bg-rose-100 font-semibold text-[11px] transition-colors inline-flex items-center gap-1 cursor-pointer"
                         >
                           <XCircle className="w-3 h-3" />
                           <span>Cancel Run</span>
@@ -318,28 +563,54 @@ export const AssignmentsPage: React.FC = () => {
           </table>
         </div>
       </div>
+      </div>
       )}
 
       {/* Create Assignment Modal */}
-      <Modal isOpen={isModalOpen} onClose={() => { setIsModalOpen(false); setSuggestions(null); }} title="Assign Parcel to Delivery Agent">
+      <Modal isOpen={isModalOpen} onClose={resetCreateModal} title="Assign Parcel to Delivery Agent">
         <form onSubmit={handleCreateAssignment} className="space-y-4">
+          {formError && (
+            <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
+
           <div>
-            <label className="block text-xs font-semibold uppercase text-[var(--color-ink)] mb-1">Select Consignment *</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-semibold uppercase text-[var(--color-ink)]">
+                Select Consignment *
+              </label>
+              <span className="text-[10px] font-mono text-stone-500">
+                {assignableParcels.length} ready for dispatch
+              </span>
+            </div>
+            <input
+              type="text"
+              value={parcelSearch}
+              onChange={(e) => setParcelSearch(e.target.value)}
+              placeholder="Filter tracking #, receiver, or city..."
+              className="w-full px-3 py-1.5 mb-2 border rounded-xl text-xs bg-[var(--bg)]"
+            />
             <select
               required
+              aria-label="Select Consignment"
               value={formData.parcel_id}
               onChange={(e) => handleParcelSelect(e.target.value)}
               className="w-full px-3 py-2 border rounded-xl text-xs"
             >
               <option value="">Select parcel tracking number...</option>
-              {parcels
-                .filter((p) => p.delivery_status !== 'DELIVERED' && p.delivery_status !== 'CANCELLED')
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.tracking_number} ({p.receiver_name} - {p.receiver_city})
-                  </option>
-                ))}
+              {assignableParcels.map((p) => (
+                <option key={p.id} value={p.id}>
+                  [{p.delivery_status}] {p.tracking_number} — {p.sender_city} → {p.receiver_city} ({p.weight_kg} kg)
+                </option>
+              ))}
             </select>
+            {assignableParcels.length === 0 && (
+              <p className="text-[11px] text-amber-700 mt-1">
+                No unassigned active consignments found in the current scope.
+              </p>
+            )}
           </div>
 
           {suggestionsLoading && (
@@ -363,6 +634,13 @@ export const AssignmentsPage: React.FC = () => {
               <p className="text-[11px] text-[var(--color-ink-2)] font-medium">
                 {suggestions.summary_recommendation}
               </p>
+              {suggestions.active_dispatch_status &&
+                suggestions.active_dispatch_status !== 'ASSIGNED' &&
+                suggestions.active_dispatch_status !== 'CANCELLED' && (
+                <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">
+                  Parallel GPFD Auto-Dispatch is currently <strong>{suggestions.active_dispatch_status}</strong>. Manual assignment will override and close open GPFD offers cleanly.
+                </div>
+              )}
 
               {suggestions.suggested_employees.length > 0 && (
                 <div className="space-y-1 pt-1">
@@ -373,10 +651,10 @@ export const AssignmentsPage: React.FC = () => {
                         type="button"
                         key={emp.employee_id}
                         onClick={() => setFormData((prev) => ({ ...prev, employee_id: emp.employee_id.toString() }))}
-                        className={`p-2 rounded-lg text-left border transition-all ${
+                        className={`p-2 rounded-lg text-left border transition-all cursor-pointer ${
                           formData.employee_id === emp.employee_id.toString()
                             ? 'bg-indigo-100 border-indigo-400 font-bold text-[var(--color-ink)] shadow-2xs'
-                            : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink)] hover:bg-[var(--color-surface)]'
+                            : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink)]'
                         }`}
                       >
                         <div className="flex items-center justify-between">
@@ -398,11 +676,12 @@ export const AssignmentsPage: React.FC = () => {
                       <button
                         type="button"
                         key={v.vehicle_id}
+                        disabled={!v.fits_capacity}
                         onClick={() => setFormData((prev) => ({ ...prev, vehicle_id: v.vehicle_id.toString() }))}
-                        className={`p-2 rounded-lg text-left border transition-all ${
+                        className={`p-2 rounded-lg text-left border transition-all cursor-pointer disabled:opacity-50 ${
                           formData.vehicle_id === v.vehicle_id.toString()
                             ? 'bg-indigo-100 border-indigo-400 font-bold text-[var(--color-ink)] shadow-2xs'
-                            : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink)] hover:bg-[var(--color-surface)]'
+                            : 'bg-[var(--color-surface)] border-[var(--color-line)] text-[var(--color-ink)]'
                         }`}
                       >
                         <div className="flex items-center justify-between">
@@ -422,14 +701,15 @@ export const AssignmentsPage: React.FC = () => {
             <label className="block text-xs font-semibold uppercase text-[var(--color-ink)] mb-1">Select Delivery Agent *</label>
             <select
               required
+              aria-label="Select Delivery Agent"
               value={formData.employee_id}
               onChange={(e) => setFormData({ ...formData, employee_id: e.target.value })}
               className="w-full px-3 py-2 border rounded-xl text-xs"
             >
               <option value="">Select delivery agent...</option>
-              {employees.map((e) => (
+              {scopedEmployees.map((e) => (
                 <option key={e.id} value={e.id}>
-                  {e.full_name} ({e.email})
+                  {e.full_name} ({e.availability_status || 'AVAILABLE'}) — {e.email}
                 </option>
               ))}
             </select>
@@ -439,30 +719,33 @@ export const AssignmentsPage: React.FC = () => {
             <div>
               <label className="block text-xs font-semibold uppercase text-[var(--color-ink)] mb-1">Fleet Vehicle (Optional)</label>
               <select
+                aria-label="Select Fleet Vehicle"
                 value={formData.vehicle_id}
                 onChange={(e) => setFormData({ ...formData, vehicle_id: e.target.value })}
                 className="w-full px-3 py-2 border rounded-xl text-xs"
               >
-                <option value="">No vehicle / Two-wheeler</option>
-                {vehicles
-                  .filter((v) => v.status === 'AVAILABLE')
-                  .map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.vehicle_number} ({v.model || v.vehicle_type})
+                <option value="">No vehicle / Agent default</option>
+                {scopedVehicles.map((v) => {
+                  const overweight = selectedParcel ? v.max_weight_kg < selectedParcel.weight_kg : false;
+                  return (
+                    <option key={v.id} value={v.id} disabled={overweight}>
+                      {v.vehicle_number} ({v.vehicle_type} · {v.max_weight_kg}kg){overweight ? ' [Overweight]' : ''}
                     </option>
-                  ))}
+                  );
+                })}
               </select>
             </div>
 
             <div>
               <label className="block text-xs font-semibold uppercase text-[var(--color-ink)] mb-1">Assignment Type *</label>
               <select
+                aria-label="Assignment Type"
                 value={formData.assignment_type}
                 onChange={(e) => setFormData({ ...formData, assignment_type: e.target.value })}
                 className="w-full px-3 py-2 border rounded-xl text-xs"
               >
-                <option value="LAST_MILE">Last Mile Delivery</option>
                 <option value="PICKUP">Doorstep Pickup</option>
+                <option value="LAST_MILE">Last Mile Delivery</option>
                 <option value="TRANSFER">Inter-Branch Trunk Transfer</option>
               </select>
             </div>
@@ -474,16 +757,17 @@ export const AssignmentsPage: React.FC = () => {
               rows={2}
               value={formData.notes}
               onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-              placeholder="e.g. Call customer 10 mins prior to delivery"
+              placeholder="e.g. Call customer 10 mins prior to pickup or delivery"
               className="w-full px-3 py-2 border rounded-xl text-xs"
             />
           </div>
 
           <button
             type="submit"
-            className="w-full py-2.5 rounded-xl bg-[var(--color-accent)] hover:bg-[var(--color-accent-600)] text-white font-bold text-xs shadow-md mt-4"
+            disabled={submitting}
+            className="w-full py-2.5 rounded-xl bg-[var(--color-accent)] hover:bg-[var(--color-accent-600)] text-white font-bold text-xs shadow-md mt-4 cursor-pointer disabled:opacity-50"
           >
-            Confirm Assignment & Dispatch
+            {submitting ? 'Assigning Consignment...' : 'Confirm Assignment & Dispatch'}
           </button>
         </form>
       </Modal>
@@ -491,16 +775,22 @@ export const AssignmentsPage: React.FC = () => {
       {/* Cancel Assignment Modal */}
       <Modal
         isOpen={cancelModalOpen}
-        onClose={() => { setCancelModalOpen(false); setAssignmentToCancel(null); }}
+        onClose={() => { setCancelModalOpen(false); setAssignmentToCancel(null); setCancelError(null); }}
         title="Cancel Delivery Assignment"
       >
         <form onSubmit={handleConfirmCancel} className="space-y-4">
+          {cancelError && (
+            <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{cancelError}</span>
+            </div>
+          )}
           <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold">Cancelling will release assigned fleet resources</p>
               <p className="text-[11px] text-amber-700 mt-0.5">
-                The parcel will revert to the sorting hub inventory, and the fleet vehicle status will be restored to Available.
+                The parcel will revert to the branch queue, and the fleet vehicle status will be restored to Available.
               </p>
             </div>
           </div>
@@ -522,15 +812,15 @@ export const AssignmentsPage: React.FC = () => {
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => { setCancelModalOpen(false); setAssignmentToCancel(null); }}
-              className="px-4 py-2 border border-[var(--color-line)] rounded-xl text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-paper-2)]"
+              onClick={() => { setCancelModalOpen(false); setAssignmentToCancel(null); setCancelError(null); }}
+              className="px-4 py-2 border border-[var(--color-line)] rounded-xl text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-paper-2)] cursor-pointer"
             >
               Dismiss
             </button>
             <button
               type="submit"
               disabled={cancelling || !cancelReason.trim()}
-              className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm disabled:opacity-50"
+              className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm disabled:opacity-50 cursor-pointer"
             >
               {cancelling ? 'Cancelling...' : 'Confirm Cancellation'}
             </button>

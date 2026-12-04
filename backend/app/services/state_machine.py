@@ -79,6 +79,10 @@ TRANSITION_TABLE: Dict[Tuple[ParcelStatus, ParcelStatus], TransitionRule] = {
         require_active_assignment=True,
         description="Direct local delivery dispatch following pickup."
     ),
+    (ParcelStatus.PICKED_UP, ParcelStatus.IN_TRANSIT): TransitionRule(
+        allowed_roles={UserRole.DELIVERY_AGENT, UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        description="Parcel dispatched into transfer transit directly after doorstep pickup."
+    ),
 
     # From AT_ORIGIN_BRANCH (supports both hub-based sorting and direct branch-to-branch)
     (ParcelStatus.AT_ORIGIN_BRANCH, ParcelStatus.SORTED): TransitionRule(
@@ -127,6 +131,11 @@ TRANSITION_TABLE: Dict[Tuple[ParcelStatus, ParcelStatus], TransitionRule] = {
     (ParcelStatus.AT_DESTINATION_HUB, ParcelStatus.AT_DESTINATION_BRANCH): TransitionRule(
         allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN, UserRole.DELIVERY_AGENT},
         description="Transferred from destination hub to final local delivery branch."
+    ),
+    (ParcelStatus.AT_DESTINATION_HUB, ParcelStatus.OUT_FOR_DELIVERY): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        require_active_assignment=True,
+        description="Direct last-mile delivery dispatch from destination hub."
     ),
     (ParcelStatus.IN_TRANSIT, ParcelStatus.AT_DESTINATION_BRANCH): TransitionRule(
         allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},

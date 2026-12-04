@@ -13,6 +13,7 @@ from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.models.enums import AssignmentStatus, AssignmentType, ParcelStatus, VehicleStatus, UserRole
 from app.schemas.assignment import AssignmentCreate, AssignmentStatusUpdate, AssignmentResponse
+from app.services.audit_service import record_audit_log
 from app.services.state_machine import ShipmentStateMachine
 
 
@@ -26,6 +27,165 @@ def _lock_row(query, db: Session):
 
 class AssignmentService:
     MAX_AGENT_CONCURRENT_ASSIGNMENTS = 10
+
+    @staticmethod
+    def recommend_assignment_type(parcel: Parcel) -> AssignmentType:
+        if parcel.delivery_status in {ParcelStatus.BOOKED, ParcelStatus.PICKUP_FAILED, ParcelStatus.PICKUP_SCHEDULED}:
+            return AssignmentType.PICKUP
+        if parcel.delivery_status in {ParcelStatus.AT_ORIGIN_BRANCH, ParcelStatus.AT_ORIGIN_HUB, ParcelStatus.SORTED}:
+            if parcel.origin_branch_id and parcel.dest_branch_id and parcel.origin_branch_id != parcel.dest_branch_id:
+                return AssignmentType.TRANSFER
+            return AssignmentType.LAST_MILE
+        return AssignmentType.LAST_MILE
+
+    @staticmethod
+    def _sync_manual_with_gpfd_and_presence(
+        db: Session,
+        parcel: Parcel,
+        assignment: DeliveryAssignment,
+        employee: User,
+        actor: Optional[User],
+        now: datetime,
+    ) -> None:
+        """
+        Synchronizes manual parcel assignment with any parallel GPFD DispatchRequest/offers
+        and updates agent availability/workload counters cleanly inside the same transaction.
+        """
+        from app.models.auto_dispatch import AgentDispatchStatistics, DispatchJob, DispatchOffer, DispatchRequest
+        from app.models.dispatch_network import AgentPresence
+        from app.services.gpfd.dispatch_service import DispatchService
+        from app.services.gpfd.presence_service import AgentPresenceService
+
+        if assignment.assignment_source == "MANUAL_ASSIGNMENT":
+            active_req = _lock_row(
+                db.query(DispatchRequest).filter(
+                    DispatchRequest.parcel_id == parcel.id,
+                    DispatchRequest.dispatch_status.in_(
+                        [
+                            "PENDING",
+                            "SCHEDULED",
+                            "SEARCHING",
+                            "OFFERING",
+                            "COLLECTING_RESPONSES",
+                            "FINALIZING",
+                            "RETRY_PENDING",
+                            "MANUAL_ASSIGNMENT_REQUIRED",
+                        ]
+                    ),
+                ),
+                db,
+            ).first()
+            if active_req:
+                open_offers = (
+                    db.query(DispatchOffer)
+                    .filter(
+                        DispatchOffer.dispatch_request_id == active_req.id,
+                        DispatchOffer.offer_status.in_(["PENDING", "ACCEPTED_PENDING_CONFIRMATION"]),
+                    )
+                    .all()
+                )
+                actor_name = actor.full_name if actor else "Dispatcher"
+                for off in open_offers:
+                    off.offer_status = "REVOKED"
+                    off.closure_reason = f"Assigned manually via Dispatch Console by {actor_name}"
+                    DispatchService._emit_outbox(
+                        db,
+                        organization_id=active_req.organization_id,
+                        target_user_id=off.agent_user_id,
+                        dispatch_request_id=active_req.id,
+                        offer_id=off.id,
+                        event_type="dispatch.offer.revoked",
+                        payload={
+                            "offer_id": off.id,
+                            "dispatch_request_id": active_req.id,
+                            "reason": off.closure_reason,
+                        },
+                    )
+                for q_job in (
+                    db.query(DispatchJob)
+                    .filter(DispatchJob.dispatch_request_id == active_req.id, DispatchJob.status == "QUEUED")
+                    .all()
+                ):
+                    q_job.status = "CANCELLED"
+
+                active_req.dispatch_status = "ASSIGNED"
+                active_req.winning_agent_id = employee.id
+                active_req.confirmed_assignment_id = assignment.id
+                active_req.finalized_at = now
+                active_req.decision_summary = f"Manual assignment ({assignment.assignment_type.value}) by {actor_name}"
+                active_req.version_number = int(active_req.version_number or 1) + 1
+                record_audit_log(
+                    db,
+                    action="DISPATCH_MANUAL_ASSIGNED",
+                    resource_type="DISPATCH_REQUEST",
+                    resource_id=str(active_req.id),
+                    actor=actor,
+                    organization_id=active_req.organization_id,
+                    details={
+                        "parcel_id": parcel.id,
+                        "assignment_id": assignment.id,
+                        "agent_id": employee.id,
+                        "assignment_type": assignment.assignment_type.value,
+                    },
+                )
+                DispatchService._emit_outbox(
+                    db,
+                    organization_id=active_req.organization_id,
+                    target_user_id=employee.id,
+                    dispatch_request_id=active_req.id,
+                    event_type="dispatch.assignment.confirmed",
+                    payload={
+                        "dispatch_request_id": active_req.id,
+                        "assignment_id": assignment.id,
+                        "tracking_number": parcel.tracking_number,
+                        "sender_address": parcel.sender_address,
+                        "sender_phone": parcel.sender_phone,
+                        "message": "Manual pickup assignment confirmed.",
+                    },
+                )
+
+            pres = db.query(AgentPresence).filter(AgentPresence.user_id == employee.id).first()
+            stats = db.query(AgentDispatchStatistics).filter(AgentDispatchStatistics.agent_user_id == employee.id).first()
+            if pres:
+                if stats:
+                    AgentPresenceService._accrue_waiting_time(db, pres, stats, now)
+                pres.availability_state = "ON_TRIP"
+                pres.is_available = False
+                pres.available_since_at = None
+                pres.active_task_count = int(pres.active_task_count or 0) + 1
+            if stats:
+                stats.current_workload = int(stats.current_workload or 0) + 1
+            employee.availability_status = "ON_TRIP"
+
+    @staticmethod
+    def _release_agent_presence_if_idle(db: Session, employee_id: int) -> None:
+        from app.models.auto_dispatch import AgentDispatchStatistics
+        from app.models.dispatch_network import AgentPresence
+
+        remaining = (
+            db.query(DeliveryAssignment.id)
+            .filter(
+                DeliveryAssignment.employee_id == employee_id,
+                DeliveryAssignment.status.in_([AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS]),
+            )
+            .count()
+        )
+        pres = db.query(AgentPresence).filter(AgentPresence.user_id == employee_id).first()
+        stats = db.query(AgentDispatchStatistics).filter(AgentDispatchStatistics.agent_user_id == employee_id).first()
+        emp = db.query(User).filter(User.id == employee_id).first()
+        now = datetime.now(timezone.utc)
+        if pres:
+            pres.active_task_count = remaining
+            if remaining == 0 and pres.is_online and pres.availability_state == "ON_TRIP":
+                pres.availability_state = "AVAILABLE"
+                pres.is_available = True
+                pres.available_since_at = now
+                if emp:
+                    emp.availability_status = "AVAILABLE"
+        elif emp and remaining == 0 and emp.availability_status == "ON_TRIP":
+            emp.availability_status = "AVAILABLE"
+        if stats:
+            stats.current_workload = remaining
 
     @staticmethod
     def assign_parcel_internal(
@@ -42,6 +202,7 @@ class AssignmentService:
         allow_cross_branch: bool = False,
         allow_cross_company: bool = False,
         max_concurrent_workload: Optional[int] = None,
+        scoped_org_id: Optional[int] = None,
         commit: bool = True,
     ) -> DeliveryAssignment:
         """
@@ -69,10 +230,11 @@ class AssignmentService:
             )
 
         if not bypass_actor_check and actor is not None:
-            if actor.role != UserRole.SUPER_ADMIN:
+            effective_org = scoped_org_id if actor.role == UserRole.SUPER_ADMIN else actor.organization_id
+            if effective_org is not None:
                 origin_org = parcel.origin_branch.organization_id if parcel.origin_branch else None
                 dest_org = parcel.dest_branch.organization_id if parcel.dest_branch else None
-                if origin_org != actor.organization_id and dest_org != actor.organization_id:
+                if origin_org != effective_org and dest_org != effective_org:
                     raise HTTPException(status_code=404, detail="Parcel not found")
 
             # 3. Branch Manager Boundary Check
@@ -82,6 +244,17 @@ class AssignmentService:
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="Branch manager can only assign parcels originating from or destined to their branch",
                     )
+
+        # Helpful validation if caller picks LAST_MILE on a parcel still awaiting initial sender pickup
+        if (
+            parcel.delivery_status in {ParcelStatus.BOOKED, ParcelStatus.PICKUP_FAILED}
+            and assignment_type == AssignmentType.LAST_MILE
+            and parcel.origin_branch_id != parcel.dest_branch_id
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Parcel is still awaiting sender pickup. Select PICKUP for doorstep collection first.",
+            )
 
         # 4. Active Assignment, Linehaul Manifest, and RouteStop Conflict Checks
         active_existing = (
@@ -146,7 +319,8 @@ class AssignmentService:
                 )
 
         if not bypass_actor_check and actor is not None:
-            if actor.role != UserRole.SUPER_ADMIN and employee.organization_id != actor.organization_id:
+            effective_org = scoped_org_id if actor.role == UserRole.SUPER_ADMIN else actor.organization_id
+            if effective_org is not None and employee.organization_id != effective_org:
                 raise HTTPException(status_code=404, detail="Delivery employee not found")
             if actor.role == UserRole.BRANCH_MANAGER and actor.branch_id:
                 if employee.branch_id != actor.branch_id:
@@ -185,7 +359,8 @@ class AssignmentService:
             if not vehicle:
                 raise HTTPException(status_code=400, detail="Vehicle not found or inactive")
             if not bypass_actor_check and actor is not None:
-                if actor.role != UserRole.SUPER_ADMIN and vehicle.organization_id != actor.organization_id:
+                effective_org = scoped_org_id if actor.role == UserRole.SUPER_ADMIN else actor.organization_id
+                if effective_org is not None and vehicle.organization_id != effective_org:
                     raise HTTPException(status_code=404, detail="Vehicle not found")
             elif not allow_cross_company and parcel_org_id and vehicle.organization_id != parcel_org_id:
                 raise HTTPException(status_code=403, detail="Vehicle does not belong to parcel organization")
@@ -229,6 +404,7 @@ class AssignmentService:
                     )
 
         # 7. Atomic Assignment Creation & State Synchronization
+        now = datetime.now(timezone.utc)
         assignment = DeliveryAssignment(
             parcel_id=parcel.id,
             employee_id=employee.id,
@@ -238,7 +414,7 @@ class AssignmentService:
             dispatch_request_id=dispatch_request_id,
             status=AssignmentStatus.ASSIGNED,
             notes=notes,
-            assigned_at=datetime.now(timezone.utc),
+            assigned_at=now,
         )
         db.add(assignment)
         try:
@@ -261,27 +437,57 @@ class AssignmentService:
         if assignment_type == AssignmentType.TRANSFER:
             new_status = ParcelStatus.IN_TRANSIT
 
-        ShipmentStateMachine.transition(
-            db=db,
-            current_user=actor,
-            parcel=parcel,
-            to_status=new_status,
-            remarks=f"Assigned ({assignment_source}) for {assignment_type.value}. Delivery agent: {employee.full_name} ({employee.phone or 'N/A'})",
-            location_name=f"Assigned to {employee.full_name}",
-            branch_id=employee.branch_id,
-            source=assignment_source if bypass_actor_check else "ASSIGNMENT",
-            commit=False,
-            allow_system_transition=bypass_actor_check,
+        # Direct intra-branch same-branch BOOKED->LAST_MILE convenience only if explicitly booked locally
+        if (
+            parcel.delivery_status == ParcelStatus.BOOKED
+            and assignment_type == AssignmentType.LAST_MILE
+            and parcel.origin_branch_id == parcel.dest_branch_id
+        ):
+            ShipmentStateMachine.transition(
+                db=db,
+                current_user=actor,
+                parcel=parcel,
+                to_status=ParcelStatus.AT_ORIGIN_BRANCH,
+                remarks="Checked in at local branch for immediate direct delivery dispatch",
+                location_name=parcel.origin_branch.branch_name if parcel.origin_branch else "Origin Branch",
+                branch_id=parcel.origin_branch_id,
+                source=assignment_source if bypass_actor_check else "ASSIGNMENT",
+                commit=False,
+                allow_system_transition=bypass_actor_check,
+            )
+
+        if parcel.delivery_status != new_status:
+            ShipmentStateMachine.transition(
+                db=db,
+                current_user=actor,
+                parcel=parcel,
+                to_status=new_status,
+                remarks=f"Assigned ({assignment_source}) for {assignment_type.value}. Delivery agent: {employee.full_name} ({employee.phone or 'N/A'})",
+                location_name=f"Assigned to {employee.full_name}",
+                branch_id=employee.branch_id,
+                source=assignment_source if bypass_actor_check else "ASSIGNMENT",
+                commit=False,
+                allow_system_transition=bypass_actor_check,
+            )
+
+        AssignmentService._sync_manual_with_gpfd_and_presence(
+            db=db, parcel=parcel, assignment=assignment, employee=employee, actor=actor, now=now
         )
+
         if commit:
             db.commit()
             db.refresh(assignment)
+            if assignment_source == "MANUAL_ASSIGNMENT":
+                from app.services.gpfd.dispatch_service import DispatchService
+                DispatchService.publish_pending_outbox(db)
         else:
             db.flush()
         return assignment
 
     @staticmethod
-    def create_assignment(db: Session, current_user: User, data: AssignmentCreate) -> DeliveryAssignment:
+    def create_assignment(
+        db: Session, current_user: User, data: AssignmentCreate, scoped_org_id: Optional[int] = None
+    ) -> DeliveryAssignment:
         return AssignmentService.assign_parcel_internal(
             db=db,
             actor=current_user,
@@ -292,6 +498,7 @@ class AssignmentService:
             assignment_source="MANUAL_ASSIGNMENT",
             notes=data.notes,
             bypass_actor_check=False,
+            scoped_org_id=scoped_org_id,
             commit=True,
         )
 
@@ -300,17 +507,23 @@ class AssignmentService:
         db: Session,
         current_user: User,
         employee_id: Optional[int] = None,
-        status: Optional[AssignmentStatus] = None
+        status: Optional[AssignmentStatus] = None,
+        scoped_org_id: Optional[int] = None,
     ) -> List[AssignmentResponse]:
         query = db.query(DeliveryAssignment)
 
-        if current_user.role != UserRole.SUPER_ADMIN and current_user.organization_id:
+        effective_org = scoped_org_id if current_user.role == UserRole.SUPER_ADMIN else current_user.organization_id
+        if effective_org is not None:
             query = query.join(User, DeliveryAssignment.employee_id == User.id).filter(
-                User.organization_id == current_user.organization_id
+                User.organization_id == effective_org
             )
 
         if current_user.role == UserRole.DELIVERY_AGENT:
             query = query.filter(DeliveryAssignment.employee_id == current_user.id)
+        elif current_user.role == UserRole.BRANCH_MANAGER and current_user.branch_id and not employee_id:
+            if effective_org is None:
+                query = query.join(User, DeliveryAssignment.employee_id == User.id)
+            query = query.filter(User.branch_id == current_user.branch_id)
         elif employee_id:
             query = query.filter(DeliveryAssignment.employee_id == employee_id)
 
@@ -327,6 +540,7 @@ class AssignmentService:
                 employee_id=a.employee_id,
                 vehicle_id=a.vehicle_id,
                 assignment_type=a.assignment_type,
+                assignment_source=a.assignment_source or "MANUAL_ASSIGNMENT",
                 status=a.status,
                 notes=a.notes,
                 assigned_at=a.assigned_at,
@@ -334,6 +548,7 @@ class AssignmentService:
                 created_at=a.created_at,
                 employee_name=a.employee.full_name if a.employee else None,
                 tracking_number=a.parcel.tracking_number if a.parcel else None,
+                parcel_status=a.parcel.delivery_status.value if (a.parcel and a.parcel.delivery_status) else None,
                 vehicle_number=a.vehicle.vehicle_number if a.vehicle else None
             )
             responses.append(resp)
@@ -382,7 +597,20 @@ class AssignmentService:
                     remarks="Delivered successfully. Proof of Delivery confirmed.",
                     location_name=f"Delivered to {assignment.parcel.receiver_name}",
                     branch_id=current_user.branch_id,
-                    source="ASSIGNMENT"
+                    source="ASSIGNMENT",
+                    commit=False,
+                )
+            elif assignment.assignment_type == AssignmentType.PICKUP and assignment.parcel.delivery_status == ParcelStatus.PICKUP_SCHEDULED:
+                ShipmentStateMachine.transition(
+                    db=db,
+                    current_user=current_user,
+                    parcel=assignment.parcel,
+                    to_status=ParcelStatus.PICKED_UP,
+                    remarks="Doorstep pickup completed by delivery agent.",
+                    location_name=f"Picked up from {assignment.parcel.sender_name}",
+                    branch_id=current_user.branch_id,
+                    source="ASSIGNMENT",
+                    commit=False,
                 )
         elif req.status == AssignmentStatus.FAILED:
             if assignment.parcel.delivery_status == ParcelStatus.OUT_FOR_DELIVERY:
@@ -394,7 +622,20 @@ class AssignmentService:
                     remarks=f"Delivery attempt failed: {req.notes or 'Consignee unavailable'}",
                     location_name=f"Delivery attempted by {assignment.employee.full_name}",
                     branch_id=current_user.branch_id,
-                    source="ASSIGNMENT"
+                    source="ASSIGNMENT",
+                    commit=False,
+                )
+            elif assignment.parcel.delivery_status == ParcelStatus.PICKUP_SCHEDULED:
+                ShipmentStateMachine.transition(
+                    db=db,
+                    current_user=current_user,
+                    parcel=assignment.parcel,
+                    to_status=ParcelStatus.PICKUP_FAILED,
+                    remarks=f"Pickup attempt failed: {req.notes or 'Sender unavailable'}",
+                    location_name=f"Pickup attempted by {assignment.employee.full_name}",
+                    branch_id=current_user.branch_id,
+                    source="ASSIGNMENT",
+                    commit=False,
                 )
         elif req.status == AssignmentStatus.CANCELLED:
             if assignment.parcel.delivery_status == ParcelStatus.OUT_FOR_DELIVERY:
@@ -406,8 +647,25 @@ class AssignmentService:
                     remarks=f"Delivery assignment cancelled: {req.notes or 'Reassigned or returned'}",
                     location_name="Returned to destination hub",
                     branch_id=current_user.branch_id,
-                    source="ASSIGNMENT"
+                    source="ASSIGNMENT",
+                    commit=False,
                 )
+            elif assignment.parcel.delivery_status == ParcelStatus.PICKUP_SCHEDULED:
+                ShipmentStateMachine.transition(
+                    db=db,
+                    current_user=current_user,
+                    parcel=assignment.parcel,
+                    to_status=ParcelStatus.BOOKED,
+                    remarks=f"Pickup assignment cancelled: {req.notes or 'Reassigned'}",
+                    location_name="Returned to pickup queue",
+                    branch_id=current_user.branch_id,
+                    source="ASSIGNMENT",
+                    commit=False,
+                )
+
+        if req.status in [AssignmentStatus.COMPLETED, AssignmentStatus.CANCELLED, AssignmentStatus.FAILED]:
+            db.flush()
+            AssignmentService._release_agent_presence_if_idle(db, assignment.employee_id)
 
         db.commit()
         db.refresh(assignment)
@@ -464,10 +722,14 @@ class AssignmentService:
         if assignment.vehicle:
             assignment.vehicle.status = VehicleStatus.AVAILABLE
 
-        # Revert parcel state
+        # Revert parcel state cleanly on cancellation
         parcel = assignment.parcel
-        if parcel and parcel.delivery_status == ParcelStatus.OUT_FOR_DELIVERY:
-            target_status = ParcelStatus.AT_DESTINATION_BRANCH if assignment.assignment_type == AssignmentType.LAST_MILE else ParcelStatus.BOOKED
+        if parcel and parcel.delivery_status in {ParcelStatus.OUT_FOR_DELIVERY, ParcelStatus.PICKUP_SCHEDULED}:
+            target_status = (
+                ParcelStatus.AT_DESTINATION_BRANCH
+                if parcel.delivery_status == ParcelStatus.OUT_FOR_DELIVERY
+                else ParcelStatus.BOOKED
+            )
             ShipmentStateMachine.transition(
                 db=db,
                 current_user=current_user,
@@ -476,8 +738,12 @@ class AssignmentService:
                 remarks=f"Assignment cancelled: {cancellation_reason}. Restored to hub queue.",
                 location_name="Hub Inventory",
                 branch_id=current_user.branch_id,
-                source="ASSIGNMENT_CANCELLATION"
+                source="ASSIGNMENT_CANCELLATION",
+                commit=False,
             )
+
+        db.flush()
+        AssignmentService._release_agent_presence_if_idle(db, assignment.employee_id)
 
         db.commit()
         db.refresh(assignment)
@@ -487,8 +753,10 @@ class AssignmentService:
     def get_dispatch_suggestions(
         db: Session,
         current_user: User,
-        parcel_id: int
+        parcel_id: int,
+        scoped_org_id: Optional[int] = None,
     ):
+        from app.models.auto_dispatch import DispatchRequest
         from app.models.branch import Branch
         from app.schemas.assignment import (
             DispatchSuggestionsResponse,
@@ -500,14 +768,29 @@ class AssignmentService:
         if not parcel:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Parcel not found")
 
+        effective_org = scoped_org_id if current_user.role == UserRole.SUPER_ADMIN else current_user.organization_id
+        if effective_org is not None:
+            origin_org = parcel.origin_branch.organization_id if parcel.origin_branch else None
+            dest_org = parcel.dest_branch.organization_id if parcel.dest_branch else None
+            if origin_org != effective_org and dest_org != effective_org:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Parcel not found")
+
         # Determine relevant branch
         branch_id = parcel.dest_branch_id if parcel.delivery_status in [
-            ParcelStatus.AT_DESTINATION_BRANCH, ParcelStatus.OUT_FOR_DELIVERY
+            ParcelStatus.AT_DESTINATION_BRANCH, ParcelStatus.AT_DESTINATION_HUB, ParcelStatus.OUT_FOR_DELIVERY, ParcelStatus.DELIVERY_FAILED
         ] else parcel.origin_branch_id
 
         branch = db.query(Branch).filter(Branch.id == branch_id).first()
         if not branch:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Relevant branch not found")
+
+        recommended_type = AssignmentService.recommend_assignment_type(parcel)
+        active_dr = (
+            db.query(DispatchRequest)
+            .filter(DispatchRequest.parcel_id == parcel.id)
+            .order_by(DispatchRequest.id.desc())
+            .first()
+        )
 
         parcel_weight = Decimal(str(parcel.weight_kg))
         parcel_vol = (Decimal(str(parcel.length_cm)) * Decimal(str(parcel.width_cm)) * Decimal(str(parcel.height_cm))) / Decimal("1000000.0")
@@ -582,6 +865,9 @@ class AssignmentService:
             tracking_number=parcel.tracking_number,
             parcel_weight_kg=float(parcel_weight),
             parcel_volume_cbm=round(float(parcel_vol), 4),
+            parcel_status=parcel.delivery_status.value,
+            recommended_assignment_type=recommended_type,
+            active_dispatch_status=active_dr.dispatch_status if active_dr else None,
             branch_id=branch.id,
             branch_name=branch.branch_name,
             suggested_employees=emp_suggestions,

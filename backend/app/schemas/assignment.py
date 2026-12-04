@@ -50,6 +50,9 @@ class DispatchSuggestionsResponse(BaseModel):
     tracking_number: str
     parcel_weight_kg: float
     parcel_volume_cbm: float
+    parcel_status: Optional[str] = None
+    recommended_assignment_type: AssignmentType = AssignmentType.LAST_MILE
+    active_dispatch_status: Optional[str] = None
     branch_id: int
     branch_name: str
     suggested_employees: List[EmployeeSuggestion]
@@ -63,6 +66,7 @@ class AssignmentResponse(BaseModel):
     employee_id: int
     vehicle_id: Optional[int] = None
     assignment_type: AssignmentType
+    assignment_source: str = "MANUAL_ASSIGNMENT"
     status: AssignmentStatus
     notes: Optional[str] = None
     assigned_at: datetime
@@ -72,6 +76,7 @@ class AssignmentResponse(BaseModel):
     # Additional info populated in response
     employee_name: Optional[str] = None
     tracking_number: Optional[str] = None
+    parcel_status: Optional[str] = None
     vehicle_number: Optional[str] = None
 
     class Config:

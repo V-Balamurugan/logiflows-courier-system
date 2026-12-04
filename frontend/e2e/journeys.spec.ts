@@ -864,4 +864,146 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     await agentCtx.close();
   });
 
+  test('Journey 27: Create Assignment via Pickups and Deliveries Page with Parallel GPFD Override', async ({ page }, testInfo) => {
+    test.setTimeout(90000);
+    if (testInfo.project.name !== 'Desktop Chrome') {
+      test.skip();
+    }
+    const shotDir = 'C:/Users/PUTTU/.gemini/antigravity/brain/520bd223-d8cb-4c42-89a3-651dccb529f4/scratch';
+    const uid = `${Date.now().toString().slice(-5)}${Math.floor(Math.random() * 900 + 100)}`;
+
+    const orgEmail = `e2e.manorg.${uid}@logiflows.in`;
+    const orgPass = 'E2ePass@2026!';
+    const regRes = await page.request.post('http://127.0.0.1:8000/api/v1/organizations/register', {
+      data: {
+        name: `Manual Dispatch Co ${uid}`,
+        code: `MANDISP${uid}`,
+        contact_email: `manops.${uid}@logiflows.in`,
+        contact_phone: '9840011223',
+        address: '45 Mount Road, Guindy, Chennai',
+        admin_full_name: `Manual Admin ${uid}`,
+        admin_email: orgEmail,
+        admin_password: orgPass,
+        admin_phone: '9840011224',
+      },
+    });
+    expect(regRes.status()).toBe(201);
+    const orgId = (await regRes.json()).organization.id;
+
+    const saLogin = await page.request.post('http://127.0.0.1:8000/api/v1/auth/login', {
+      data: { email: 'superadmin@logiflows.com', password: 'SuperAdmin@LogiFlows2026!' },
+    });
+    const saToken = (await saLogin.json()).access_token;
+
+    const brRes = await page.request.post(`http://127.0.0.1:8000/api/v1/branches?organization_id=${orgId}`, {
+      headers: { Authorization: `Bearer ${saToken}`, 'X-Organization-Id': String(orgId) },
+      data: {
+        organization_id: orgId,
+        branch_code: `MANBR${uid.slice(-4)}`,
+        branch_name: `Guindy Branch ${uid}`,
+        address: '45 Mount Road, Guindy',
+        city: 'Chennai',
+        district: 'Chennai',
+        state: 'Tamil Nadu',
+        country: 'India',
+        pincode: '600032',
+        contact_email: `manbr.${uid}@logiflows.in`,
+        contact_phone: '9840033445',
+        latitude: 13.0068,
+        longitude: 80.2206,
+        operating_status: 'ACTIVE',
+      },
+    });
+    expect(brRes.status()).toBe(201);
+    const branchId = (await brRes.json()).id;
+
+    const agentRes = await page.request.post(`http://127.0.0.1:8000/api/v1/employees?organization_id=${orgId}`, {
+      headers: { Authorization: `Bearer ${saToken}`, 'X-Organization-Id': String(orgId) },
+      data: {
+        email: `man.agent.${uid}@logiflows.in`,
+        password: orgPass,
+        full_name: `Suresh Courier ${uid}`,
+        phone: '9840055667',
+        role: 'DELIVERY_AGENT',
+        branch_id: branchId,
+        organization_id: orgId,
+        availability_status: 'AVAILABLE',
+      },
+    });
+    expect(agentRes.status()).toBe(201);
+    const agentId = (await agentRes.json()).id;
+
+    const vehRes = await page.request.post(`http://127.0.0.1:8000/api/v1/vehicles?organization_id=${orgId}`, {
+      headers: { Authorization: `Bearer ${saToken}`, 'X-Organization-Id': String(orgId) },
+      data: {
+        vehicle_number: `TN09M${uid.slice(-4)}`,
+        vehicle_type: 'VAN',
+        max_weight_kg: 150,
+        status: 'AVAILABLE',
+        branch_id: branchId,
+        assigned_employee_id: agentId,
+      },
+    });
+    expect(vehRes.status()).toBe(201);
+
+    const custLogin = await page.request.post('http://127.0.0.1:8000/api/v1/auth/login', {
+      data: { email: 'customer@example.com', password: 'Customer@123' },
+    });
+    const custToken = (await custLogin.json()).access_token;
+
+    const pRes = await page.request.post('http://127.0.0.1:8000/api/v1/parcels', {
+      headers: { Authorization: `Bearer ${custToken}` },
+      data: {
+        origin_branch_id: branchId,
+        dest_branch_id: branchId,
+        sender_name: `Guindy Merchant ${uid}`,
+        sender_phone: '9840099112',
+        sender_address: '12 Race Course Road, Guindy',
+        sender_city: 'Chennai',
+        sender_state: 'Tamil Nadu',
+        sender_pincode: '600032',
+        receiver_name: 'Meena Krishnan',
+        receiver_phone: '9840099887',
+        receiver_address: '8 Velachery Bypass Rd',
+        receiver_city: 'Chennai',
+        receiver_state: 'Tamil Nadu',
+        receiver_pincode: '600042',
+        origin_latitude: 13.0068,
+        origin_longitude: 80.2206,
+        location_confirmed: true,
+        weight_kg: 4.5,
+        length_cm: 20,
+        width_cm: 18,
+        height_cm: 12,
+        service_type: 'STANDARD',
+      },
+    });
+    expect(pRes.status()).toBe(201);
+    const parcelJson = await pRes.json();
+
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill(orgEmail);
+    await page.locator('input[type="password"]').fill(orgPass);
+    await page.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/.*dashboard/, { timeout: 15000 });
+
+    await page.goto('/assignments');
+    await expect(page.locator('h1:has-text("Delivery Assignments")')).toBeVisible({ timeout: 15000 });
+    await page.locator('button:has-text("Create Assignment")').click();
+    await expect(page.locator('text=Assign Parcel to Delivery Agent')).toBeVisible({ timeout: 10000 });
+
+    const parcelSelect = page.locator('select[aria-label="Select Consignment"]');
+    await parcelSelect.selectOption(String(parcelJson.id));
+    await expect(page.locator('text=Dispatch Intelligence:')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('select[aria-label="Assignment Type"]')).toHaveValue('PICKUP');
+
+    await page.locator('select[aria-label="Select Delivery Agent"]').selectOption(String(agentId));
+    await page.locator('button:has-text("Confirm Assignment & Dispatch")').click();
+
+    await expect(page.locator(`text=Assigned ${parcelJson.tracking_number} to Suresh Courier ${uid}`)).toBeVisible({ timeout: 15000 });
+    await expect(page.locator(`text=${parcelJson.tracking_number}`).first()).toBeVisible();
+    await expect(page.locator('text=MANUAL').first()).toBeVisible();
+    await page.screenshot({ path: `${shotDir}/manual_create_assignment.png`, fullPage: true });
+  });
+
 });
