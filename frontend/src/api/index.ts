@@ -1491,4 +1491,154 @@ export const gpfdDispatchApi = {
   },
 };
 
+export const notificationsApi = {
+  list: async (params?: { unread_only?: boolean; category?: string; limit?: number }) => {
+    const res = await api.get('/notifications', { params });
+    return res.data;
+  },
+  markRead: async (notificationId: number) => {
+    const res = await api.post(`/notifications/${notificationId}/read`);
+    return res.data;
+  },
+  markAllRead: async () => {
+    const res = await api.post('/notifications/read-all');
+    return res.data;
+  },
+};
+
+export const deliveryConfirmationApi = {
+  initiate: async (trackingNumber: string) => {
+    const res = await api.post(
+      `/pickups/parcels/${encodeURIComponent(trackingNumber)}/initiate-delivery-confirmation`,
+    );
+    return res.data;
+  },
+  getPublicSession: async (sessionToken: string) => {
+    const res = await api.get(`/confirm-delivery/${encodeURIComponent(sessionToken)}`);
+    return res.data;
+  },
+  resendOtp: async (sessionToken: string) => {
+    const res = await api.post(`/confirm-delivery/${encodeURIComponent(sessionToken)}/resend-otp`);
+    return res.data;
+  },
+  verifyAndCompletePublic: async (
+    sessionToken: string,
+    payload: {
+      otp_code: string;
+      recipient_name: string;
+      signature_data: string;
+      photo_url?: string;
+      notes?: string;
+      latitude?: number;
+      longitude?: number;
+    },
+  ) => {
+    const res = await api.post(`/confirm-delivery/${encodeURIComponent(sessionToken)}/verify-and-complete`, payload);
+    return res.data;
+  },
+  completeDeliveryWithOtpStaff: async (
+    trackingNumber: string,
+    payload: {
+      otp_code: string;
+      recipient_name: string;
+      signature_data: string;
+      photo_url?: string;
+      notes?: string;
+      latitude?: number;
+      longitude?: number;
+    },
+  ) => {
+    const res = await api.post(
+      `/pickups/parcels/${encodeURIComponent(trackingNumber)}/complete-delivery-with-otp`,
+      payload,
+    );
+    return res.data;
+  },
+};
+
+export const lifecycleApi = {
+  getMyTasks: async () => {
+    const res = await api.get('/lifecycle/agents/me/tasks');
+    return res.data;
+  },
+  getParcelNextAction: async (trackingNumber: string) => {
+    const res = await api.get(`/lifecycle/parcels/${encodeURIComponent(trackingNumber)}/next-action`);
+    return res.data;
+  },
+  confirmPickup: async (
+    trackingNumber: string,
+    payload: { qr_payload?: string; latitude?: number; longitude?: number; notes?: string },
+  ) => {
+    const res = await api.post(`/lifecycle/parcels/${encodeURIComponent(trackingNumber)}/confirm-pickup`, payload);
+    return res.data;
+  },
+  listPendingHandovers: async (branchId?: number) => {
+    const res = await api.get('/lifecycle/handovers/pending', {
+      params: branchId ? { branch_id: branchId } : undefined,
+    });
+    return res.data;
+  },
+  initiateHandover: async (payload: {
+    tracking_number: string;
+    handover_type?: string;
+    branch_id?: number;
+    manifest_id?: number;
+    latitude?: number;
+    longitude?: number;
+    notes?: string;
+  }) => {
+    const res = await api.post('/lifecycle/handovers/initiate', payload);
+    return res.data;
+  },
+  confirmHandover: async (
+    handoverId: number,
+    payload: { qr_payload: string; latitude?: number; longitude?: number; notes?: string },
+  ) => {
+    const res = await api.post(`/lifecycle/handovers/${handoverId}/confirm`, payload);
+    return res.data;
+  },
+  getSortingQueue: async (branchId?: number) => {
+    const res = await api.get('/lifecycle/sorting-queue', {
+      params: branchId ? { branch_id: branchId } : undefined,
+    });
+    return res.data;
+  },
+  sortParcel: async (trackingNumber: string, qrPayload?: string) => {
+    const res = await api.post(`/lifecycle/parcels/${encodeURIComponent(trackingNumber)}/sort`, {
+      qr_payload: qrPayload,
+    });
+    return res.data;
+  },
+  autoAllocateManifests: async (originBranchId: number) => {
+    const res = await api.post('/lifecycle/linehaul/auto-allocate', null, {
+      params: { origin_branch_id: originBranchId },
+    });
+    return res.data;
+  },
+  verifyManifestItemLoad: async (manifestId: number, qrPayload: string) => {
+    const res = await api.post(`/lifecycle/linehaul/manifests/${manifestId}/verify-item-load`, {
+      qr_payload: qrPayload,
+    });
+    return res.data;
+  },
+  triggerLastMileDispatch: async (trackingNumber: string) => {
+    const res = await api.post(
+      `/lifecycle/parcels/${encodeURIComponent(trackingNumber)}/trigger-last-mile-dispatch`,
+    );
+    return res.data;
+  },
+  listExceptions: async (status?: string) => {
+    const res = await api.get('/lifecycle/exceptions', { params: status ? { status } : undefined });
+    return res.data;
+  },
+  resolveException: async (exceptionId: number, resolutionNotes: string, status = 'RESOLVED') => {
+    const res = await api.post(`/lifecycle/exceptions/${exceptionId}/resolve`, {
+      resolution_notes: resolutionNotes,
+      status,
+    });
+    return res.data;
+  },
+};
+
+
 

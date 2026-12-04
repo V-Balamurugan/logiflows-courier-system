@@ -12,7 +12,7 @@ import {
   CheckCircle2,
   XCircle,
 } from 'lucide-react';
-import { branchApi, employeeApi, linehaulApi, parcelApi, vehicleApi } from '../api';
+import { branchApi, employeeApi, lifecycleApi, linehaulApi, parcelApi, vehicleApi } from '../api';
 import {
   Branch,
   ConsolidationBag,
@@ -25,9 +25,10 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { Badge } from '../components/Badge';
 import { Modal } from '../components/Modal';
+import { SortingAllocationPanel } from '../components/SortingAllocationPanel';
 import { PageHeader } from '../design-system/layouts/PageHeader';
 
-type TabType = 'manifests' | 'bags' | 'discrepancies';
+type TabType = 'manifests' | 'sorting' | 'bags' | 'discrepancies';
 
 export const LinehaulPage: React.FC = () => {
   const { user } = useAuth();
@@ -432,6 +433,18 @@ export const LinehaulPage: React.FC = () => {
           <>
             <button
               type="button"
+              onClick={() => setActiveTab('sorting')}
+              className={`pb-3 text-xs font-mono font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-2 ${
+                activeTab === 'sorting'
+                  ? 'border-[var(--accent)] text-[var(--accent)]'
+                  : 'border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <PackageCheck className="w-4 h-4" />
+              Sorting &amp; Auto-Allocate
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab('bags')}
               className={`pb-3 text-xs font-mono font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-2 ${
                 activeTab === 'bags'
@@ -463,6 +476,8 @@ export const LinehaulPage: React.FC = () => {
         <div className="p-4 sm:p-12 text-center bg-[var(--surface)] rounded-2xl border border-[var(--border)] text-stone-500 font-mono text-xs shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)]">
           Loading linehaul operations...
         </div>
+      ) : activeTab === 'sorting' ? (
+        <SortingAllocationPanel branches={branches} onAllocated={loadData} />
       ) : activeTab === 'manifests' ? (
         <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] overflow-hidden">
           {manifests.length === 0 ? (
@@ -522,6 +537,30 @@ export const LinehaulPage: React.FC = () => {
                       </td>
                       <td className="py-4 px-6 text-right">
                         <div className="flex items-center justify-end gap-2">
+                          {(m.status === 'DRAFT' || m.status === 'SEALED') && m.items?.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const code = window.prompt(
+                                  `Scan/enter parcel QR to verify loading for ${m.manifest_number}:`,
+                                  m.items.find((x: any) => !x.loaded_verified)?.tracking_number || '',
+                                );
+                                if (!code) return;
+                                try {
+                                  const res = await lifecycleApi.verifyManifestItemLoad(m.id, code);
+                                  showBanner(
+                                    `Loaded item ${res.tracking_number} verified (${res.verified_count}/${res.total_expected}).`,
+                                  );
+                                  await loadData();
+                                } catch (err: any) {
+                                  setErrorMsg(err?.response?.data?.detail || 'Item load verification failed');
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-semibold"
+                            >
+                              Verify Item QR ({m.items.filter((x: any) => x.loaded_verified).length}/{m.items.length})
+                            </button>
+                          )}
                           {(m.status === 'DRAFT' || m.status === 'SEALED') && isManager && (
                             <button
                               onClick={() => {

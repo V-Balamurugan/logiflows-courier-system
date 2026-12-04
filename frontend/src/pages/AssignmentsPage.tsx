@@ -9,7 +9,7 @@ import {
   Search,
   RefreshCw,
 } from 'lucide-react';
-import { assignmentApi, parcelApi, employeeApi, vehicleApi } from '../api';
+import { assignmentApi, parcelApi, employeeApi, vehicleApi, lifecycleApi } from '../api';
 import { formatApiError } from '../api/client';
 import { DeliveryAssignment, Parcel, User as UserType, Vehicle, DispatchSuggestionsResponse } from '../types';
 import { useAuth } from '../contexts/AuthContext';
@@ -69,6 +69,7 @@ export const AssignmentsPage: React.FC = () => {
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [activeDispatchTab, setActiveDispatchTab] = useState<'MANUAL' | 'AUTO_DISPATCH'>('MANUAL');
+  const [openExceptions, setOpenExceptions] = useState<any[]>([]);
 
   const [formData, setFormData] = useState({
     parcel_id: '',
@@ -102,6 +103,10 @@ export const AssignmentsPage: React.FC = () => {
         );
       }
       if (vehRes.status === 'fulfilled') setVehicles(vehRes.value);
+      lifecycleApi
+        .listExceptions('OPEN')
+        .then((res) => setOpenExceptions(res.exceptions || []))
+        .catch(() => setOpenExceptions([]));
     } catch (err) {
       setPageError(formatApiError(err, 'Failed to load delivery assignment workspace.'));
     } finally {
@@ -413,6 +418,46 @@ export const AssignmentsPage: React.FC = () => {
         <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{pageError}</span>
+        </div>
+      )}
+
+      {isStaff && openExceptions.length > 0 && (
+        <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-300 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
+              <AlertTriangle className="w-4 h-4 text-amber-700" />
+              <span>Operational Dispatch Exceptions ({openExceptions.length})</span>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            {openExceptions.slice(0, 5).map((exc) => (
+              <div
+                key={exc.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-amber-200 text-xs"
+              >
+                <div>
+                  <span className="font-semibold text-slate-900">{exc.title}</span>
+                  <span className="ml-2 text-slate-600">{exc.description}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const note = window.prompt('Resolution notes:', 'Resolved via manual assignment');
+                    if (!note) return;
+                    try {
+                      await lifecycleApi.resolveException(exc.id, note);
+                      await loadData();
+                    } catch (err: any) {
+                      setPageError(formatApiError(err, 'Failed to resolve exception.'));
+                    }
+                  }}
+                  className="px-2.5 py-1 rounded bg-slate-900 text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  Resolve
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

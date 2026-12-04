@@ -79,6 +79,11 @@ vi.mock('leaflet', () => {
 vi.mock('leaflet.markercluster', () => ({}));
 
 vi.mock('../api', () => ({
+  notificationsApi: {
+    list: vi.fn().mockResolvedValue({ unread_count: 0, notifications: [] }),
+    markRead: vi.fn(),
+    markAllRead: vi.fn(),
+  },
   organizationApi: {
     listAuthorized: vi.fn(),
   },

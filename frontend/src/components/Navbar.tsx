@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, Building2, Menu, Search } from 'lucide-react';
-import { ecosystemApi } from '../api';
+import { notificationsApi } from '../api';
 import { useAuth } from '../contexts/AuthContext';
 import { useCompany } from '../contexts/CompanyContext';
 
@@ -41,7 +41,19 @@ export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
   const [trackingQuery, setTrackingQuery] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [notifLoading, setNotifLoading] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    notificationsApi
+      ?.list?.({ limit: 20 })
+      ?.then((res) => {
+        setNotifications(res.notifications || []);
+        setUnreadCount(Number(res.unread_count || 0));
+      })
+      .catch(() => {});
+  }, [user]);
 
   if (!user) return null;
 
@@ -66,16 +78,43 @@ export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
   const toggleNotifications = async () => {
     const next = !notifOpen;
     setNotifOpen(next);
-    if (next && user.role !== 'CUSTOMER') {
+    if (next) {
       setNotifLoading(true);
       try {
-        const res = await ecosystemApi.listNotifications();
+        const res = await notificationsApi.list({ limit: 20 });
         setNotifications(res.notifications || []);
+        setUnreadCount(Number(res.unread_count || 0));
       } catch {
         setNotifications([]);
       } finally {
         setNotifLoading(false);
       }
+    }
+  };
+
+  const handleNotificationClick = async (n: any) => {
+    if (!n.is_read && n.id) {
+      try {
+        await notificationsApi.markRead(n.id);
+        setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
+        setUnreadCount((c) => Math.max(0, c - 1));
+      } catch {
+        // ignore read sync error
+      }
+    }
+    if (n.action_url) {
+      setNotifOpen(false);
+      navigate(n.action_url);
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await notificationsApi.markAllRead();
+      setNotifications((prev) => prev.map((x) => ({ ...x, is_read: true })));
+      setUnreadCount(0);
+    } catch {
+      // ignore
     }
   };
 
@@ -129,23 +168,36 @@ export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
           />
         </form>
 
-        {user.role !== 'CUSTOMER' && (
-          <div className="relative">
-            <button
-              type="button"
-              onClick={toggleNotifications}
-              aria-label="Notifications"
-              className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 relative cursor-pointer"
-            >
-              <Bell className="w-4 h-4" />
-              {notifications.length > 0 && (
-                <span className="w-2 h-2 rounded-full bg-[#1558C9] absolute top-1.5 right-1.5" />
-              )}
-            </button>
-            {notifOpen && (
-              <div className="absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-xl shadow-lg p-3 z-50 space-y-2">
-                <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
-                  <span className="text-xs font-semibold text-slate-900">Operational Alerts</span>
+        <div className="relative">
+          <button
+            type="button"
+            onClick={toggleNotifications}
+            aria-label="Notifications"
+            className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 relative cursor-pointer"
+          >
+            <Bell className="w-4 h-4" />
+            {unreadCount > 0 && (
+              <span className="min-w-[16px] h-4 px-1 rounded-full bg-[#1558C9] text-white text-[9px] font-bold flex items-center justify-center absolute -top-1 -right-1">
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
+          </button>
+          {notifOpen && (
+            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-slate-200 rounded-xl shadow-lg p-3 z-50 space-y-2">
+              <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                <span className="text-xs font-semibold text-slate-900">
+                  Notifications {unreadCount > 0 ? `(${unreadCount} unread)` : ''}
+                </span>
+                <div className="flex items-center gap-2">
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleMarkAllRead}
+                      className="text-[11px] font-medium text-[#1558C9] hover:underline cursor-pointer"
+                    >
+                      Mark all read
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setNotifOpen(false)}
@@ -154,24 +206,42 @@ export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
                     Close
                   </button>
                 </div>
-                {notifLoading ? (
-                  <p className="text-xs text-slate-500 py-3 text-center">Loading alerts...</p>
-                ) : notifications.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-3 text-center">No pending notifications.</p>
-                ) : (
-                  <div className="max-h-64 overflow-y-auto space-y-1.5">
-                    {notifications.slice(0, 6).map((n: any, idx: number) => (
-                      <div key={n.id || idx} className="p-2 rounded-lg bg-slate-50 border border-slate-100 text-xs">
-                        <div className="font-semibold text-slate-800">{n.event_type || n.title || 'Update'}</div>
-                        <div className="text-[11px] text-slate-600 line-clamp-2">{n.message}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
-            )}
-          </div>
-        )}
+              {notifLoading ? (
+                <p className="text-xs text-slate-500 py-3 text-center">Loading alerts...</p>
+              ) : notifications.length === 0 ? (
+                <p className="text-xs text-slate-500 py-3 text-center">No notifications yet.</p>
+              ) : (
+                <div className="max-h-72 overflow-y-auto space-y-1.5">
+                  {notifications.slice(0, 12).map((n: any, idx: number) => (
+                    <button
+                      key={n.id || idx}
+                      type="button"
+                      onClick={() => handleNotificationClick(n)}
+                      className={`w-full text-left p-2.5 rounded-lg border text-xs transition-colors cursor-pointer ${
+                        n.is_read
+                          ? 'bg-slate-50 border-slate-100 text-slate-600'
+                          : 'bg-blue-50/70 border-blue-200 text-slate-900'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold truncate">{n.title || n.category || 'Update'}</span>
+                        {n.severity === 'CRITICAL' && (
+                          <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[9px] font-bold">
+                            ACTION NEEDED
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-600 mt-0.5 line-clamp-2">
+                        {n.message_body || n.message}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
         <Link
           to="/profile"
