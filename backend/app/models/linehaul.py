@@ -63,6 +63,8 @@ class LinehaulManifest(Base):
     dispatched_at = Column(DateTime, nullable=True)
     arrived_at = Column(DateTime, nullable=True)
     reconciled_at = Column(DateTime, nullable=True)
+    loading_completed_at = Column(DateTime, nullable=True)
+    unloading_completed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(
         DateTime,
@@ -191,6 +193,8 @@ class LinehaulManifestItem(Base):
         index=True,
     )
     is_active = Column(Boolean, default=True, nullable=False)
+    loaded_verified = Column(Boolean, default=False, server_default=text("false"), nullable=False)
+    loaded_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL", name="fk_lmi_loaded_by"), nullable=True)
     scanned_out_at = Column(DateTime, nullable=True)
     scanned_in_at = Column(DateTime, nullable=True)
     scanned_in_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
@@ -199,6 +203,7 @@ class LinehaulManifestItem(Base):
     manifest = relationship("LinehaulManifest", back_populates="items")
     parcel = relationship("Parcel")
     bag = relationship("ConsolidationBag")
+    loaded_by = relationship("User", foreign_keys=[loaded_by_id])
     scanned_in_by = relationship("User", foreign_keys=[scanned_in_by_id])
 
 
