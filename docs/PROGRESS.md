@@ -300,7 +300,17 @@
 - **Phase 15 Solvers & Multi-Vehicle Dispatch:** Added weighted-graph **Dijkstra** & admissible-heuristic **A\*** (`routing/graph_solvers.py`), real fuel/cost savings metrics, and capacitated multi-vehicle allocation with explicit `unassigned_parcels` reason reporting across 12 intercity & 5 intracity Tamil Nadu routes and 100-parcel benchmarks.
 - **Final Verification Evidence:** `alembic upgrade/downgrade/upgrade/check` (`0` drift), `pytest` (**169/169 passed**, `88%` total coverage), `oxlint` (`0` errors), `tsc -b && vite build` (`0` errors, `1.56s`), `vitest` (**56/56 passed across 11 files**), `playwright` (**60/60 passed** across Desktop Chrome, Mobile Chrome, and Tablet), `pip-audit` (`0` vulnerabilities), `npm audit --audit-level=high` (`0` vulnerabilities).
 
-## 12. Next Steps for Phase 16
+## 12. Intelligent Proximity-Based Fair Automatic Parcel Dispatch (GPFD — `feature/intelligent-auto-dispatch`)
 
-1. Review Phase 15 PR / `feature/tamil-nadu-logistics-rebuild` before merging once authorized by user.
-2. Only start Phase 16 (AI Delay Prediction & Machine Learning) after Phase 15 sign-off.
+- **Security Hardening & Production Guards (`config.py`, `init_db.py`, `LoginPage.tsx`):** Guarded demo account seeding (`ENVIRONMENT != "production"`) and demo login hints behind explicit opt-in flags, preserving strict production fail-fast checks.
+- **Schema & Alembic Migration (`4603feec9abf`):** Added `DispatchPolicy`, `DispatchRequest` (with `uq_active_dispatch_request_parcel_stage` & `uq_dr_confirmed_assignment_id`), `DispatchOffer` (`uq_dispatch_offer_req_agent_wave`), `AgentDispatchStatistics`, `DispatchJob`, `DispatchOutboxEvent`; extended `AgentPresence` (`availability_state`, freshness/anomaly fields, composite index `ix_ap_org_avail_lat_lng`) and `DeliveryAssignment` (`assignment_source`, `dispatch_request_id`, `version_id`). Verified `alembic upgrade head && alembic check` (`0` drift).
+- **Backend Core Services & SSE Lifecycle (`app/services/gpfd/`, `app/routers/dispatch.py`, `app/hooks/useEventStream.ts`):**
+  - Refactored `AssignmentService.assign_parcel_internal` (`Parcel → User → Vehicle` row lock ordering) shared between `MANUAL_ASSIGNMENT` and `AUTO_DISPATCH`, and extended `ShipmentStateMachine` for auditable system transitions.
+  - Built `AgentPresenceService`, GPFD `score_candidates_gpfd`, batched OSRM table ETA (`PROXIMITY_DEGRADED` fallback), `DispatchService`, and PostgreSQL `SKIP LOCKED` / SQLite `DispatchWorker` + `run-dispatch-worker` / `benchmark-gpfd` CLI commands.
+  - Eliminated SSE DB pool holding (`dispatch.py` ephemeral auth session) and `useEventStream` callback-dependency reconnect leak.
+- **Frontend UI & Live Multi-User Verification:** Built `GpfdAgentDispatchPanel.tsx` (`DriverModePage`), `GpfdManagerDispatchTab.tsx` (`AssignmentsPage`), `GpfdPolicySettingsPanel.tsx` (`ProfilePage`), and live customer pickup card (`ParcelDetailPage`). Verified multi-user Chromium flow in Playwright `Journey 26` (`76 passed, 2 skipped` across Desktop Chrome, Mobile Chrome, and Tablet), Vitest (`12 files / 59 tests passed`), Pytest (`195 passed, 85% coverage`), `oxlint` (`0 errors`), `tsc -b` + Vite build (`5.31s`), `pip-audit` & `npm audit` (`0` high/known vulnerabilities).
+
+## 13. Next Steps for Phase 16
+
+1. Review PRs / `feature/intelligent-auto-dispatch` before merging once authorized by user (run CI PG16 workflow on push).
+2. Only start Phase 16 (AI Delay Prediction & Machine Learning) after sign-off.

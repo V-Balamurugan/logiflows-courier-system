@@ -290,6 +290,12 @@ def main() -> None:
     sim_parser.add_argument("--steps", type=int, default=5, help="Number of telemetry pings per route (default: 5)")
     sim_parser.add_argument("--delay", type=float, default=0.2, help="Delay in seconds between pings (default: 0.2)")
 
+    worker_parser = subparsers.add_parser("run-dispatch-worker", help="Run durable GPFD automatic dispatch worker")
+    worker_parser.add_argument("--once", action="store_true", help="Process ready jobs once and exit")
+    worker_parser.add_argument("--interval", type=float, default=1.0, help="Polling interval in seconds")
+
+    subparsers.add_parser("benchmark-gpfd", help="Run GPFD dispatch latency, scaling, and fairness benchmarks")
+
     args = parser.parse_args()
 
     if args.command == "seed-demo":
@@ -355,6 +361,35 @@ def main() -> None:
             db.close()
     elif args.command == "simulate-drivers":
         sys.exit(simulate_drivers_command(max_routes=args.routes, steps_per_route=args.steps, delay=args.delay))
+    elif args.command == "run-dispatch-worker":
+        from app.services.gpfd.worker import DispatchWorker
+        if args.once:
+            db = SessionLocal()
+            try:
+                res = DispatchWorker.run_once(db)
+                print(f"Dispatch worker single pass: {res}")
+                sys.exit(0)
+            finally:
+                db.close()
+        else:
+            print(f"Starting durable GPFD dispatch worker (poll interval={args.interval}s)...")
+            try:
+                while True:
+                    db = SessionLocal()
+                    try:
+                        DispatchWorker.run_once(db)
+                    finally:
+                        db.close()
+                    time.sleep(max(0.2, args.interval))
+            except KeyboardInterrupt:
+                sys.exit(0)
+    elif args.command == "benchmark-gpfd":
+        import json
+        from app.services.gpfd.benchmark import run_gpfd_benchmark_suite
+
+        report = run_gpfd_benchmark_suite()
+        print(json.dumps(report, indent=2))
+        sys.exit(0)
     else:
         parser.print_help()
         sys.exit(1)

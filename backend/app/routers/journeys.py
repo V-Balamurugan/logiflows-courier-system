@@ -206,6 +206,9 @@ def create_doorstep_booking(
         origin_longitude=s_lng,
         dest_latitude=r_lat,
         dest_longitude=r_lng,
+        location_confirmed=payload.location_confirmed,
+        pickup_window_start=payload.pickup_window_start,
+        pickup_window_end=payload.pickup_window_end,
         weight_kg=payload.weight_kg,
         length_cm=payload.length_cm,
         width_cm=payload.width_cm,
@@ -217,12 +220,9 @@ def create_doorstep_booking(
     parcel = ParcelService.create_parcel(db, current_user, parcel_req)
     parcel.sender_district = s_dist
     parcel.receiver_district = r_dist
-    parcel.pickup_window_start = payload.pickup_window_start
-    parcel.pickup_window_end = payload.pickup_window_end
     parcel.delivery_window_start = payload.delivery_window_start
     parcel.delivery_window_end = payload.delivery_window_end
     parcel.special_instructions = payload.special_instructions
-    parcel.location_confirmed = payload.location_confirmed
     db.commit()
     db.refresh(parcel)
 
@@ -235,8 +235,17 @@ def create_doorstep_booking(
         receiver_lng=r_lng,
     )
 
+    from app.services.gpfd.dispatch_service import DispatchService
+    gpfd_policy = DispatchService.get_effective_policy(db, org_id)
+    gpfd_req = DispatchService.enqueue_for_parcel(
+        db=db,
+        parcel=parcel,
+        idempotency_key=payload.idempotency_key,
+        commit=True,
+    )
+
     pickup_result = None
-    if payload.auto_dispatch_pickup:
+    if payload.auto_dispatch_pickup and not gpfd_policy.auto_dispatch_enabled:
         pickup_result = PickupAssignmentService.create_and_dispatch_pickup(
             db=db,
             parcel=parcel,
@@ -264,6 +273,9 @@ def create_doorstep_booking(
             "city": dest_branch.city,
         },
         "branch_selection_reason": branch_selection_meta["selection_reason"] if branch_selection_meta else None,
+        "gpfd_dispatch_request": DispatchService.serialize_request(db, gpfd_req, include_offers=False)
+        if gpfd_req
+        else None,
         "pickup_dispatch": {
             "pickup_request_id": pickup_result["pickup_request"].id,
             "status": pickup_result["pickup_request"].status,

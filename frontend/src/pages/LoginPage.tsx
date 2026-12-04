@@ -134,7 +134,8 @@ export const LoginPage: React.FC = () => {
             </button>
           </form>
 
-          {/* 1-Click Role Presets */}
+          {/* 1-Click Role Presets (strictly gated outside production builds) */}
+          {(import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_CREDENTIALS === 'true') && (
           <div className="mt-6 pt-5 border-t border-slate-200">
             <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2.5 text-center">
               Quick Demo Credentials
@@ -177,6 +178,7 @@ export const LoginPage: React.FC = () => {
               </button>
             </div>
           </div>
+          )}
         </div>
       </div>
     </div>

@@ -3,6 +3,7 @@ import { Lock, Mail, Phone, Building2, ShieldCheck, CheckCircle2, AlertCircle, M
 import { useAuth } from '../contexts/AuthContext';
 import { authApi, customerApi } from '../api';
 import { Badge } from '../components/Badge';
+import { GpfdPolicySettingsPanel } from '../components/GpfdPolicySettingsPanel';
 import { PageHeader } from '../design-system/layouts/PageHeader';
 
 export const ProfilePage: React.FC = () => {
@@ -266,6 +267,8 @@ export const ProfilePage: React.FC = () => {
           </div>
         )}
       </div>
+
+      <GpfdPolicySettingsPanel />
     </div>
   );
 };

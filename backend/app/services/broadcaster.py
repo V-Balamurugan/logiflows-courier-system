@@ -118,6 +118,7 @@ class RouteEventBroadcaster:
     def __init__(self):
         self._route_subscribers: Dict[str, Set[asyncio.Queue]] = {}
         self._fleet_subscribers: Dict[int, Set[asyncio.Queue]] = {}
+        self._user_subscribers: Dict[int, Set[asyncio.Queue]] = {}
         self._all_events_subscribers: Set[asyncio.Queue] = set()
         self._redis: Optional[Any] = None
 
@@ -151,6 +152,50 @@ class RouteEventBroadcaster:
             self._fleet_subscribers[organization_id] = set()
         self._fleet_subscribers[organization_id].add(q)
         return q
+
+    def subscribe_user(self, user_id: int) -> asyncio.Queue:
+        q: asyncio.Queue = asyncio.Queue()
+        if user_id not in self._user_subscribers:
+            self._user_subscribers[user_id] = set()
+        self._user_subscribers[user_id].add(q)
+        return q
+
+    def unsubscribe_user(self, user_id: int, q: asyncio.Queue) -> None:
+        if user_id in self._user_subscribers:
+            self._user_subscribers[user_id].discard(q)
+            if not self._user_subscribers[user_id]:
+                del self._user_subscribers[user_id]
+
+    def broadcast_user(self, user_id: int, event_type: str, data: Dict[str, Any], sequence_id: Optional[int] = None) -> None:
+        payload = {
+            "event_type": event_type,
+            "type": event_type,
+            "sequence_id": sequence_id,
+            "target_user_id": user_id,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "data": data,
+        }
+        if user_id in self._user_subscribers:
+            for q in list(self._user_subscribers[user_id]):
+                try:
+                    q.put_nowait(payload)
+                except Exception:
+                    pass
+        if settings.REDIS_URL:
+            try:
+                loop = asyncio.get_event_loop()
+                if loop.is_running():
+                    loop.create_task(self._publish_redis_user(user_id, payload))
+            except Exception:
+                pass
+
+    async def _publish_redis_user(self, user_id: int, payload: Dict[str, Any]):
+        try:
+            r = await self.get_redis_client()
+            if r:
+                await r.publish(f"logiflows:events:user:{user_id}", json.dumps(payload))
+        except Exception as e:
+            logger.debug("Redis user publish failed: %s", e)
 
     def unsubscribe_fleet(self, organization_id: int, q: asyncio.Queue) -> None:
         if organization_id in self._fleet_subscribers:

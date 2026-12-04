@@ -5,6 +5,7 @@ import { DeliveryAssignment, Parcel, User as UserType, Vehicle, DispatchSuggesti
 import { useAuth } from '../contexts/AuthContext';
 import { Modal } from '../components/Modal';
 import { Badge } from '../components/Badge';
+import { GpfdManagerDispatchTab } from '../components/GpfdManagerDispatchTab';
 import { PageHeader } from '../design-system/layouts/PageHeader';
 import { MetricCard } from '../design-system/components/MetricCard';
 
@@ -24,6 +25,7 @@ export const AssignmentsPage: React.FC = () => {
   const [assignmentToCancel, setAssignmentToCancel] = useState<number | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
+  const [activeDispatchTab, setActiveDispatchTab] = useState<'MANUAL' | 'AUTO_DISPATCH'>('MANUAL');
 
   const [formData, setFormData] = useState({
     parcel_id: '',
@@ -198,6 +200,37 @@ export const AssignmentsPage: React.FC = () => {
         />
       </div>
 
+      {isStaff && (
+        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 gap-1">
+          <button
+            type="button"
+            onClick={() => setActiveDispatchTab('MANUAL')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+              activeDispatchTab === 'MANUAL' ? 'bg-[#1558C9] text-white' : 'text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            Manual Assignments
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveDispatchTab('AUTO_DISPATCH')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+              activeDispatchTab === 'AUTO_DISPATCH' ? 'bg-[#1558C9] text-white' : 'text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            Auto Dispatch (GPFD)
+          </button>
+        </div>
+      )}
+
+      {isStaff && activeDispatchTab === 'AUTO_DISPATCH' ? (
+        <GpfdManagerDispatchTab
+          employees={employees}
+          vehicles={vehicles}
+          parcels={parcels}
+          onRefreshParent={loadData}
+        />
+      ) : (
       <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -285,6 +318,7 @@ export const AssignmentsPage: React.FC = () => {
           </table>
         </div>
       </div>
+      )}
 
       {/* Create Assignment Modal */}
       <Modal isOpen={isModalOpen} onClose={() => { setIsModalOpen(false); setSuggestions(null); }} title="Assign Parcel to Delivery Agent">

@@ -648,4 +648,220 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     await expect(page.locator(`text=E2EBR${uid}`).first()).toBeVisible({ timeout: 15000 });
   });
 
+  test('Journey 26: Multi-User GPFD Intelligent Auto-Dispatch End-to-End Flow', async ({ page, browser }, testInfo) => {
+    test.setTimeout(120000);
+    if (testInfo.project.name !== 'Desktop Chrome') {
+      test.skip();
+    }
+    const shotDir = 'C:/Users/PUTTU/.gemini/antigravity/brain/520bd223-d8cb-4c42-89a3-651dccb529f4/scratch';
+    const uid = `${Date.now().toString().slice(-5)}${Math.floor(Math.random() * 900 + 100)}`;
+
+    // 1. Register isolated Tamil Nadu E2E courier organization & Org Admin
+    const orgEmail = `e2e.orgadmin.${uid}@logiflows.in`;
+    const orgPass = 'E2ePass@2026!';
+    const regRes = await page.request.post('http://127.0.0.1:8000/api/v1/organizations/register', {
+      data: {
+        name: `GPFD E2E Express ${uid}`,
+        code: `GPFDE2E${uid}`,
+        contact_email: `ops.${uid}@logiflows.in`,
+        contact_phone: '9840011223',
+        address: '14 Pantheon Road, Egmore, Chennai',
+        admin_full_name: `GPFD Admin ${uid}`,
+        admin_email: orgEmail,
+        admin_password: orgPass,
+        admin_phone: '9840011224',
+      },
+    });
+    expect(regRes.status()).toBe(201);
+    const regBody = await regRes.json();
+    const orgId = regBody.organization.id;
+    const orgToken = regBody.access_token;
+
+    // 2. SuperAdmin activates org & approves onboarding if needed, then provisions Branch, Agent, Vehicle
+    const saLogin = await page.request.post('http://127.0.0.1:8000/api/v1/auth/login', {
+      data: { email: 'superadmin@logiflows.com', password: 'SuperAdmin@LogiFlows2026!' },
+    });
+    const saToken = (await saLogin.json()).access_token;
+
+    const brRes = await page.request.post(`http://127.0.0.1:8000/api/v1/branches?organization_id=${orgId}`, {
+      headers: { Authorization: `Bearer ${saToken}`, 'X-Organization-Id': String(orgId) },
+      data: {
+        organization_id: orgId,
+        branch_code: `E2ECHN${uid.slice(-4)}`,
+        branch_name: `Egmore E2E Branch ${uid}`,
+        address: '80 EVR Periyar Salai, Egmore',
+        city: 'Chennai',
+        district: 'Chennai',
+        state: 'Tamil Nadu',
+        country: 'India',
+        pincode: '600008',
+        contact_email: `br.${uid}@logiflows.in`,
+        contact_phone: '9840033445',
+        latitude: 13.0827,
+        longitude: 80.2707,
+        operating_status: 'ACTIVE',
+      },
+    });
+    expect(brRes.status()).toBe(201);
+    const branchId = (await brRes.json()).id;
+
+    const agentEmail = `e2e.agent.${uid}@logiflows.in`;
+    const agentRes = await page.request.post(`http://127.0.0.1:8000/api/v1/employees?organization_id=${orgId}`, {
+      headers: { Authorization: `Bearer ${saToken}`, 'X-Organization-Id': String(orgId) },
+      data: {
+        email: agentEmail,
+        password: orgPass,
+        full_name: `GPFD Agent ${uid}`,
+        phone: '9840055667',
+        role: 'DELIVERY_AGENT',
+        branch_id: branchId,
+        organization_id: orgId,
+        availability_status: 'OFFLINE',
+      },
+    });
+    expect(agentRes.status()).toBe(201);
+    const agentId = (await agentRes.json()).id;
+
+    const vehRes = await page.request.post(`http://127.0.0.1:8000/api/v1/vehicles?organization_id=${orgId}`, {
+      headers: { Authorization: `Bearer ${saToken}`, 'X-Organization-Id': String(orgId) },
+      data: {
+        vehicle_number: `TN02E${uid.slice(-4)}`,
+        vehicle_type: 'BIKE',
+        max_weight_kg: 30,
+        status: 'AVAILABLE',
+        branch_id: branchId,
+        assigned_employee_id: agentId,
+      },
+    });
+    expect(vehRes.status()).toBe(201);
+
+    // Ensure policy record exists cleanly before OrgAdmin configures via UI
+    await page.request.get('http://127.0.0.1:8000/api/v1/dispatch/policies', {
+      headers: { Authorization: `Bearer ${orgToken}`, 'X-Organization-Id': String(orgId) },
+    });
+
+    // 3. Context A: OrgAdmin opens Profile -> enables GPFD Auto-Dispatch & saves policy
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill(orgEmail);
+    await page.locator('input[type="password"]').fill(orgPass);
+    await page.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/.*dashboard/, { timeout: 15000 });
+
+    await page.goto('/profile');
+    await expect(page.locator('text=GPFD Intelligent Auto-Dispatch Settings')).toBeVisible({ timeout: 15000 });
+    const autoCheckbox = page.locator('input[type="checkbox"]').first();
+    if (!(await autoCheckbox.isChecked())) {
+      await autoCheckbox.check();
+    }
+    await page.locator('button:has-text("Save GPFD Policy")').click();
+    await expect(page.locator('text=Saved GPFD Dispatch Policy')).toBeVisible({ timeout: 15000 });
+    await page.screenshot({ path: `${shotDir}/gpfd_admin_policy.png`, fullPage: true });
+
+    // 4. Context B: Delivery Agent logs in -> sets Availability to AVAILABLE + submits Chennai Egmore GPS
+    const agentCtx = await browser.newContext();
+    const agentPage = await agentCtx.newPage();
+    await agentPage.goto('/login');
+    await agentPage.locator('input[type="email"]').fill(agentEmail);
+    await agentPage.locator('input[type="password"]').fill(orgPass);
+    await agentPage.locator('button[type="submit"]').click();
+    await agentPage.waitForURL(/.*(driver|dashboard)/, { timeout: 15000 });
+    await agentPage.goto('/driver');
+    await expect(agentPage.locator('text=GPFD Intelligent Pickup Dispatch')).toBeVisible({ timeout: 15000 });
+
+    await agentPage.locator('button:has-text("Available")').first().click();
+    await expect(agentPage.locator('text=Operational status set to AVAILABLE')).toBeVisible({ timeout: 10000 });
+    await agentPage.locator('input[aria-label="Presence Latitude"]').fill('13.0835');
+    await agentPage.locator('input[aria-label="Presence Longitude"]').fill('80.2707');
+    await agentPage.locator('button:has-text("Update GPS Presence")').click();
+    await expect(agentPage.locator('text=Demonstration GPS presence synced')).toBeVisible({ timeout: 10000 });
+    await agentPage.screenshot({ path: `${shotDir}/gpfd_agent_available.png`, fullPage: true });
+
+    // 5. Context C: Customer books parcel on the E2E Chennai Egmore branch with verified pickup coordinates
+    const custCtx = await browser.newContext();
+    const custPage = await custCtx.newPage();
+    await custPage.goto('/login');
+    await custPage.locator('input[type="email"]').fill('customer@example.com');
+    await custPage.locator('input[type="password"]').fill('Customer@123');
+    await custPage.locator('button[type="submit"]').click();
+    await expect(custPage).toHaveURL(/.*dashboard/, { timeout: 15000 });
+
+    const custToken = await custPage.evaluate(() => localStorage.getItem('logiflows_token'));
+    const bookRes = await custPage.request.post('http://127.0.0.1:8000/api/v1/parcels', {
+      headers: { Authorization: `Bearer ${custToken}` },
+      data: {
+        origin_branch_id: branchId,
+        dest_branch_id: branchId,
+        sender_name: 'Kaveri E2E Silks Confidential',
+        sender_phone: '9840099112',
+        sender_address: '14 Pantheon Secret Lane, Egmore',
+        sender_city: 'Chennai',
+        sender_state: 'Tamil Nadu',
+        sender_pincode: '600008',
+        receiver_name: 'Arjun Nair',
+        receiver_phone: '9840099887',
+        receiver_address: '22 Adyar Main Road',
+        receiver_city: 'Chennai',
+        receiver_state: 'Tamil Nadu',
+        receiver_pincode: '600020',
+        origin_latitude: 13.0827,
+        origin_longitude: 80.2707,
+        location_confirmed: true,
+        weight_kg: 2.0,
+        length_cm: 18,
+        width_cm: 14,
+        height_cm: 10,
+        service_type: 'EXPRESS',
+      },
+    });
+    expect(bookRes.status()).toBe(201);
+    const trackingNumber = (await bookRes.json()).tracking_number;
+
+    await custPage.goto(`/parcels/${trackingNumber}`);
+    await expect(custPage.locator(`text=${trackingNumber}`).first()).toBeVisible({ timeout: 15000 });
+
+    // 6. Agent receives live PENDING offer with masked PII -> ACCEPT -> Wait Confirmation -> Confirmed & Route
+    await expect(async () => {
+      await agentPage.locator('button:has-text("Sync Offers")').click();
+      await expect(agentPage.locator('text=New Pickup Request')).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 25000, intervals: [1500] });
+
+    await expect(agentPage.locator('text=600008').first()).toBeVisible();
+    await expect(agentPage.locator('text=Kaveri E2E Silks Confidential')).toHaveCount(0);
+    await expect(agentPage.locator('text=14 Pantheon Secret Lane')).toHaveCount(0);
+    await agentPage.screenshot({ path: `${shotDir}/gpfd_agent_offer_masked.png`, fullPage: true });
+
+    await agentPage.getByRole('button', { name: 'ACCEPT', exact: true }).click();
+    await expect(
+      agentPage.locator('text=Waiting Confirmation').or(agentPage.locator('text=Assignment Confirmed')).first()
+    ).toBeVisible({ timeout: 10000 });
+    await agentPage.screenshot({ path: `${shotDir}/gpfd_agent_waiting_confirm.png`, fullPage: true });
+
+    await expect(async () => {
+      await agentPage.locator('button:has-text("Sync Offers")').click();
+      await expect(agentPage.locator('text=Assignment Confirmed')).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 25000, intervals: [1500] });
+
+    await expect(agentPage.locator('text=Consignor: Kaveri E2E Silks Confidential')).toBeVisible();
+    await agentPage.locator('button:has-text("Optimize Pickup Route")').click();
+    await expect(agentPage.locator(`text=Pickup Navigation Route (${trackingNumber})`)).toBeVisible({ timeout: 15000 });
+    await agentPage.screenshot({ path: `${shotDir}/gpfd_agent_confirmed_route.png`, fullPage: true });
+
+    // 7. Customer sees live auto-dispatch confirmation on ParcelDetailPage
+    await custPage.reload();
+    await expect(custPage.locator('text=Pickup Agent Assigned').first()).toBeVisible({ timeout: 15000 });
+    await custPage.screenshot({ path: `${shotDir}/gpfd_customer_pickup_tracking.png`, fullPage: true });
+
+    // 8. OrgAdmin / Manager inspects GPFD Control Center tab & scoring audit modal
+    await page.goto('/assignments');
+    await expect(page.locator('button:has-text("Auto Dispatch (GPFD)")')).toBeVisible({ timeout: 15000 });
+    await page.locator('button:has-text("Auto Dispatch (GPFD)")').click();
+    await expect(page.locator(`text=${trackingNumber}`).first()).toBeVisible({ timeout: 15000 });
+    await page.locator('button:has-text("Scores")').first().click();
+    await expect(page.locator(`text=GPFD Decision Audit — ${trackingNumber}`)).toBeVisible({ timeout: 10000 });
+    await page.screenshot({ path: `${shotDir}/gpfd_manager_control_center.png`, fullPage: true });
+
+    await custCtx.close();
+    await agentCtx.close();
+  });
+
 });

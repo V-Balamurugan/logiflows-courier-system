@@ -166,6 +166,25 @@ npm audit --audit-level=high
 
 ---
 
+## ⚡ Intelligent Proximity-Based Fair Auto-Dispatch (GPFD)
+
+LogiFlows includes a bounded-wave, concurrency-safe **Geospatial Proximity-Based Fair Dispatch (GPFD)** engine across Tamil Nadu:
+- **Customer Booking Hook:** Booking a confirmed-location parcel inside an enabled organization enqueues an async `DispatchRequest` + `DispatchJob` without blocking checkout.
+- **Geospatial + Operational Eligibility:** Expands search radius (`1 km → 2 km → 3 km → 5 km`) with agent `AVAILABLE` state, fresh GPS (`<= 60s`, accuracy `<= 50m`), TN boundaries, anomaly jump checks, workload caps, vehicle capacity, and partner isolation.
+- **Weighted Scoring & Fairness:** Multi-criteria scoring (`0.40 ETA + 0.30 Workload + 0.20 Idle + 0.10 Fairness`) with batched OSRM `/table/v1/` (explicit `PROXIMITY_DEGRADED` fallback) and 6-level SHA-256 deterministic tie-breaking.
+- **Real-Time SSE Offers & Atomic Finalization:** Mask-before-confirm PII protection, idempotent `ACCEPT` (`ACCEPTED_PENDING_CONFIRMATION`) & neutral `DECLINE`, wave finalization with savepoint fallback and `uq_active_parcel_assignment`, plus live customer & manager visibility.
+- Full technical guide: [`docs/GPFD_AUTO_DISPATCH.md`](docs/GPFD_AUTO_DISPATCH.md).
+
+```bash
+# Run GPFD durable dispatch worker standalone
+python -m app.cli run-dispatch-worker --interval 1.0
+
+# Run GPFD vs 4-baseline Jain's Fairness benchmark
+python -m app.cli benchmark-gpfd
+```
+
+---
+
 ## 🐳 Docker Compose Deployment
 
 Run the complete production-grade stack with PostgreSQL 16, automated Alembic migration service, FastAPI, and Nginx frontend in containers:

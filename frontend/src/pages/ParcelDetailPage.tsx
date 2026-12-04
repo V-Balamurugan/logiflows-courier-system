@@ -13,7 +13,7 @@ import {
   Compass,
   Edit3
 } from 'lucide-react';
-import { parcelApi, custodyApi } from '../api';
+import { parcelApi, custodyApi, gpfdDispatchApi } from '../api';
 import { useAuth } from '../contexts/AuthContext';
 import { Parcel, CustodyChainVerification } from '../types';
 import { StatusBadge } from '../design-system/components/StatusBadge';
@@ -27,6 +27,7 @@ export const ParcelDetailPage: React.FC = () => {
   const { user } = useAuth();
   const canManageDispatch = ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'].includes(user?.role || '');
   const [parcel, setParcel] = useState<Parcel | null>(null);
+  const [pickupStatus, setPickupStatus] = useState<any>(null);
   const [_custodyLogs, setCustodyLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -57,6 +58,10 @@ export const ParcelDetailPage: React.FC = () => {
       try {
         const pData = await parcelApi.get(trackingNumber);
         setParcel(pData);
+        gpfdDispatchApi
+          .getParcelPickupStatus(trackingNumber)
+          .then((ps) => setPickupStatus(ps))
+          .catch(() => setPickupStatus(null));
         try {
           const cData = await custodyApi.getHistory(trackingNumber);
           setCustodyLogs(cData);
@@ -206,6 +211,34 @@ export const ParcelDetailPage: React.FC = () => {
         </div>
       )}
       <ShipmentLifecycle parcel={parcel} />
+
+      {pickupStatus && (
+        <div
+          className="rounded-2xl border bg-[var(--surface)] border-[var(--border)] p-4 sm:p-5 space-y-2.5 text-xs"
+          style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-mono font-bold text-[#1558C9]">
+              <Compass className="w-4 h-4" />
+              <span>Pickup Progress: {pickupStatus.customer_message}</span>
+            </div>
+            {pickupStatus.dispatch_status && (
+              <StatusBadge status={pickupStatus.dispatch_status} size="sm" />
+            )}
+          </div>
+          {pickupStatus.assigned_agent && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-[var(--border)] text-slate-700 font-mono">
+              <span>Agent: {pickupStatus.assigned_agent.agent_name}</span>
+              <span>Contact: {pickupStatus.assigned_agent.agent_phone || 'Unavailable'}</span>
+              <span>
+                Last GPS:{' '}
+                {pickupStatus.assigned_agent.last_location_update_ist || 'Awaiting live location'}
+                {pickupStatus.assigned_agent.gps_stale ? ' (Stale)' : ''}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Shipper, Consignee & QR Code Card */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-5">

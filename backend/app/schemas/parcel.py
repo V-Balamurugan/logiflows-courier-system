@@ -81,6 +81,9 @@ class ParcelCreate(BaseModel):
     service_type: ServiceType = ServiceType.STANDARD
     category: Optional[str] = Field("GENERAL", description="Shipment category: GENERAL, ELECTRONICS, APPAREL, DOCUMENTS")
     idempotency_key: Optional[str] = Field(None, description="Optional client idempotency key to prevent double-booking")
+    location_confirmed: bool = False
+    pickup_window_start: Optional[datetime] = None
+    pickup_window_end: Optional[datetime] = None
     notes: Optional[str] = None
 
     @field_validator("weight_kg", "length_cm", "width_cm", "height_cm", "origin_latitude", "origin_longitude", "dest_latitude", "dest_longitude")

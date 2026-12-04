@@ -108,6 +108,13 @@ This document defines the Role-Based Access Control (RBAC) and Multi-Tenant Isol
 | **POST** | `/api/v1/branches/{id}/assign-hub` | Org Admin, Super Admin | Branch and target hub must belong to same company scope | `404` / `409` / `422` |
 | **GET** | `/api/v1/branches/{id}/suggest-hub` | Org Admin, Super Admin | Candidate hubs within company scope scored by OSRM road travel + capacity | `404 Not Found` |
 | **POST** | `/api/v1/vehicles/{id}/assign-driver` | Branch Manager, Org Admin, Super Admin | Vehicle and driver must belong to same company; rejects conflicts/maintenance/unavailable | `404` / `409` |
+| **GET/POST** | `/api/v1/agents/me/availability`, `/location` | Delivery Agent, Branch Mgr, Org Admin, Super Admin | Authenticated JWT owner (`current_user.id`) only; verifies TN boundaries and GPS accuracy | `401` / `403` / `422` |
+| **GET** | `/api/v1/agents/me/stream` | Authenticated Staff | Stream token (`st_...`) or JWT owner channel subscription only | `401 Unauthorized` |
+| **GET/POST** | `/api/v1/dispatch/offers/me`, `/{offer_id}/accept`, `/{offer_id}/decline` | Authenticated Staff | Owner-only (`offer.agent_user_id == current_user.id`); PII masked until `SELECTED` | `403 Forbidden` / `409` |
+| **POST** | `/api/v1/dispatch/assignments/{id}/optimize-pickup-route` | Assigned Delivery Agent, BM, Org Admin, Super Admin | Assigned `employee_id == current_user.id` (for Agent) or org staff | `403` / `404` |
+| **GET** | `/api/v1/parcels/{tracking_no}/pickup-status` | Customer (owner), Staff (org) | Customer owns consignment or staff within tenant; masks sensitive phone prior to pickup confirmation | `404 Not Found` |
+| **GET/POST** | `/api/v1/dispatch/requests`, `/{id}/retry`, `/{id}/manual-assign`, `/{id}/cancel`, `/metrics` | Branch Manager, Org Admin, Super Admin | Scoped strictly via `resolve_scoped_org_id` and branch scope | `404 Not Found` / `403` |
+| **GET/PATCH** | `/api/v1/dispatch/policies`, `/{policy_id}` | Org Admin, Super Admin | Org Admin modifies own tenant only (`allow_cross_company` restricted to `SUPER_ADMIN`) | `403` / `404` |
 
 ---
 

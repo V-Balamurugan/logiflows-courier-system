@@ -1,8 +1,10 @@
+from contextlib import asynccontextmanager
+import asyncio
+import sys
 from fastapi import FastAPI, Depends, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import text
-from contextlib import asynccontextmanager
 
 from app.core.config import settings
 from app.database.session import engine, Base, SessionLocal, get_db
@@ -30,14 +32,46 @@ from app.routers import (
     journeys,
     ecosystem,
     centralized,
+    dispatch,
 )
+
+
+async def _dispatch_worker_loop(stop_event: asyncio.Event):
+    from app.services.gpfd.worker import DispatchWorker
+    poll_s = max(0.5, float(settings.DISPATCH_WORKER_POLL_SECONDS or 1.0))
+    while not stop_event.is_set():
+        db = SessionLocal()
+        try:
+            DispatchWorker.run_once(db, max_jobs=20)
+        except Exception:
+            pass
+        finally:
+            db.close()
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=poll_s)
+        except asyncio.TimeoutError:
+            continue
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Schema lifecycle is managed via Alembic migrations.
     # Demo seeding is executed via CLI: python -m app.cli seed-demo
-    yield
+    stop_event = asyncio.Event()
+    worker_task = None
+    env_mode = (settings.ENVIRONMENT or "").strip().lower()
+    if settings.DISPATCH_ENABLE_BACKGROUND_WORKER and env_mode != "test" and "pytest" not in sys.modules:
+        worker_task = asyncio.create_task(_dispatch_worker_loop(stop_event))
+    try:
+        yield
+    finally:
+        stop_event.set()
+        if worker_task is not None:
+            worker_task.cancel()
+            try:
+                await worker_task
+            except asyncio.CancelledError:
+                pass
 
 
 app = FastAPI(
@@ -89,6 +123,7 @@ app.include_router(pickup_dispatch.router, prefix=settings.API_V1_STR)
 app.include_router(journeys.router, prefix=settings.API_V1_STR)
 app.include_router(ecosystem.router, prefix=settings.API_V1_STR)
 app.include_router(centralized.router, prefix=settings.API_V1_STR)
+app.include_router(dispatch.router, prefix=settings.API_V1_STR)
 
 
 @app.get("/", tags=["Health"])

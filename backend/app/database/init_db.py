@@ -102,10 +102,12 @@ def init_db(db: Session) -> None:
         db.add(branch_bengaluru)
         db.flush()
 
-    # Seed Users
-    # 1. Super Admin
+    # Seed Super Admin (in production, strictly refuse seeding default test password)
+    env_lower = (settings.ENVIRONMENT or "").strip().lower()
     admin = db.query(User).filter(User.role == UserRole.SUPER_ADMIN).first()
-    if not admin:
+    if not admin and (
+        env_lower != "production" or settings.FIRST_SUPERADMIN_PASSWORD != "SuperAdmin@LogiFlows2026!"
+    ):
         admin = User(
             email=settings.FIRST_SUPERADMIN_EMAIL.lower(),
             hashed_password=get_password_hash(settings.FIRST_SUPERADMIN_PASSWORD),
@@ -116,62 +118,64 @@ def init_db(db: Session) -> None:
         )
         db.add(admin)
 
-    # 2. Org Admin
-    org_admin = db.query(User).filter(User.email == "orgadmin@logiflows.com").first()
-    if not org_admin:
-        org_admin = User(
-            email="orgadmin@logiflows.com",
-            hashed_password=get_password_hash("OrgAdmin@123"),
-            full_name="Vikram Sethi (Org Admin)",
-            phone="+91 98765 11111",
-            role=UserRole.ORG_ADMIN,
-            organization_id=org.id,
-            is_active=True
-        )
-        db.add(org_admin)
+    # Seed non-production demonstration persona accounts strictly outside production
+    if (settings.ENVIRONMENT or "").strip().lower() != "production":
+        # 2. Org Admin
+        org_admin = db.query(User).filter(User.email == "orgadmin@logiflows.com").first()
+        if not org_admin:
+            org_admin = User(
+                email="orgadmin@logiflows.com",
+                hashed_password=get_password_hash("OrgAdmin@123"),
+                full_name="Vikram Sethi (Org Admin)",
+                phone="+91 98765 11111",
+                role=UserRole.ORG_ADMIN,
+                organization_id=org.id,
+                is_active=True
+            )
+            db.add(org_admin)
 
-    # 3. Branch Manager
-    bm = db.query(User).filter(User.email == "manager.mumbai@logiflows.com").first()
-    if not bm:
-        bm = User(
-            email="manager.mumbai@logiflows.com",
-            hashed_password=get_password_hash("Manager@123"),
-            full_name="Priya Sharma (Mumbai Manager)",
-            phone="+91 98765 22222",
-            role=UserRole.BRANCH_MANAGER,
-            organization_id=org.id,
-            branch_id=branch_mumbai.id,
-            is_active=True
-        )
-        db.add(bm)
+        # 3. Branch Manager
+        bm = db.query(User).filter(User.email == "manager.mumbai@logiflows.com").first()
+        if not bm:
+            bm = User(
+                email="manager.mumbai@logiflows.com",
+                hashed_password=get_password_hash("Manager@123"),
+                full_name="Priya Sharma (Mumbai Manager)",
+                phone="+91 98765 22222",
+                role=UserRole.BRANCH_MANAGER,
+                organization_id=org.id,
+                branch_id=branch_mumbai.id,
+                is_active=True
+            )
+            db.add(bm)
 
-    # 4. Delivery Agent
-    agent = db.query(User).filter(User.email == "agent.rahul@logiflows.com").first()
-    if not agent:
-        agent = User(
-            email="agent.rahul@logiflows.com",
-            hashed_password=get_password_hash("Agent@123"),
-            full_name="Rahul Verma (Delivery Agent)",
-            phone="+91 98765 33333",
-            role=UserRole.DELIVERY_AGENT,
-            organization_id=org.id,
-            branch_id=branch_mumbai.id,
-            is_active=True
-        )
-        db.add(agent)
+        # 4. Delivery Agent
+        agent = db.query(User).filter(User.email == "agent.rahul@logiflows.com").first()
+        if not agent:
+            agent = User(
+                email="agent.rahul@logiflows.com",
+                hashed_password=get_password_hash("Agent@123"),
+                full_name="Rahul Verma (Delivery Agent)",
+                phone="+91 98765 33333",
+                role=UserRole.DELIVERY_AGENT,
+                organization_id=org.id,
+                branch_id=branch_mumbai.id,
+                is_active=True
+            )
+            db.add(agent)
 
-    # 5. Customer
-    cust = db.query(User).filter(User.email == "customer@example.com").first()
-    if not cust:
-        cust = User(
-            email="customer@example.com",
-            hashed_password=get_password_hash("Customer@123"),
-            full_name="Ananya Rao (Retail Customer)",
-            phone="+91 98765 44444",
-            role=UserRole.CUSTOMER,
-            is_active=True
-        )
-        db.add(cust)
+        # 5. Customer
+        cust = db.query(User).filter(User.email == "customer@example.com").first()
+        if not cust:
+            cust = User(
+                email="customer@example.com",
+                hashed_password=get_password_hash("Customer@123"),
+                full_name="Ananya Rao (Retail Customer)",
+                phone="+91 98765 44444",
+                role=UserRole.CUSTOMER,
+                is_active=True
+            )
+            db.add(cust)
 
     db.flush()
 

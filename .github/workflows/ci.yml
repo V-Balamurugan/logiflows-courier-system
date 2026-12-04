@@ -5,10 +5,12 @@ on:
     branches:
       - main
       - 'hardening/**'
+      - 'feature/**'
   pull_request:
     branches:
       - main
       - 'hardening/**'
+      - 'feature/**'
 
 jobs:
   backend-ci:

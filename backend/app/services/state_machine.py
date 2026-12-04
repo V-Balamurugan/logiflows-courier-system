@@ -238,7 +238,7 @@ class ShipmentStateMachine:
     @staticmethod
     def transition(
         db: Session,
-        current_user: User,
+        current_user: Optional[User],
         parcel: Parcel,
         to_status: ParcelStatus,
         remarks: Optional[str] = None,
@@ -250,6 +250,7 @@ class ShipmentStateMachine:
         cancellation_reason: Optional[str] = None,
         expected_version: Optional[int] = None,
         commit: bool = True,
+        allow_system_transition: bool = False,
     ) -> Parcel:
         from_status = parcel.delivery_status
 
@@ -275,15 +276,17 @@ class ShipmentStateMachine:
                 detail=f"Illegal state transition from '{from_status.value}' to '{to_status.value}'."
             )
 
-        # 3. Actor role validation
-        if current_user.role not in rule.allowed_roles:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Role '{current_user.role.value}' is not authorized to transition parcel from '{from_status.value}' to '{to_status.value}'."
-            )
+        # 3. Actor role validation (explicit trusted service transition allowed for AUTO_DISPATCH)
+        if not allow_system_transition:
+            if current_user is None or current_user.role not in rule.allowed_roles:
+                role_label = current_user.role.value if current_user is not None else "SYSTEM"
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Role '{role_label}' is not authorized to transition parcel from '{from_status.value}' to '{to_status.value}'."
+                )
 
         # 4. Customer ownership check
-        if current_user.role == UserRole.CUSTOMER and parcel.customer_id != current_user.id:
+        if current_user is not None and current_user.role == UserRole.CUSTOMER and parcel.customer_id != current_user.id:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Parcel not found"
@@ -339,7 +342,7 @@ class ShipmentStateMachine:
 
         # 7. Immutable Tracking Event (created in same transaction - AC6)
         loc_desc = location_name or parcel.current_location or "In Transit"
-        effective_branch_id = branch_id or (current_user.branch_id if hasattr(current_user, "branch_id") else None)
+        effective_branch_id = branch_id or (getattr(current_user, "branch_id", None) if current_user else None)
 
         tracking_event = TrackingHistory(
             parcel_id=parcel.id,
@@ -347,7 +350,7 @@ class ShipmentStateMachine:
             status=to_status,
             source=source,
             branch_id=effective_branch_id,
-            employee_id=current_user.id if current_user.role != UserRole.CUSTOMER else None,
+            employee_id=(current_user.id if (current_user is not None and current_user.role != UserRole.CUSTOMER) else None),
             location_name=loc_desc,
             latitude=latitude,
             longitude=longitude,

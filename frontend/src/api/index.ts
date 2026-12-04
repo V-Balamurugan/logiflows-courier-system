@@ -1386,3 +1386,109 @@ export const centralizedApi = {
   },
 };
 
+export const gpfdDispatchApi = {
+  getMyAvailability: async () => {
+    const res = await api.get('/agents/me/availability');
+    return res.data;
+  },
+  setMyAvailability: async (data: {
+    availability_state?: string;
+    is_online?: boolean;
+    is_available?: boolean;
+    shift_active?: boolean;
+    vehicle_id?: number;
+    branch_id?: number;
+    latitude?: number;
+    longitude?: number;
+    accuracy_m?: number;
+    location_source?: string;
+    is_simulated?: boolean;
+  }) => {
+    const res = await api.post('/agents/me/availability', data);
+    return res.data;
+  },
+  updateMyLocation: async (data: {
+    latitude: number;
+    longitude: number;
+    accuracy_m?: number;
+    heading_deg?: number;
+    speed_kmh?: number;
+    device_timestamp?: string;
+    location_source?: string;
+    is_simulated?: boolean;
+  }) => {
+    const res = await api.post('/agents/me/location', data);
+    return res.data;
+  },
+  getMyOffers: async (includeClosed = true) => {
+    const res = await api.get('/dispatch/offers/me', { params: { include_closed: includeClosed } });
+    return res.data;
+  },
+  acceptOffer: async (offerId: number) => {
+    const res = await api.post(`/dispatch/offers/${offerId}/accept`);
+    return res.data;
+  },
+  declineOffer: async (offerId: number, reason?: string) => {
+    const res = await api.post(`/dispatch/offers/${offerId}/decline`, reason ? { reason } : {});
+    return res.data;
+  },
+  optimizePickupRoute: async (assignmentId: number, objective: 'FASTEST' | 'SHORTEST' = 'FASTEST') => {
+    const res = await api.post(`/dispatch/assignments/${assignmentId}/optimize-pickup-route`, null, {
+      params: { objective },
+    });
+    return res.data;
+  },
+  listRequests: async (params?: {
+    company_id?: number;
+    branch_id?: number;
+    dispatch_status?: string;
+    agent_id?: number;
+    search?: string;
+    page?: number;
+    page_size?: number;
+  }) => {
+    const res = await api.get('/dispatch/requests', { params });
+    return res.data;
+  },
+  getRequestDetail: async (requestId: number) => {
+    const res = await api.get(`/dispatch/requests/${requestId}`);
+    return res.data;
+  },
+  retryRequest: async (requestId: number) => {
+    const res = await api.post(`/dispatch/requests/${requestId}/retry`);
+    return res.data;
+  },
+  cancelRequest: async (requestId: number, reason: string) => {
+    const res = await api.post(`/dispatch/requests/${requestId}/cancel`, { reason });
+    return res.data;
+  },
+  manualAssignRequest: async (
+    requestId: number,
+    data: { agent_id: number; vehicle_id?: number; reason: string },
+  ) => {
+    const res = await api.post(`/dispatch/requests/${requestId}/manual-assign`, data);
+    return res.data;
+  },
+  withdrawRequest: async (requestId: number, data: { reason: string; requeue?: boolean }) => {
+    const res = await api.post(`/dispatch/requests/${requestId}/withdraw`, data);
+    return res.data;
+  },
+  getMetrics: async (params?: { company_id?: number }) => {
+    const res = await api.get('/dispatch/metrics', { params });
+    return res.data;
+  },
+  listPolicies: async () => {
+    const res = await api.get('/dispatch/policies');
+    return res.data;
+  },
+  updatePolicy: async (policyId: number, data: Record<string, any>) => {
+    const res = await api.patch(`/dispatch/policies/${policyId}`, data);
+    return res.data;
+  },
+  getParcelPickupStatus: async (trackingNumber: string) => {
+    const res = await api.get(`/parcels/${encodeURIComponent(trackingNumber)}/pickup-status`);
+    return res.data;
+  },
+};
+
+

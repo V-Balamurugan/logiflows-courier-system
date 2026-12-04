@@ -24,6 +24,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { Modal } from '../components/Modal';
 import { Badge } from '../components/Badge';
 import { RapidoPickupPanel } from '../components/RapidoPickupPanel';
+import { GpfdAgentDispatchPanel } from '../components/GpfdAgentDispatchPanel';
 
 export const DriverModePage: React.FC = () => {
   const { user } = useAuth();
@@ -492,6 +493,19 @@ export const DriverModePage: React.FC = () => {
           </p>
         </div>
       )}
+
+      {/* GPFD Real-Time Auto-Dispatch Availability & Incoming Offer Queue */}
+      <GpfdAgentDispatchPanel
+        onSyncCoords={(lat, lng) =>
+          setCurrentCoords({
+            latitude: lat,
+            longitude: lng,
+            accuracy: 10,
+            speed: 0,
+            lastPing: new Date().toLocaleTimeString(),
+          })
+        }
+      />
 
       {/* Rapido-Style First-Mile Doorstep Pickup Offers & Auto-Switch Console */}
       <RapidoPickupPanel

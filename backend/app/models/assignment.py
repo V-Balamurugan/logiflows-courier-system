@@ -22,7 +22,17 @@ class DeliveryAssignment(Base):
     employee_id = Column(Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True)
     vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="SET NULL"), nullable=True, index=True)
     assignment_type = Column(SQLEnum(AssignmentType), default=AssignmentType.LAST_MILE, nullable=False)
+    assignment_source = Column(
+        String(32), default="MANUAL_ASSIGNMENT", server_default="MANUAL_ASSIGNMENT", nullable=False
+    )
+    dispatch_request_id = Column(
+        Integer,
+        ForeignKey("dispatch_requests.id", ondelete="SET NULL", use_alter=True, name="fk_assignment_dispatch_request"),
+        nullable=True,
+        index=True,
+    )
     status = Column(SQLEnum(AssignmentStatus), default=AssignmentStatus.ASSIGNED, nullable=False, index=True)
+    version_id = Column(Integer, default=1, server_default="1", nullable=False)
     notes = Column(Text, nullable=True)
     assigned_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     completed_at = Column(DateTime, nullable=True)

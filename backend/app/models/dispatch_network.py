@@ -39,6 +39,15 @@ class AgentPresence(Base):
     """Real-time availability, GPS coordinates, and workload capacity for field pickup/delivery agents."""
 
     __tablename__ = "agent_presences"
+    __table_args__ = (
+        Index(
+            "ix_ap_org_avail_lat_lng",
+            "organization_id",
+            "availability_state",
+            "current_latitude",
+            "current_longitude",
+        ),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     organization_id = Column(
@@ -51,12 +60,21 @@ class AgentPresence(Base):
     vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="SET NULL"), nullable=True)
     is_online = Column(Boolean, default=True, server_default=text("true"), nullable=False, index=True)
     is_available = Column(Boolean, default=True, server_default=text("true"), nullable=False)
+    availability_state = Column(String(24), default="OFFLINE", server_default="OFFLINE", nullable=False, index=True)
     auto_accept_dedicated = Column(Boolean, default=False, server_default=text("false"), nullable=False)
+    shift_active = Column(Boolean, default=True, server_default=text("true"), nullable=False)
     current_latitude = Column(Float, nullable=True, index=True)
     current_longitude = Column(Float, nullable=True, index=True)
     gps_accuracy_m = Column(Float, default=15.0, nullable=True)
     heading_deg = Column(Float, nullable=True)
     speed_kmh = Column(Float, nullable=True)
+    device_recorded_at = Column(DateTime(timezone=True), nullable=True)
+    server_received_at = Column(DateTime(timezone=True), nullable=True)
+    last_heartbeat_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    available_since_at = Column(DateTime(timezone=True), nullable=True)
+    location_source = Column(String(40), default="BROWSER_GPS", server_default="BROWSER_GPS", nullable=False)
+    location_anomaly_flag = Column(Boolean, default=False, server_default=text("false"), nullable=False)
+    location_anomaly_reason = Column(String(255), nullable=True)
     last_gps_at = Column(DateTime, nullable=True, index=True)
     active_task_count = Column(Integer, default=0, server_default="0", nullable=False)
     max_concurrent_tasks = Column(Integer, default=5, server_default="5", nullable=False)

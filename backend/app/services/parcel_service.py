@@ -124,6 +124,9 @@ class ParcelService:
             origin_longitude=data.origin_longitude,
             dest_latitude=data.dest_latitude,
             dest_longitude=data.dest_longitude,
+            location_confirmed=bool(data.location_confirmed),
+            pickup_window_start=data.pickup_window_start,
+            pickup_window_end=data.pickup_window_end,
             weight_kg=data.weight_kg,
             length_cm=data.length_cm,
             width_cm=data.width_cm,
@@ -160,8 +163,18 @@ class ParcelService:
             remarks=f"Shipment booked successfully with {data.service_type.value} service."
         )
         db.add(tracking_event)
+
+        from app.services.gpfd.dispatch_service import DispatchService
+        DispatchService.enqueue_for_parcel(
+            db=db,
+            parcel=parcel,
+            idempotency_key=f"parcel:{parcel.id}:PICKUP",
+            commit=False,
+        )
+
         db.commit()
         db.refresh(parcel)
+        DispatchService.publish_pending_outbox(db)
         return parcel
 
     @staticmethod
@@ -295,8 +308,18 @@ class ParcelService:
         else:
             updated_parcel.payment_status = PaymentStatus.CANCELLED
 
+        from app.services.gpfd.dispatch_service import DispatchService
+        DispatchService.cancel_dispatch_for_parcel(
+            db=db,
+            parcel=updated_parcel,
+            actor=current_user,
+            reason=req.cancellation_reason,
+            commit=False,
+        )
+
         db.commit()
         db.refresh(updated_parcel)
+        DispatchService.publish_pending_outbox(db)
         return updated_parcel
 
     @staticmethod

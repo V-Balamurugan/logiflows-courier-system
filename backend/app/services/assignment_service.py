@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import List, Optional
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
@@ -15,171 +16,284 @@ from app.schemas.assignment import AssignmentCreate, AssignmentStatusUpdate, Ass
 from app.services.state_machine import ShipmentStateMachine
 
 
+def _lock_row(query, db: Session):
+    """Apply SELECT FOR UPDATE row lock on databases supporting it (PostgreSQL)."""
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        return query.with_for_update()
+    return query
+
+
 class AssignmentService:
     MAX_AGENT_CONCURRENT_ASSIGNMENTS = 10
 
     @staticmethod
-    def create_assignment(db: Session, current_user: User, data: AssignmentCreate) -> DeliveryAssignment:
-        # 1. Assigner Role Authorization
-        if current_user.role in [UserRole.DELIVERY_AGENT, UserRole.CUSTOMER]:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Forbidden: Delivery agents and customers cannot create assignments"
-            )
+    def assign_parcel_internal(
+        db: Session,
+        actor: Optional[User],
+        parcel_id: int,
+        employee_id: int,
+        vehicle_id: Optional[int] = None,
+        assignment_type: AssignmentType = AssignmentType.LAST_MILE,
+        assignment_source: str = "MANUAL_ASSIGNMENT",
+        dispatch_request_id: Optional[int] = None,
+        notes: Optional[str] = None,
+        bypass_actor_check: bool = False,
+        allow_cross_branch: bool = False,
+        allow_cross_company: bool = False,
+        max_concurrent_workload: Optional[int] = None,
+        commit: bool = True,
+    ) -> DeliveryAssignment:
+        """
+        Shared transactional assignment core used by both human dispatchers (MANUAL_ASSIGNMENT)
+        and the GPFD auto-dispatch finalization worker (AUTO_DISPATCH).
+        Applies consistent lock ordering: Parcel -> Employee -> Vehicle.
+        """
+        # 1. Human Actor Role Authorization
+        if not bypass_actor_check:
+            if actor is None or actor.role in [UserRole.DELIVERY_AGENT, UserRole.CUSTOMER]:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Forbidden: Delivery agents and customers cannot create assignments",
+                )
 
-        # 2. Lookup Parcel and Tenant Check
-        parcel = db.query(Parcel).filter(Parcel.id == data.parcel_id).first()
+        # 2. Lock and Lookup Parcel + Tenant Check
+        parcel = _lock_row(db.query(Parcel).filter(Parcel.id == parcel_id), db).first()
         if not parcel:
             raise HTTPException(status_code=404, detail="Parcel not found")
 
-        if current_user.role != UserRole.SUPER_ADMIN:
-            origin_org = parcel.origin_branch.organization_id if parcel.origin_branch else None
-            dest_org = parcel.dest_branch.organization_id if parcel.dest_branch else None
-            if origin_org != current_user.organization_id and dest_org != current_user.organization_id:
-                raise HTTPException(status_code=404, detail="Parcel not found")
+        if parcel.delivery_status in {ParcelStatus.CANCELLED, ParcelStatus.DELIVERED}:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot assign parcel in '{parcel.delivery_status.value}' state",
+            )
 
-        # 3. Branch Manager Boundary Check
-        if current_user.role == UserRole.BRANCH_MANAGER and current_user.branch_id:
-            if current_user.branch_id not in [parcel.origin_branch_id, parcel.dest_branch_id]:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Branch manager can only assign parcels originating from or destined to their branch"
-                )
+        if not bypass_actor_check and actor is not None:
+            if actor.role != UserRole.SUPER_ADMIN:
+                origin_org = parcel.origin_branch.organization_id if parcel.origin_branch else None
+                dest_org = parcel.dest_branch.organization_id if parcel.dest_branch else None
+                if origin_org != actor.organization_id and dest_org != actor.organization_id:
+                    raise HTTPException(status_code=404, detail="Parcel not found")
 
-        # 4. Check for Existing Active Assignment on this Parcel (AC1)
-        active_existing = db.query(DeliveryAssignment).filter(
-            DeliveryAssignment.parcel_id == data.parcel_id,
-            DeliveryAssignment.status.in_([AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS])
-        ).first()
+            # 3. Branch Manager Boundary Check
+            if actor.role == UserRole.BRANCH_MANAGER and actor.branch_id:
+                if actor.branch_id not in [parcel.origin_branch_id, parcel.dest_branch_id]:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Branch manager can only assign parcels originating from or destined to their branch",
+                    )
+
+        # 4. Active Assignment, Linehaul Manifest, and RouteStop Conflict Checks
+        active_existing = (
+            db.query(DeliveryAssignment)
+            .filter(
+                DeliveryAssignment.parcel_id == parcel_id,
+                DeliveryAssignment.status.in_([AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS]),
+            )
+            .first()
+        )
         if active_existing:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Parcel is already actively assigned (Assignment #{active_existing.id})"
+                detail=f"Parcel is already actively assigned (Assignment #{active_existing.id})",
             )
 
-        active_manifest_item = db.query(LinehaulManifestItem).filter(
-            LinehaulManifestItem.parcel_id == data.parcel_id,
-            LinehaulManifestItem.is_active == True
-        ).first()
+        active_manifest_item = (
+            db.query(LinehaulManifestItem)
+            .filter(
+                LinehaulManifestItem.parcel_id == parcel_id,
+                LinehaulManifestItem.is_active == True,
+            )
+            .first()
+        )
         if active_manifest_item:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Parcel is currently locked on active Linehaul Manifest #{active_manifest_item.manifest_id}"
+                detail=f"Parcel is currently locked on active Linehaul Manifest #{active_manifest_item.manifest_id}",
             )
 
-        active_route_stop = db.query(RouteStop).filter(
-            RouteStop.parcel_id == data.parcel_id,
-            RouteStop.is_active == True
-        ).first()
+        active_route_stop = (
+            db.query(RouteStop)
+            .filter(
+                RouteStop.parcel_id == parcel_id,
+                RouteStop.is_active == True,
+            )
+            .first()
+        )
         if active_route_stop:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Parcel is already scheduled on active Delivery Route #{active_route_stop.route_id}"
+                detail=f"Parcel is already scheduled on active Delivery Route #{active_route_stop.route_id}",
             )
 
-        # 5. Validate Employee and Concurrent Workload (AC2)
-        employee = db.query(User).filter(User.id == data.employee_id, User.is_active == True).first()
+        # 5. Lock and Validate Employee + Org/Branch + Concurrent Workload
+        employee = _lock_row(
+            db.query(User).filter(User.id == employee_id, User.is_active == True), db
+        ).first()
         if not employee or employee.role not in [UserRole.DELIVERY_AGENT, UserRole.BRANCH_MANAGER]:
             raise HTTPException(status_code=400, detail="Invalid delivery employee")
 
-        if current_user.role != UserRole.SUPER_ADMIN and employee.organization_id != current_user.organization_id:
-            raise HTTPException(status_code=404, detail="Delivery employee not found")
-
-        if current_user.role == UserRole.BRANCH_MANAGER and current_user.branch_id:
-            if employee.branch_id != current_user.branch_id:
+        parcel_org_id = parcel.booking_organization_id or (
+            parcel.origin_branch.organization_id if parcel.origin_branch else None
+        )
+        if not allow_cross_company and parcel_org_id and employee.organization_id != parcel_org_id:
+            if not bypass_actor_check and actor is not None and actor.role != UserRole.SUPER_ADMIN:
+                raise HTTPException(status_code=404, detail="Delivery employee not found")
+            if bypass_actor_check:
                 raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Branch manager can only assign employees belonging to their branch"
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Employee does not belong to parcel operating organization",
                 )
 
-        active_emp_count = db.query(DeliveryAssignment).filter(
-            DeliveryAssignment.employee_id == employee.id,
-            DeliveryAssignment.status.in_([AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS])
-        ).count()
-        if active_emp_count >= AssignmentService.MAX_AGENT_CONCURRENT_ASSIGNMENTS:
+        if not bypass_actor_check and actor is not None:
+            if actor.role != UserRole.SUPER_ADMIN and employee.organization_id != actor.organization_id:
+                raise HTTPException(status_code=404, detail="Delivery employee not found")
+            if actor.role == UserRole.BRANCH_MANAGER and actor.branch_id:
+                if employee.branch_id != actor.branch_id:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Branch manager can only assign employees belonging to their branch",
+                    )
+        elif not allow_cross_branch and not allow_cross_company and parcel.origin_branch_id and assignment_type == AssignmentType.PICKUP:
+            if employee.branch_id != parcel.origin_branch_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Employee does not belong to parcel origin branch",
+                )
+
+        effective_cap = max_concurrent_workload or AssignmentService.MAX_AGENT_CONCURRENT_ASSIGNMENTS
+        active_emp_count = (
+            db.query(DeliveryAssignment)
+            .filter(
+                DeliveryAssignment.employee_id == employee.id,
+                DeliveryAssignment.status.in_([AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS]),
+            )
+            .count()
+        )
+        if active_emp_count >= effective_cap:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Agent {employee.full_name} has reached maximum concurrent workload capacity ({active_emp_count}/{AssignmentService.MAX_AGENT_CONCURRENT_ASSIGNMENTS})"
+                detail=f"Agent {employee.full_name} has reached maximum concurrent workload capacity ({active_emp_count}/{effective_cap})",
             )
 
-        # 6. Validate Vehicle, Double-Booking, and Capacity (AC2, AC3)
+        # 6. Lock and Validate Vehicle, Double-Booking, and Capacity
         vehicle = None
-        if data.vehicle_id:
-            vehicle = db.query(Vehicle).filter(Vehicle.id == data.vehicle_id, Vehicle.is_active == True).first()
+        if vehicle_id:
+            vehicle = _lock_row(
+                db.query(Vehicle).filter(Vehicle.id == vehicle_id, Vehicle.is_active == True), db
+            ).first()
             if not vehicle:
                 raise HTTPException(status_code=400, detail="Vehicle not found or inactive")
-            if current_user.role != UserRole.SUPER_ADMIN and vehicle.organization_id != current_user.organization_id:
-                raise HTTPException(status_code=404, detail="Vehicle not found")
+            if not bypass_actor_check and actor is not None:
+                if actor.role != UserRole.SUPER_ADMIN and vehicle.organization_id != actor.organization_id:
+                    raise HTTPException(status_code=404, detail="Vehicle not found")
+            elif not allow_cross_company and parcel_org_id and vehicle.organization_id != parcel_org_id:
+                raise HTTPException(status_code=403, detail="Vehicle does not belong to parcel organization")
 
-            # Double-booking check
             if vehicle.status != VehicleStatus.AVAILABLE:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail=f"Vehicle {vehicle.vehicle_number} is unavailable (Status: {vehicle.status.value})"
+                    detail=f"Vehicle {vehicle.vehicle_number} is unavailable (Status: {vehicle.status.value})",
                 )
 
-            active_veh_assign = db.query(DeliveryAssignment).filter(
-                DeliveryAssignment.vehicle_id == vehicle.id,
-                DeliveryAssignment.status.in_([AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS])
-            ).first()
+            active_veh_assign = (
+                db.query(DeliveryAssignment)
+                .filter(
+                    DeliveryAssignment.vehicle_id == vehicle.id,
+                    DeliveryAssignment.status.in_([AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS]),
+                )
+                .first()
+            )
             if active_veh_assign:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail=f"Vehicle {vehicle.vehicle_number} is already actively assigned (Assignment #{active_veh_assign.id})"
+                    detail=f"Vehicle {vehicle.vehicle_number} is already actively assigned (Assignment #{active_veh_assign.id})",
                 )
 
-            # Weight Capacity Validation using Decimal
             d_parcel_weight = Decimal(str(parcel.weight_kg))
             d_veh_capacity = Decimal(str(vehicle.max_weight_kg))
             if d_parcel_weight > d_veh_capacity:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Vehicle capacity exceeded: required parcel weight {parcel.weight_kg:.2f} kg exceeds vehicle maximum capacity {vehicle.max_weight_kg:.2f} kg"
+                    detail=f"Vehicle capacity exceeded: required parcel weight {parcel.weight_kg:.2f} kg exceeds vehicle maximum capacity {vehicle.max_weight_kg:.2f} kg",
                 )
 
-            # Volumetric Capacity Validation
             if vehicle.max_volume_cbm:
-                parcel_volume_cbm = (Decimal(str(parcel.length_cm)) * Decimal(str(parcel.width_cm)) * Decimal(str(parcel.height_cm))) / Decimal("1000000.0")
+                parcel_volume_cbm = (
+                    Decimal(str(parcel.length_cm)) * Decimal(str(parcel.width_cm)) * Decimal(str(parcel.height_cm))
+                ) / Decimal("1000000.0")
                 if parcel_volume_cbm > Decimal(str(vehicle.max_volume_cbm)):
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=f"Vehicle volumetric capacity exceeded: required volume {float(parcel_volume_cbm):.3f} cbm exceeds vehicle maximum capacity {vehicle.max_volume_cbm:.3f} cbm"
+                        detail=f"Vehicle volumetric capacity exceeded: required volume {float(parcel_volume_cbm):.3f} cbm exceeds vehicle maximum capacity {vehicle.max_volume_cbm:.3f} cbm",
                     )
 
-        # 7. Atomic Creation and State Synchronization (AC4, AC6)
+        # 7. Atomic Assignment Creation & State Synchronization
         assignment = DeliveryAssignment(
-            parcel_id=data.parcel_id,
-            employee_id=data.employee_id,
-            vehicle_id=data.vehicle_id,
-            assignment_type=data.assignment_type,
+            parcel_id=parcel.id,
+            employee_id=employee.id,
+            vehicle_id=vehicle.id if vehicle else None,
+            assignment_type=assignment_type,
+            assignment_source=assignment_source,
+            dispatch_request_id=dispatch_request_id,
             status=AssignmentStatus.ASSIGNED,
-            notes=data.notes,
-            assigned_at=datetime.now(timezone.utc)
+            notes=notes,
+            assigned_at=datetime.now(timezone.utc),
         )
         db.add(assignment)
-        db.flush()
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Parcel already has an active assignment (enforced by unique active assignment constraint).",
+            )
 
         if vehicle:
             vehicle.status = VehicleStatus.ASSIGNED
 
-        # Determine parcel status
-        new_status = ParcelStatus.OUT_FOR_DELIVERY if data.assignment_type == AssignmentType.LAST_MILE else ParcelStatus.PICKUP_SCHEDULED
-        if data.assignment_type == AssignmentType.TRANSFER:
+        new_status = (
+            ParcelStatus.OUT_FOR_DELIVERY
+            if assignment_type == AssignmentType.LAST_MILE
+            else ParcelStatus.PICKUP_SCHEDULED
+        )
+        if assignment_type == AssignmentType.TRANSFER:
             new_status = ParcelStatus.IN_TRANSIT
 
         ShipmentStateMachine.transition(
             db=db,
-            current_user=current_user,
+            current_user=actor,
             parcel=parcel,
             to_status=new_status,
-            remarks=f"Assigned for {data.assignment_type.value}. Delivery agent: {employee.full_name} ({employee.phone or 'N/A'})",
+            remarks=f"Assigned ({assignment_source}) for {assignment_type.value}. Delivery agent: {employee.full_name} ({employee.phone or 'N/A'})",
             location_name=f"Assigned to {employee.full_name}",
             branch_id=employee.branch_id,
-            source="ASSIGNMENT"
+            source=assignment_source if bypass_actor_check else "ASSIGNMENT",
+            commit=False,
+            allow_system_transition=bypass_actor_check,
         )
-        db.commit()
-        db.refresh(assignment)
+        if commit:
+            db.commit()
+            db.refresh(assignment)
+        else:
+            db.flush()
         return assignment
+
+    @staticmethod
+    def create_assignment(db: Session, current_user: User, data: AssignmentCreate) -> DeliveryAssignment:
+        return AssignmentService.assign_parcel_internal(
+            db=db,
+            actor=current_user,
+            parcel_id=data.parcel_id,
+            employee_id=data.employee_id,
+            vehicle_id=data.vehicle_id,
+            assignment_type=data.assignment_type,
+            assignment_source="MANUAL_ASSIGNMENT",
+            notes=data.notes,
+            bypass_actor_check=False,
+            commit=True,
+        )
 
     @staticmethod
     def list_assignments(
