@@ -203,6 +203,7 @@ class AssignmentService:
         allow_cross_company: bool = False,
         max_concurrent_workload: Optional[int] = None,
         scoped_org_id: Optional[int] = None,
+        defer_status_transition: bool = False,
         commit: bool = True,
     ) -> DeliveryAssignment:
         """
@@ -456,7 +457,7 @@ class AssignmentService:
                 allow_system_transition=bypass_actor_check,
             )
 
-        if parcel.delivery_status != new_status:
+        if not defer_status_transition and parcel.delivery_status != new_status:
             ShipmentStateMachine.transition(
                 db=db,
                 current_user=actor,

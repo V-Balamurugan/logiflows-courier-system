@@ -152,7 +152,7 @@ TRANSITION_TABLE: Dict[Tuple[ParcelStatus, ParcelStatus], TransitionRule] = {
 
     # From AT_DESTINATION_BRANCH
     (ParcelStatus.AT_DESTINATION_BRANCH, ParcelStatus.OUT_FOR_DELIVERY): TransitionRule(
-        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        allowed_roles={UserRole.DELIVERY_AGENT, UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
         description="Dispatched for last-mile delivery to consignee.",
         require_active_assignment=True
     ),

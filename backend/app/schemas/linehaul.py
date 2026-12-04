@@ -177,6 +177,7 @@ class ManifestItemResponse(BaseModel):
     bag_code: Optional[str] = None
     status: ManifestItemStatus
     is_active: bool
+    loaded_verified: bool = False
     scanned_out_at: Optional[datetime] = None
     scanned_in_at: Optional[datetime] = None
     remarks: Optional[str] = None
@@ -247,6 +248,8 @@ class ManifestResponse(BaseModel):
     dispatched_at: Optional[datetime] = None
     arrived_at: Optional[datetime] = None
     reconciled_at: Optional[datetime] = None
+    loading_completed_at: Optional[datetime] = None
+    unloading_completed_at: Optional[datetime] = None
     created_at: datetime
     items: List[ManifestItemResponse] = Field(default_factory=list)
     bags: List[BagResponse] = Field(default_factory=list)
