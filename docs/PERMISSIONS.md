@@ -115,6 +115,13 @@ This document defines the Role-Based Access Control (RBAC) and Multi-Tenant Isol
 | **GET** | `/api/v1/parcels/{tracking_no}/pickup-status` | Customer (owner), Staff (org) | Customer owns consignment or staff within tenant; masks sensitive phone prior to pickup confirmation | `404 Not Found` |
 | **GET/POST** | `/api/v1/dispatch/requests`, `/{id}/retry`, `/{id}/manual-assign`, `/{id}/cancel`, `/metrics` | Branch Manager, Org Admin, Super Admin | Scoped strictly via `resolve_scoped_org_id` and branch scope | `404 Not Found` / `403` |
 | **GET/PATCH** | `/api/v1/dispatch/policies`, `/{policy_id}` | Org Admin, Super Admin | Org Admin modifies own tenant only (`allow_cross_company` restricted to `SUPER_ADMIN`) | `403` / `404` |
+| **GET/POST** | `/api/v1/notifications`, `/{id}/read`, `/read-all` | Authenticated (All Roles) | User-scoped alerts (`DELIVERY_OTP` excluded from staff/agent feeds) | `403` / `404` |
+| **GET/POST** | `/api/v1/lifecycle/agents/me/tasks`, `/parcels/{tn}/next-action`, `/parcels/{tn}/confirm-pickup` | Authenticated Staff | Scoped to tenant & active assignment (`DELIVERY_AGENT` restricted to own assignment) | `403` / `404` |
+| **POST/GET** | `/api/v1/lifecycle/handovers/initiate`, `/{id}/confirm`, `/pending` | Authenticated Staff | Two-party enforcement (`initiated_by_id != current_user.id`) + QR validation + tenant isolation | `403` / `404` |
+| **GET/POST** | `/api/v1/lifecycle/sorting-queue`, `/parcels/{tn}/sort`, `/linehaul/auto-allocate`, `/linehaul/manifests/{id}/verify-item-load` | Branch Mgr, Org Admin, Super Admin | Scoped to origin branch/org (`verify-item-load` also accessible to assigned staff) | `403` / `404` |
+| **GET/POST** | `/api/v1/lifecycle/exceptions`, `/{id}/resolve` | Branch Mgr, Org Admin, Super Admin | Org/branch isolation | `403` / `404` |
+| **POST** | `/api/v1/pickups/parcels/{tn}/initiate-delivery-confirmation`, `/complete-delivery-with-otp` | Staff (assigned agent or manager+) | Never exposes plaintext receiver OTP to agent response | `403` / `404` / `409` |
+| **GET/POST** | `/api/v1/confirm-delivery/{token}`, `/resend-otp`, `/verify-and-complete` | Receiver (High-Entropy Token) | 6-digit keyed HMAC OTP (300s expiry, max 5 attempts lock), signature hash, replay guard | `400` / `409` / `423` / `429` |
 
 ---
 

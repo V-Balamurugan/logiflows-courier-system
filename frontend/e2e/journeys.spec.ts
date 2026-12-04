@@ -23,7 +23,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
 
   test('Journey 2: Public shipment tracking & milestone timeline', async ({ page }) => {
     await page.goto('/tracking');
-    await expect(page.locator('text=Shipment Live Tracker')).toBeVisible();
+    await expect(page.locator('text=Track Your Parcel')).toBeVisible();
 
     // Search for seeded demo parcel
     const searchInput = page.locator('input[placeholder*="LF-"]');
