@@ -108,6 +108,8 @@ class Parcel(Base):
     delivery_window_end = Column(DateTime, nullable=True)
     special_instructions = Column(String(500), nullable=True)
     location_confirmed = Column(Boolean, default=False, server_default=text("false"), nullable=False)
+    direct_delivery_authorized = Column(Boolean, default=False, server_default=text("false"), nullable=False)
+    direct_delivery_reason = Column(String(255), nullable=True)
     qr_code_data = Column(Text, nullable=True)
     notes = Column(Text, nullable=True)
 

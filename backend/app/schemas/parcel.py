@@ -82,6 +82,7 @@ class ParcelCreate(BaseModel):
     category: Optional[str] = Field("GENERAL", description="Shipment category: GENERAL, ELECTRONICS, APPAREL, DOCUMENTS")
     idempotency_key: Optional[str] = Field(None, description="Optional client idempotency key to prevent double-booking")
     location_confirmed: bool = False
+    direct_delivery_requested: bool = False
     pickup_window_start: Optional[datetime] = None
     pickup_window_end: Optional[datetime] = None
     notes: Optional[str] = None
@@ -191,6 +192,8 @@ class ParcelResponse(BaseModel):
     paid_at: Optional[datetime] = None
 
     delivery_status: ParcelStatus
+    direct_delivery_authorized: bool = False
+    direct_delivery_reason: Optional[str] = None
     current_location: Optional[str] = None
     qr_code_data: Optional[str] = None
     notes: Optional[str] = None
@@ -214,6 +217,8 @@ class PublicParcelResponse(BaseModel):
     dest_city: str
     service_type: ServiceType
     delivery_status: ParcelStatus
+    direct_delivery_authorized: bool = False
+    direct_delivery_reason: Optional[str] = None
     current_location: Optional[str] = None
     booking_date: datetime
     expected_delivery_date: Optional[datetime] = None

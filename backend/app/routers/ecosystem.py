@@ -544,27 +544,10 @@ def list_notifications(
     current_user: User = Depends(require_staff),
     scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
 ):
-    """List operational notifications scoped to organization."""
-    org_id = scoped_org_id or current_user.organization_id
-    q = db.query(NotificationRecord)
-    if org_id:
-        q = q.filter(NotificationRecord.organization_id == org_id)
-    rows = q.order_by(NotificationRecord.created_at.desc()).limit(50).all()
-    return {
-        "count": len(rows),
-        "notifications": [
-            {
-                "id": n.id,
-                "channel": n.channel.value,
-                "template_id": n.template_id,
-                "message_body": n.message_body,
-                "status": n.status.value,
-                "provider": n.provider.value,
-                "created_at": n.created_at.isoformat() if n.created_at else None,
-            }
-            for n in rows
-        ],
-    }
+    """List operational notifications scoped to organization and current user."""
+    from app.services.notification_service import NotificationService
+
+    return NotificationService.list_for_user(db, current_user)
 
 
 @router.get("/integrations", response_model=Dict[str, Any])

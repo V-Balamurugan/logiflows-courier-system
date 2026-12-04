@@ -291,12 +291,18 @@ class DeliveryRouteResponse(BaseModel):
     completed_stops: int
     geometry_points: List[List[float]] = []
     planned_polyline: Optional[str] = None
+    navigation_steps: List[Dict[str, Any]] = []
+    alternatives: List[Dict[str, Any]] = []
     optimization_summary: Optional[str] = None
     current_latitude: Optional[float] = None
     current_longitude: Optional[float] = None
     last_telemetry_at: Optional[datetime] = None
     eta_source: Optional[str] = None
     eta_calculated_at: Optional[datetime] = None
+    current_eta_ist: Optional[str] = None
+    remaining_distance_km: Optional[float] = None
+    remaining_duration_min: Optional[float] = None
+    deviation_status: Optional[str] = None
     notes: Optional[str] = None
     version_id: int
     idempotency_key: Optional[str] = None
@@ -393,6 +399,11 @@ class DriverTelemetryResponse(BaseModel):
     route_version: int = 1
     telemetry_source: str = "REAL_DEVICE_GPS"
     is_simulated: bool = False
+    current_direction: Optional[str] = None
+    next_turn_instruction: Optional[str] = None
+    distance_to_next_turn_m: Optional[float] = None
+    route_progress_pct: float = 0.0
+    accuracy_m: Optional[float] = None
 
 
 class RouteRevisionResponse(BaseModel):
@@ -507,6 +518,11 @@ class DriverLocationResponse(BaseModel):
     is_charging: bool = False
     telemetry_source: str = "REAL_DEVICE_GPS"
     is_simulated: bool = False
+    current_direction: Optional[str] = None
+    next_turn_instruction: Optional[str] = None
+    distance_to_next_turn_m: Optional[float] = None
+    route_progress_pct: float = 0.0
+    accuracy_m: Optional[float] = None
     recorded_at: datetime
 
 

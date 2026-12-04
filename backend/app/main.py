@@ -33,6 +33,9 @@ from app.routers import (
     ecosystem,
     centralized,
     dispatch,
+    notifications,
+    delivery_confirmation,
+    lifecycle,
 )
 
 
@@ -121,9 +124,12 @@ app.include_router(geography.router, prefix=settings.API_V1_STR)
 app.include_router(locations.router, prefix=settings.API_V1_STR)
 app.include_router(pickup_dispatch.router, prefix=settings.API_V1_STR)
 app.include_router(journeys.router, prefix=settings.API_V1_STR)
+app.include_router(notifications.router, prefix=settings.API_V1_STR)
 app.include_router(ecosystem.router, prefix=settings.API_V1_STR)
 app.include_router(centralized.router, prefix=settings.API_V1_STR)
 app.include_router(dispatch.router, prefix=settings.API_V1_STR)
+app.include_router(delivery_confirmation.router, prefix=settings.API_V1_STR)
+app.include_router(lifecycle.router, prefix=settings.API_V1_STR)
 
 
 @app.get("/", tags=["Health"])

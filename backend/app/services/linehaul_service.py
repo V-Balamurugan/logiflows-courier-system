@@ -228,11 +228,15 @@ class LinehaulService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Parcel {parcel.tracking_number} route mismatch for this transfer corridor",
             )
-        if parcel.delivery_status != ParcelStatus.AT_ORIGIN_BRANCH:
+        if parcel.delivery_status not in (
+            ParcelStatus.AT_ORIGIN_BRANCH,
+            ParcelStatus.SORTED,
+            ParcelStatus.AT_ORIGIN_HUB,
+        ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=(
-                    f"Parcel {parcel.tracking_number} must be AT_ORIGIN_BRANCH before loading "
+                    f"Parcel {parcel.tracking_number} must be at origin branch/hub or SORTED before loading "
                     f"(current: {parcel.delivery_status.value})"
                 ),
             )
@@ -464,6 +468,8 @@ class LinehaulService:
             dispatched_at=manifest.dispatched_at,
             arrived_at=manifest.arrived_at,
             reconciled_at=manifest.reconciled_at,
+            loading_completed_at=manifest.loading_completed_at,
+            unloading_completed_at=manifest.unloading_completed_at,
             created_at=manifest.created_at,
             items=[
                 ManifestItemResponse(
@@ -475,6 +481,7 @@ class LinehaulService:
                     bag_code=item.bag.bag_code if item.bag else None,
                     status=item.status,
                     is_active=item.is_active,
+                    loaded_verified=bool(getattr(item, "loaded_verified", False)),
                     scanned_out_at=item.scanned_out_at,
                     scanned_in_at=item.scanned_in_at,
                     remarks=item.remarks,
@@ -1014,7 +1021,11 @@ class LinehaulService:
                 parcel = item.parcel
                 if not parcel:
                     continue
-                if parcel.delivery_status != ParcelStatus.AT_ORIGIN_BRANCH:
+                if parcel.delivery_status not in (
+                    ParcelStatus.AT_ORIGIN_BRANCH,
+                    ParcelStatus.SORTED,
+                    ParcelStatus.AT_ORIGIN_HUB,
+                ):
                     raise HTTPException(
                         status_code=status.HTTP_409_CONFLICT,
                         detail=(
@@ -1371,6 +1382,20 @@ class LinehaulService:
 
         for b in broadcasts:
             ShipmentStateMachine.broadcast_milestone(**b)
+
+        # Trigger automatic Last-Mile GPFD dispatch around Destination Branch for arrived parcels
+        try:
+            from app.services.gpfd.dispatch_service import DispatchService
+
+            for tn in sorted(received_set):
+                item = items_by_tn.get(tn)
+                if item and item.parcel:
+                    db.refresh(item.parcel)
+                    if item.parcel.delivery_status == ParcelStatus.AT_DESTINATION_BRANCH:
+                        DispatchService.enqueue_last_mile_dispatch_for_parcel(db, item.parcel, commit=True)
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).warning("Last-mile GPFD auto-enqueue skipped cleanly: %s", exc)
 
         db.refresh(manifest)
         return ManifestReconciliationResponse(

@@ -34,6 +34,7 @@ from app.models.enums import (
     UserRole,
     VehicleStatus,
 )
+from app.models.lifecycle import CustodyHandover, OperationalException
 from app.models.notification import NotificationRecord
 from app.models.organization import Organization
 from app.models.parcel import Parcel
@@ -129,6 +130,7 @@ class DispatchService:
             "fairness_weight": float(settings.DISPATCH_FAIRNESS_WEIGHT),
             "allow_cross_branch": bool(settings.DISPATCH_ALLOW_CROSS_BRANCH),
             "allow_cross_company": bool(settings.DISPATCH_ALLOW_CROSS_COMPANY),
+            "allow_direct_delivery": False,
         }
 
     @classmethod
@@ -186,6 +188,7 @@ class DispatchService:
             "fairness_weight": float(pol.fairness_weight),
             "allow_cross_branch": bool(pol.allow_cross_branch),
             "allow_cross_company": bool(pol.allow_cross_company),
+            "allow_direct_delivery": bool(getattr(pol, "allow_direct_delivery", False)),
             "updated_at": ensure_utc(pol.updated_at).isoformat() if pol.updated_at else None,
         }
 
@@ -228,6 +231,7 @@ class DispatchService:
                 fairness_weight=platform_pol.fairness_weight,
                 allow_cross_branch=platform_pol.allow_cross_branch,
                 allow_cross_company=False,
+                allow_direct_delivery=bool(getattr(platform_pol, "allow_direct_delivery", False)),
             )
             db.add(org_pol)
             db.commit()
@@ -385,19 +389,67 @@ class DispatchService:
         parcel: Parcel,
         reason: str,
     ) -> None:
-        managers = (
+        from app.services.notification_service import NotificationService
+
+        is_last_mile = str(req.assignment_type or "PICKUP").upper() == "LAST_MILE"
+        stage_label = "Last-Mile Delivery" if is_last_mile else "Doorstep Pickup"
+        branch_id = req.origin_branch_id or (parcel.dest_branch_id if is_last_mile else parcel.origin_branch_id)
+        branch = db.query(Branch).filter(Branch.id == branch_id).first() if branch_id else None
+
+        org_ids = {int(req.organization_id)}
+        if branch and branch.organization_id:
+            org_ids.add(int(branch.organization_id))
+        if parcel.booking_organization_id:
+            org_ids.add(int(parcel.booking_organization_id))
+        if parcel.current_owner_organization_id:
+            org_ids.add(int(parcel.current_owner_organization_id))
+
+        candidates: List[User] = (
             db.query(User)
             .filter(
-                User.organization_id == req.organization_id,
                 User.is_active == True,
-                User.role.in_([UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN]),
+                (
+                    ((User.organization_id.in_(list(org_ids))) & (User.role.in_([UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN])))
+                    | (User.role == UserRole.SUPER_ADMIN)
+                ),
             )
-            .limit(10)
             .all()
         )
-        for mgr in managers:
-            if mgr.role == UserRole.BRANCH_MANAGER and mgr.branch_id and req.origin_branch_id and mgr.branch_id != req.origin_branch_id:
+        recipients: Dict[int, User] = {}
+        for u in candidates:
+            if u.role == UserRole.BRANCH_MANAGER and u.branch_id and branch_id and u.branch_id != branch_id:
                 continue
+            recipients[u.id] = u
+
+        # Record structured operational exception cleanly
+        exc_type = "LAST_MILE_DISPATCH_TIMEOUT" if is_last_mile else "PICKUP_DISPATCH_TIMEOUT"
+        exc_key = f"exc:dispatch:{req.id}"
+        if not db.query(OperationalException.id).filter(OperationalException.dedup_key == exc_key).first():
+            db.add(
+                OperationalException(
+                    organization_id=req.organization_id,
+                    branch_id=branch_id,
+                    parcel_id=parcel.id,
+                    dispatch_request_id=req.id,
+                    exception_type=exc_type,
+                    severity="CRITICAL",
+                    status="OPEN",
+                    dedup_key=exc_key,
+                    title=f"Manual {stage_label} Required: {parcel.tracking_number}",
+                    description=reason,
+                    metadata_json=json.dumps(
+                        {
+                            "tracking_number": parcel.tracking_number,
+                            "branch_id": branch_id,
+                            "branch_name": branch.branch_name if branch else None,
+                            "assignment_type": req.assignment_type,
+                            "attempt_count": req.attempt_count,
+                        }
+                    ),
+                )
+            )
+
+        for mgr in recipients.values():
             cls._emit_outbox(
                 db,
                 organization_id=req.organization_id,
@@ -408,22 +460,28 @@ class DispatchService:
                     "dispatch_request_id": req.id,
                     "parcel_id": parcel.id,
                     "tracking_number": parcel.tracking_number,
+                    "assignment_type": req.assignment_type,
                     "reason": reason,
-                    "origin_branch_id": req.origin_branch_id,
+                    "origin_branch_id": branch_id,
                 },
             )
-            db.add(
-                NotificationRecord(
-                    organization_id=req.organization_id,
-                    recipient_email=mgr.email,
-                    recipient_phone=mgr.phone,
-                    channel=NotificationChannel.EMAIL,
-                    template_id="DISPATCH_MANUAL_REQUIRED",
-                    message_body=f"Manual pickup assignment needed for {parcel.tracking_number}: {reason}",
-                    status=NotificationStatus.SENT,
-                    provider=NotificationProvider.CONSOLE,
-                    sent_at=datetime.now(timezone.utc),
-                )
+            NotificationService.send_in_app_to_user(
+                db,
+                mgr,
+                organization_id=req.organization_id,
+                branch_id=branch_id,
+                parcel_id=parcel.id,
+                category="LAST_MILE_ESCALATION" if is_last_mile else "DISPATCH_ESCALATION",
+                severity="CRITICAL",
+                title=f"{stage_label} Escalation: {parcel.tracking_number}",
+                message_body=(
+                    f"Manual {stage_label.lower()} assignment required for {parcel.tracking_number} "
+                    f"({branch.branch_name if branch else 'Assigned Branch'}): {reason}"
+                ),
+                template_id="DISPATCH_MANUAL_REQUIRED",
+                action_url="/assignments",
+                dedup_key=f"escalation:dr:{req.id}:user:{mgr.id}",
+                metadata={"dispatch_request_id": req.id, "tracking_number": parcel.tracking_number},
             )
         if parcel.customer_id:
             cls._emit_outbox(
@@ -435,9 +493,27 @@ class DispatchService:
                 payload={
                     "dispatch_request_id": req.id,
                     "tracking_number": parcel.tracking_number,
-                    "customer_message": "Finding a nearby delivery agent — pickup assignment is pending branch review.",
+                    "customer_message": "Coordinating a delivery partner — our branch supervisor is assigning one directly.",
                 },
             )
+            cust_user = db.query(User).filter(User.id == parcel.customer_id).first()
+            if cust_user:
+                NotificationService.send_in_app_to_user(
+                    db,
+                    cust_user,
+                    organization_id=req.organization_id,
+                    parcel_id=parcel.id,
+                    category="CUSTOMER_UPDATE",
+                    severity="INFO",
+                    title=f"Pickup update for {parcel.tracking_number}",
+                    message_body=(
+                        f"Your shipment #{parcel.tracking_number} is being coordinated directly by our "
+                        f"{branch.branch_name if branch else 'local'} team to assign a partner."
+                    ),
+                    template_id="CUSTOMER_DISPATCH_ESCALATION",
+                    action_url=f"/parcels/{parcel.tracking_number}",
+                    dedup_key=f"escalation:dr:{req.id}:customer:{cust_user.id}",
+                )
 
     @classmethod
     def enqueue_for_parcel(
@@ -540,7 +616,7 @@ class DispatchService:
                     next_exec = activation_time
                     job_type = "SCHEDULED_ACTIVATION"
 
-        deadline_at = next_exec + timedelta(seconds=int(pol.max_dispatch_duration_seconds or 120))
+        deadline_at = next_exec + timedelta(seconds=int(pol.max_dispatch_duration_seconds or settings.DISPATCH_MAX_DURATION_SECONDS))
         req = DispatchRequest(
             parcel_id=parcel.id,
             organization_id=org_id,
@@ -609,6 +685,129 @@ class DispatchService:
         return req
 
     @classmethod
+    def enqueue_last_mile_dispatch_for_parcel(
+        cls,
+        db: Session,
+        parcel: Parcel,
+        now_utc: Optional[datetime] = None,
+        force_enable: bool = False,
+        commit: bool = True,
+    ) -> Optional[DispatchRequest]:
+        """
+        Atomically create a durable LAST_MILE GPFD DispatchRequest anchored at the Destination Branch
+        when a parcel arrives at AT_DESTINATION_BRANCH (15-min window with multi-tier fallback).
+        """
+        if parcel.delivery_status != ParcelStatus.AT_DESTINATION_BRANCH:
+            return None
+
+        dest_branch = parcel.dest_branch or (
+            db.query(Branch).filter(Branch.id == parcel.dest_branch_id).first() if parcel.dest_branch_id else None
+        )
+        org_id = (
+            (dest_branch.organization_id if dest_branch else None)
+            or parcel.current_owner_organization_id
+            or parcel.booking_organization_id
+        )
+        if not org_id:
+            return None
+
+        pol = cls.get_effective_policy(db, org_id)
+        if not force_enable and not (pol.auto_dispatch_enabled or getattr(pol, "last_mile_auto_dispatch_enabled", True)):
+            return None
+
+        existing_active = (
+            db.query(DispatchRequest)
+            .filter(
+                DispatchRequest.parcel_id == parcel.id,
+                DispatchRequest.assignment_type == "LAST_MILE",
+                DispatchRequest.dispatch_status.in_(list(ACTIVE_DISPATCH_STATUSES)),
+            )
+            .first()
+        )
+        if existing_active:
+            return existing_active
+
+        now = ensure_utc(now_utc) or datetime.now(timezone.utc)
+        policy_snapshot = cls.policy_to_dict(pol)
+        lat = dest_branch.latitude if (dest_branch and dest_branch.latitude is not None) else parcel.dest_latitude
+        lng = dest_branch.longitude if (dest_branch and dest_branch.longitude is not None) else parcel.dest_longitude
+
+        if lat is None or lng is None:
+            req = DispatchRequest(
+                parcel_id=parcel.id,
+                organization_id=org_id,
+                origin_branch_id=parcel.dest_branch_id,
+                assignment_type="LAST_MILE",
+                pickup_latitude=float(parcel.origin_latitude or 11.0168),
+                pickup_longitude=float(parcel.origin_longitude or 76.9558),
+                pickup_coordinate_source="DEST_BRANCH_COORDS_MISSING",
+                dispatch_status="MANUAL_ASSIGNMENT_REQUIRED",
+                current_search_radius_m=pol.initial_radius_meters,
+                policy_version=pol.policy_version,
+                policy_snapshot_json=json.dumps(policy_snapshot),
+                failure_reason="Destination branch coordinates unavailable; requires manual last-mile assignment",
+            )
+            db.add(req)
+            db.flush()
+            cls._notify_managers_manual_fallback(db, req, parcel, req.failure_reason)
+            if commit:
+                db.commit()
+                db.refresh(req)
+                cls.publish_pending_outbox(db)
+            return req
+
+        deadline_at = now + timedelta(seconds=int(pol.max_dispatch_duration_seconds or settings.DISPATCH_MAX_DURATION_SECONDS))
+        req = DispatchRequest(
+            parcel_id=parcel.id,
+            organization_id=org_id,
+            origin_branch_id=parcel.dest_branch_id,
+            assignment_type="LAST_MILE",
+            pickup_latitude=float(lat),
+            pickup_longitude=float(lng),
+            pickup_coordinate_source="DESTINATION_BRANCH",
+            dispatch_status="PENDING",
+            current_search_radius_m=int(pol.initial_radius_meters),
+            current_wave_number=0,
+            attempt_count=0,
+            next_execution_at=now,
+            overall_deadline_at=deadline_at,
+            policy_version=pol.policy_version,
+            policy_snapshot_json=json.dumps(policy_snapshot),
+            idempotency_key=f"lm:{parcel.id}:{int(now.timestamp())}",
+        )
+        db.add(req)
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            return (
+                db.query(DispatchRequest)
+                .filter(
+                    DispatchRequest.parcel_id == parcel.id,
+                    DispatchRequest.assignment_type == "LAST_MILE",
+                    DispatchRequest.dispatch_status.in_(list(ACTIVE_DISPATCH_STATUSES)),
+                )
+                .first()
+            )
+
+        db.add(
+            DispatchJob(
+                dispatch_request_id=req.id,
+                job_type="DISPATCH_WAVE",
+                status="QUEUED",
+                scheduled_at=now,
+                idempotency_key=f"dr:{req.id}:DISPATCH_WAVE:w0",
+            )
+        )
+        if commit:
+            db.commit()
+            db.refresh(req)
+            cls.publish_pending_outbox(db)
+        else:
+            db.flush()
+        return req
+
+    @classmethod
     def execute_dispatch_wave(
         cls,
         db: Session,
@@ -631,14 +830,19 @@ class DispatchService:
             return req
 
         parcel = db.query(Parcel).filter(Parcel.id == req.parcel_id).first()
-        if not parcel or parcel.delivery_status != ParcelStatus.BOOKED:
+        expected_status = (
+            ParcelStatus.AT_DESTINATION_BRANCH
+            if str(req.assignment_type or "PICKUP").upper() == "LAST_MILE"
+            else ParcelStatus.BOOKED
+        )
+        if not parcel or parcel.delivery_status != expected_status:
             req.dispatch_status = "CANCELLED"
-            req.failure_reason = "Parcel no longer eligible for automatic pickup dispatch"
+            req.failure_reason = f"Parcel no longer eligible for {req.assignment_type} automatic dispatch"
             db.commit()
             return req
 
         policy_snap = json.loads(req.policy_snapshot_json) if req.policy_snapshot_json else cls._default_policy_values()
-        max_duration = int(policy_snap.get("max_dispatch_duration_seconds", 120))
+        max_duration = int(policy_snap.get("max_dispatch_duration_seconds", settings.DISPATCH_MAX_DURATION_SECONDS))
         deadline = ensure_utc(req.overall_deadline_at) or (ensure_utc(req.created_at) + timedelta(seconds=max_duration))
         if now > deadline:
             req.dispatch_status = "MANUAL_ASSIGNMENT_REQUIRED"
@@ -1040,9 +1244,14 @@ class DispatchService:
             return req
 
         parcel = _lock_row(db.query(Parcel).filter(Parcel.id == req.parcel_id), db).first()
-        if not parcel or parcel.delivery_status != ParcelStatus.BOOKED:
+        expected_status = (
+            ParcelStatus.AT_DESTINATION_BRANCH
+            if str(req.assignment_type or "PICKUP").upper() == "LAST_MILE"
+            else ParcelStatus.BOOKED
+        )
+        if not parcel or parcel.delivery_status != expected_status:
             req.dispatch_status = "CANCELLED"
-            req.failure_reason = "Parcel no longer booked or already assigned"
+            req.failure_reason = "Parcel no longer in eligible status or already assigned"
             db.execute(
                 update(DispatchOffer)
                 .where(
@@ -1156,6 +1365,8 @@ class DispatchService:
                     continue
 
                 sp = db.begin_nested()
+                is_last_mile = str(req.assignment_type or "PICKUP").upper() == "LAST_MILE"
+                target_assign_type = AssignmentType.LAST_MILE if is_last_mile else AssignmentType.PICKUP
                 try:
                     assignment = AssignmentService.assign_parcel_internal(
                         db=db,
@@ -1163,16 +1374,55 @@ class DispatchService:
                         parcel_id=parcel.id,
                         employee_id=cand["agent_user_id"],
                         vehicle_id=cand.get("vehicle_id"),
-                        assignment_type=AssignmentType.PICKUP,
+                        assignment_type=target_assign_type,
                         assignment_source="AUTO_DISPATCH",
                         dispatch_request_id=req.id,
-                        notes=f"GPFD auto-assigned wave #{req.current_wave_number} (score {cand['decision_score']:.2f}/100)",
+                        notes=f"GPFD auto-assigned {target_assign_type.value} wave #{req.current_wave_number} (score {cand['decision_score']:.2f}/100)",
                         bypass_actor_check=True,
                         allow_cross_branch=bool(policy_snap.get("allow_cross_branch", False)),
                         allow_cross_company=bool(policy_snap.get("allow_cross_company", False)),
                         max_concurrent_workload=int(policy_snap.get("max_agent_workload", 3)),
+                        defer_status_transition=is_last_mile,
                         commit=False,
                     )
+                    if is_last_mile:
+                        # Create pending two-party collection handover at Destination Branch (parcel becomes OUT_FOR_DELIVERY only upon handover)
+                        import secrets as _sec
+                        dest_branch_id = parcel.dest_branch_id or req.origin_branch_id
+                        existing_ho = (
+                            db.query(CustodyHandover)
+                            .filter(
+                                CustodyHandover.parcel_id == parcel.id,
+                                CustodyHandover.handover_type == "BRANCH_TO_LAST_MILE_AGENT",
+                                CustodyHandover.status == "INITIATED",
+                            )
+                            .first()
+                        )
+                        if not existing_ho:
+                            branch_clerk = (
+                                db.query(User)
+                                .filter(
+                                    User.organization_id == req.organization_id,
+                                    User.is_active == True,
+                                    User.role.in_([UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN]),
+                                )
+                                .order_by(User.id.asc())
+                                .first()
+                            )
+                            db.add(
+                                CustodyHandover(
+                                    organization_id=req.organization_id,
+                                    parcel_id=parcel.id,
+                                    branch_id=dest_branch_id,
+                                    vehicle_id=cand.get("vehicle_id"),
+                                    handover_type="BRANCH_TO_LAST_MILE_AGENT",
+                                    status="INITIATED",
+                                    handover_code=f"HO-LM-{parcel.id}-{_sec.token_hex(4).upper()}",
+                                    initiated_by_id=branch_clerk.id if branch_clerk else cand["agent_user_id"],
+                                    received_by_id=cand["agent_user_id"],
+                                    notes="Awaiting Destination Branch to Last-Mile Agent physical QR collection handover",
+                                )
+                            )
                     sp.commit()
                     winning_cand = cand
                     confirmed_assignment = assignment
@@ -1305,9 +1555,49 @@ class DispatchService:
                             "dispatch_request_id": req.id,
                             "tracking_number": parcel.tracking_number,
                             "agent_name": winner_user.full_name if winner_user else "Assigned Agent",
-                            "customer_message": "Pickup agent assigned",
+                            "customer_message": "Your pickup agent has been assigned.",
                         },
                     )
+                try:
+                    from app.services.notification_service import NotificationService
+
+                    if winner_user:
+                        NotificationService.send_in_app_to_user(
+                            db,
+                            winner_user,
+                            organization_id=req.organization_id,
+                            branch_id=req.origin_branch_id,
+                            parcel_id=parcel.id,
+                            category="DISPATCH_ASSIGNMENT",
+                            severity="INFO",
+                            title=f"Assignment Confirmed: {parcel.tracking_number}",
+                            message_body=(
+                                f"Navigate to {'Destination Branch collection' if str(req.assignment_type).upper() == 'LAST_MILE' else parcel.sender_address} "
+                                f"for {parcel.tracking_number}."
+                            ),
+                            template_id="AGENT_TASK_ASSIGNED",
+                            action_url="/driver",
+                            dedup_key=f"gpfd:assign:{confirmed_assignment.id}:agent:{winner_user.id}",
+                        )
+                    if parcel.customer_id:
+                        cust_u = db.query(User).filter(User.id == parcel.customer_id).first()
+                        if cust_u:
+                            NotificationService.send_in_app_to_user(
+                                db,
+                                cust_u,
+                                organization_id=req.organization_id,
+                                branch_id=req.origin_branch_id,
+                                parcel_id=parcel.id,
+                                category="PARCEL_UPDATE",
+                                severity="INFO",
+                                title=f"Pickup Agent Assigned: {parcel.tracking_number}",
+                                message_body="Your pickup agent has been assigned.",
+                                template_id="CUSTOMER_AGENT_ASSIGNED",
+                                action_url=f"/tracking?number={parcel.tracking_number}",
+                                dedup_key=f"gpfd:assign:{confirmed_assignment.id}:cust:{cust_u.id}",
+                            )
+                except Exception:
+                    pass
                 cls._emit_outbox(
                     db,
                     organization_id=req.organization_id,
@@ -1331,7 +1621,7 @@ class DispatchService:
         max_r = int(policy_snap.get("max_radius_meters", 5000))
         steps = parse_radius_steps(str(policy_snap.get("radius_steps_meters", "1000,2000,3000,5000")), max_r)
         next_radii = [r for r in steps if r > int(req.current_search_radius_m or 1000)]
-        deadline = ensure_utc(req.overall_deadline_at) or (ensure_utc(req.created_at) + timedelta(seconds=120))
+        deadline = ensure_utc(req.overall_deadline_at) or (ensure_utc(req.created_at) + timedelta(seconds=int(settings.DISPATCH_MAX_DURATION_SECONDS)))
 
         if next_radii and now < deadline:
             req.current_search_radius_m = next_radii[0]
@@ -1380,25 +1670,35 @@ class DispatchService:
         journey = db.query(ShipmentJourney).filter(ShipmentJourney.parcel_id == parcel.id).first()
         if not journey:
             return
+        is_last_mile = str(req.assignment_type or "PICKUP").upper() == "LAST_MILE"
+        target_leg_type = "DEST_BRANCH_TO_CONSIGNEE" if is_last_mile else "PICKUP_TO_SENDER"
         leg1 = (
             db.query(ShipmentLeg)
-            .filter(ShipmentLeg.journey_id == journey.id, ShipmentLeg.leg_type == "PICKUP_TO_SENDER")
+            .filter(ShipmentLeg.journey_id == journey.id, ShipmentLeg.leg_type == target_leg_type)
             .first()
         )
         if leg1:
-            src_lat = (
-                float(winner_pres.current_latitude)
-                if (winner_pres and winner_pres.current_latitude is not None)
-                else float(req.pickup_latitude)
-            )
-            src_lng = (
-                float(winner_pres.current_longitude)
-                if (winner_pres and winner_pres.current_longitude is not None)
-                else float(req.pickup_longitude)
-            )
+            if is_last_mile:
+                src_lat = float(req.pickup_latitude)
+                src_lng = float(req.pickup_longitude)
+                dst_lat = float(parcel.dest_latitude or req.pickup_latitude)
+                dst_lng = float(parcel.dest_longitude or req.pickup_longitude)
+            else:
+                src_lat = (
+                    float(winner_pres.current_latitude)
+                    if (winner_pres and winner_pres.current_latitude is not None)
+                    else float(req.pickup_latitude)
+                )
+                src_lng = (
+                    float(winner_pres.current_longitude)
+                    if (winner_pres and winner_pres.current_longitude is not None)
+                    else float(req.pickup_longitude)
+                )
+                dst_lat = float(req.pickup_latitude)
+                dst_lng = float(req.pickup_longitude)
             try:
                 alts = compute_alternative_road_routes(
-                    src_lat, src_lng, float(req.pickup_latitude), float(req.pickup_longitude), max_alternatives=3
+                    src_lat, src_lng, dst_lat, dst_lng, max_alternatives=3
                 )
                 leg1.alternatives_json = json.dumps(alts["alternatives"])
                 leg1.selected_alternative_id = alts["selected_alternative_id"]
@@ -1411,10 +1711,10 @@ class DispatchService:
             leg1.source_lng = src_lng
             leg1.assigned_agent_id = assignment.employee_id
             leg1.assigned_vehicle_id = assignment.vehicle_id
-            leg1.status = "IN_PROGRESS"
+            leg1.status = "IN_PROGRESS" if not is_last_mile else "ASSIGNED"
             leg1.started_at = now_utc
         journey.journey_status = "IN_PROGRESS"
-        journey.current_leg_sequence = 1
+        journey.current_leg_sequence = leg1.sequence_order if leg1 else 1
 
     @classmethod
     def manual_assign_dispatch_request(
@@ -1448,18 +1748,34 @@ class DispatchService:
         if not parcel:
             raise HTTPException(status_code=404, detail="Parcel not found")
 
+        is_last_mile = str(req.assignment_type or "PICKUP").upper() == "LAST_MILE"
         assignment = AssignmentService.assign_parcel_internal(
             db=db,
             actor=current_user,
             parcel_id=req.parcel_id,
             employee_id=agent_id,
             vehicle_id=vehicle_id,
-            assignment_type=AssignmentType.PICKUP,
+            assignment_type=AssignmentType.LAST_MILE if is_last_mile else AssignmentType.PICKUP,
             assignment_source="MANUAL_ASSIGNMENT",
             dispatch_request_id=req.id,
             notes=reason,
             bypass_actor_check=False,
             commit=False,
+        )
+
+        # Auto-resolve any open escalation exception for this dispatch request
+        db.execute(
+            update(OperationalException)
+            .where(
+                OperationalException.dispatch_request_id == req.id,
+                OperationalException.status.in_(["OPEN", "ASSIGNED"]),
+            )
+            .values(
+                status="RESOLVED",
+                resolved_by_id=current_user.id,
+                resolved_at=now,
+                resolution_notes=f"Manually assigned to agent #{agent_id}: {reason}",
+            )
         )
 
         # Revoke any open automatic offers & pending jobs
@@ -1660,7 +1976,7 @@ class DispatchService:
         pol = cls.get_effective_policy(db, req.organization_id)
         req.dispatch_status = "RETRY_PENDING"
         req.current_search_radius_m = int(pol.initial_radius_meters)
-        req.overall_deadline_at = now + timedelta(seconds=int(pol.max_dispatch_duration_seconds or 120))
+        req.overall_deadline_at = now + timedelta(seconds=int(pol.max_dispatch_duration_seconds or settings.DISPATCH_MAX_DURATION_SECONDS))
         req.next_execution_at = now
         req.failure_reason = None
         db.commit()

@@ -110,6 +110,7 @@ class PolicyUpdateRequest(BaseModel):
     fairness_weight: Optional[float] = Field(None, ge=0.0, le=10.0)
     allow_cross_branch: Optional[bool] = None
     allow_cross_company: Optional[bool] = None
+    allow_direct_delivery: Optional[bool] = None
 
 
 # --- AGENT PRESENCE & REAL-TIME SSE STREAM ---

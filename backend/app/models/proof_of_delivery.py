@@ -25,14 +25,20 @@ class ProofOfDelivery(Base):
     driver_id = Column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    confirmation_session_id = Column(
+        Integer, ForeignKey("delivery_confirmation_sessions.id", ondelete="SET NULL", use_alter=True, name="fk_pod_confirm_session"), nullable=True, index=True
+    )
 
     recipient_name = Column(String(255), nullable=False)
     signature_url = Column(Text, nullable=True)
+    signature_hash = Column(String(128), nullable=True)
     photo_url = Column(Text, nullable=True)
     notes = Column(Text, nullable=True)
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
     otp_verified = Column(Boolean, default=False, nullable=False)
+    otp_verified_at = Column(DateTime(timezone=True), nullable=True)
+    confirmation_method = Column(String(40), default="MANUAL_POD", server_default="MANUAL_POD", nullable=False)
     delivered_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 

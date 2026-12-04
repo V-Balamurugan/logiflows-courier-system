@@ -35,7 +35,12 @@ class CustodyService:
     }
 
     @staticmethod
-    def process_scan(db: Session, current_user: User, req: CustodyScanRequest) -> CustodyScanResponse:
+    def process_scan(
+        db: Session,
+        current_user: User,
+        req: CustodyScanRequest,
+        commit: bool = True,
+    ) -> CustodyScanResponse:
         raw_code = req.tracking_number.strip()
         branch_id = req.branch_id or current_user.branch_id
 
@@ -228,8 +233,18 @@ class CustodyService:
                 "scan_reference": clean_ref,
             },
         )
-        db.commit()
-        db.refresh(scan_record)
+        if commit:
+            db.commit()
+            db.refresh(scan_record)
+            if new_status == ParcelStatus.AT_DESTINATION_BRANCH:
+                try:
+                    from app.services.gpfd.dispatch_service import DispatchService
+
+                    DispatchService.enqueue_last_mile_dispatch_for_parcel(db, parcel, commit=True)
+                except Exception:
+                    pass
+        else:
+            db.flush()
 
         ShipmentStateMachine.broadcast_milestone(
             tracking_number=parcel.tracking_number,

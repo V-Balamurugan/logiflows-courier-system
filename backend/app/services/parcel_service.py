@@ -8,7 +8,7 @@ from app.models.parcel import Parcel
 from app.models.branch import Branch
 from app.models.user import User
 from app.models.tracking import TrackingHistory
-from app.models.enums import ParcelStatus, UserRole, PaymentStatus
+from app.models.enums import ParcelStatus, UserRole, PaymentStatus, ServiceType
 from app.schemas.parcel import ParcelCreate, ParcelUpdate, ParcelCancelRequest
 from app.services.audit_service import record_audit_log
 from app.services.pricing_service import PricingEngine
@@ -94,6 +94,41 @@ class ParcelService:
         tracking_number = ParcelService.generate_tracking_number(db)
         _, qr_code_data = generate_secure_qr_code(tracking_number)
 
+        # Policy-gated direct delivery authorization (same-city alone never bypasses branches)
+        direct_auth = False
+        direct_reason = "Standard branch routing active"
+        if getattr(data, "direct_delivery_requested", False):
+            from app.models.auto_dispatch import DispatchPolicy
+            from app.services.geography_service import point_in_tamil_nadu
+
+            pol = (
+                db.query(DispatchPolicy)
+                .filter(DispatchPolicy.organization_id == origin_branch.organization_id)
+                .first()
+                or db.query(DispatchPolicy).filter(DispatchPolicy.organization_id.is_(None)).first()
+            )
+            policy_allows = bool(pol and getattr(pol, "allow_direct_delivery", False))
+            service_eligible = data.service_type in {ServiceType.EXPRESS, ServiceType.SAME_DAY, ServiceType.OVERNIGHT}
+            coords_ok = (
+                data.origin_latitude is not None
+                and data.origin_longitude is not None
+                and data.dest_latitude is not None
+                and data.dest_longitude is not None
+                and point_in_tamil_nadu(float(data.origin_latitude), float(data.origin_longitude))
+                and point_in_tamil_nadu(float(data.dest_latitude), float(data.dest_longitude))
+            )
+            if not policy_allows:
+                direct_reason = "Company delivery policy mandates origin branch consolidation"
+            elif not service_eligible:
+                direct_reason = "Direct delivery requires EXPRESS, SAME_DAY, or OVERNIGHT plan"
+            elif not coords_ok:
+                direct_reason = "Verified Tamil Nadu pickup & drop coordinates required for direct delivery"
+            elif data.weight_kg > 25.0:
+                direct_reason = "Weight exceeds direct delivery threshold (25 kg); branch linehaul required"
+            else:
+                direct_auth = True
+                direct_reason = f"Authorized direct delivery via {data.service_type.value} plan"
+
         now = datetime.now(timezone.utc)
         expected_delivery = now + timedelta(days=quote.estimated_delivery_days)
 
@@ -125,6 +160,8 @@ class ParcelService:
             dest_latitude=data.dest_latitude,
             dest_longitude=data.dest_longitude,
             location_confirmed=bool(data.location_confirmed),
+            direct_delivery_authorized=direct_auth,
+            direct_delivery_reason=direct_reason,
             pickup_window_start=data.pickup_window_start,
             pickup_window_end=data.pickup_window_end,
             weight_kg=data.weight_kg,
@@ -291,6 +328,11 @@ class ParcelService:
     @staticmethod
     def cancel_parcel(db: Session, current_user: User, tracking_number: str, req: ParcelCancelRequest) -> Parcel:
         parcel = ParcelService.get_parcel_by_tracking(db, tracking_number, current_user=current_user)
+        if parcel.delivery_status == ParcelStatus.PICKED_UP:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot cancel parcel in '{parcel.delivery_status.value}' state; physical custody recovery is required.",
+            )
 
         updated_parcel = ShipmentStateMachine.transition(
             db=db,

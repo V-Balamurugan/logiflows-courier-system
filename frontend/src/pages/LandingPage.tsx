@@ -1,9 +1,19 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Search, Calculator, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  Search,
+  Calculator,
+  ArrowRight,
+  CheckCircle2,
+  Package,
+  MapPin,
+  Truck,
+  ShieldCheck,
+  UserCheck,
+  Languages,
+} from 'lucide-react';
 import { parcelApi } from '../api';
 import { IsometricHeroScene, IsometricNodeIcon } from '../design-system/components/IsometricIllustrations';
-import { StepDiagram } from '../design-system/diagrams/StepDiagram';
 
 export const LandingPage: React.FC = () => {
   const [trackingNumber, setTrackingNumber] = useState('');
@@ -14,8 +24,57 @@ export const LandingPage: React.FC = () => {
   const [quoteService, setQuoteService] = useState('STANDARD');
   const [quoteResult, setQuoteResult] = useState<any>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
+  const [lang, setLang] = useState<'en' | 'ta'>('en');
 
   const navigate = useNavigate();
+
+  const copy = {
+    en: {
+      badge: 'DOORSTEP PARCEL SERVICE ACROSS TAMIL NADU',
+      heroTitle1: 'Simple Doorstep Pickups,',
+      heroTitle2: 'Safe & Reliable Delivery.',
+      heroDesc:
+        'Book your parcel from home in minutes, get live pickup and delivery updates, and hand over packages safely with one-time verification.',
+      bookParcel: 'Book a Parcel',
+      trackParcel: 'Track Your Parcel',
+      viewShipments: 'View My Shipments',
+      checkAvailability: 'Check Service & Rates',
+      stepsEyebrow: 'HOW OUR SERVICE WORKS',
+      stepsTitle: '6 Simple Steps From Your Door to Theirs',
+      stepsDesc:
+        'You do not need any logistics experience. Follow these straightforward steps for every parcel.',
+      steps: [
+        { num: '1', title: 'Book your parcel online', desc: 'Enter pickup and delivery addresses, select parcel weight, and confirm your booking.' },
+        { num: '2', title: 'We find a nearby pickup agent', desc: 'Our system locates the nearest available pickup partner in your area.' },
+        { num: '3', title: 'Parcel collected from your location', desc: 'Your pickup partner arrives at your doorstep and scans the parcel QR code.' },
+        { num: '4', title: 'Travels through our courier network', desc: 'Your parcel moves safely between verified local branches across Tamil Nadu.' },
+        { num: '5', title: 'Delivery agent brings it to the receiver', desc: 'A local delivery partner collects your parcel for doorstep delivery.' },
+        { num: '6', title: 'Receiver securely confirms delivery', desc: 'The receiver verifies with a private 6-digit OTP and digital signature.' },
+      ],
+    },
+    ta: {
+      badge: 'தமிழ்நாடு முழுவதும் வீட்டு வாசல் பார்சல் சேவை',
+      heroTitle1: 'எளிய பார்சல் முன்பதிவு,',
+      heroTitle2: 'பாதுகாப்பான டெலிவரி.',
+      heroDesc:
+        'வீட்டிலிருந்தே நிமிடங்களில் பார்சல் பதிவு செய்யுங்கள், நேரடி நிலை அறியுங்கள், மற்றும் OTP மூலம் பாதுகாப்பாக பெறுங்கள்.',
+      bookParcel: 'பார்சல் பதிவு செய்',
+      trackParcel: 'பார்சல் நிலை அறி',
+      viewShipments: 'என் பார்சல்கள்',
+      checkAvailability: 'சேவை & கட்டணம் பார்',
+      stepsEyebrow: 'சேவை செயல்படும் விதம்',
+      stepsTitle: 'உங்கள் வீட்டிலிருந்து பெறுநர் வரை 6 எளிய படிகள்',
+      stepsDesc: 'எந்த தொழில்நுட்ப அறிவும் தேவையில்லை. ஒவ்வொரு பார்சலும் பாதுகாப்பாக செல்லும்.',
+      steps: [
+        { num: '1', title: 'ஆன்லைனில் பார்சல் பதிவு செய்யுங்கள்', desc: 'அனுப்புநர் மற்றும் பெறுநர் முகவரியை உள்ளிட்டு முன்பதிவு செய்யுங்கள்.' },
+        { num: '2', title: 'அருகிலுள்ள முகவர் தேர்வு செய்யப்படுவார்', desc: 'உங்கள் பகுதிக்கு அருகிலுள்ள பிக்அப் முகவருக்கு தகவல் அனுப்பப்படும்.' },
+        { num: '3', title: 'உங்கள் முகவரியில் பார்சல் பெறப்படும்', desc: 'முகவர் உங்கள் வீட்டிற்கு வந்து QR குறியீடு மூலம் பார்சலைப் பெறுவார்.' },
+        { num: '4', title: 'கிளைகள் வழியாக பாதுகாப்பாக பயணிக்கும்', desc: 'தமிழ்நாடு முழுவதும் உள்ள அங்கீகரிக்கப்பட்ட கிளைகள் வழியாக அனுப்பப்படும்.' },
+        { num: '5', title: 'டெலிவரி முகவர் பெறுநரிடம் கொண்டு வருவார்', desc: 'பெறுநர் பகுதி கிளையிலிருந்து முகவர் பார்சலை எடுத்து வருவார்.' },
+        { num: '6', title: 'பெறுநர் OTP மற்றும் கையொப்பத்துடன் உறுதி செய்வார்', desc: 'தனிப்பட்ட 6-இலக்க OTP மற்றும் கையொப்பம் மூலம் டெலிவரி நிறைவடையும்.' },
+      ],
+    },
+  }[lang];
 
   const handleTrackSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,22 +107,52 @@ export const LandingPage: React.FC = () => {
       {/* Hero Section: Warm Paper + Isometric Scene */}
       <section className="relative overflow-hidden pt-8 pb-16 lg:pt-14 bg-[var(--bg)] border-b border-[var(--border)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          <div className="flex justify-end mb-4">
+            <button
+              type="button"
+              onClick={() => setLang((prev) => (prev === 'en' ? 'ta' : 'en'))}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-[var(--surface)] border border-[var(--border)] text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer"
+            >
+              <Languages className="w-3.5 h-3.5 text-[var(--accent)]" />
+              {lang === 'en' ? 'தமிழ்' : 'English'}
+            </button>
+          </div>
           <div className="text-center max-w-3xl mx-auto space-y-6">
             <span className="tag-pill">
               <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
-              INTELLIGENT COURIER OPERATIONS & ROUTE ENGINE
+              {copy.badge}
             </span>
 
             <h1 className="text-fluid-h1 font-heading font-semibold text-[var(--ink)] tracking-tight">
-              Smarter Logistics, <br />
+              {copy.heroTitle1} <br />
               <span className="text-[var(--accent)]">
-                Faster Deliveries.
+                {copy.heroTitle2}
               </span>
             </h1>
 
             <p className="text-base sm:text-lg text-[var(--ink-muted)] leading-relaxed mx-auto max-w-2xl">
-              LogiFlows empowers courier networks, regional branch hubs, and delivery agents with automated 2-opt route optimization, multi-branch linehaul tracking, and tamper-evident QR custody transfers.
+              {copy.heroDesc}
             </p>
+
+            {/* Primary Customer Actions */}
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <Link to="/book-parcel" className="btn-pill btn-pill-primary inline-flex items-center gap-1.5">
+                <Package className="w-4 h-4" />
+                {copy.bookParcel}
+              </Link>
+              <Link to="/tracking" className="btn-pill inline-flex items-center gap-1.5 bg-[var(--surface)] border border-[var(--border)] text-[var(--ink)] hover:border-[var(--accent)]">
+                <Search className="w-4 h-4 text-[var(--accent)]" />
+                {copy.trackParcel}
+              </Link>
+              <Link to="/parcels" className="btn-pill inline-flex items-center gap-1.5 bg-[var(--surface)] border border-[var(--border)] text-[var(--ink)] hover:border-[var(--accent)]">
+                <MapPin className="w-4 h-4 text-[var(--accent)]" />
+                {copy.viewShipments}
+              </Link>
+              <a href="#rate-check" className="btn-pill inline-flex items-center gap-1.5 bg-[var(--surface)] border border-[var(--border)] text-[var(--ink)] hover:border-[var(--accent)]">
+                <Calculator className="w-4 h-4 text-[var(--accent)]" />
+                {copy.checkAvailability}
+              </a>
+            </div>
 
             {/* Quick Track Input Bar */}
             <div className="pt-2 max-w-2xl mx-auto">
@@ -85,7 +174,7 @@ export const LandingPage: React.FC = () => {
                   type="submit"
                   className="btn-pill btn-pill-primary shrink-0"
                 >
-                  Track Shipment
+                  {copy.trackParcel}
                 </button>
               </form>
             </div>
@@ -98,25 +187,51 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Interactive Step-Through State Machine Section */}
+      {/* Simple 6-Step Customer Service Explanation */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="text-center max-w-2xl mx-auto mb-8">
           <span className="tag-pill mb-2">
-            HOW IT WORKS
+            {copy.stepsEyebrow}
           </span>
           <h2 className="text-fluid-h2 font-heading font-semibold text-[var(--ink)]">
-            Step-by-Step Logistics State Machine
+            {copy.stepsTitle}
           </h2>
           <p className="text-sm text-[var(--ink-muted)] mt-2">
-            Use the controls or arrow keys to step through each phase of parcel booking, sorting, linehaul corridor transit, and last-mile delivery.
+            {copy.stepsDesc}
           </p>
         </div>
 
-        <StepDiagram />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {copy.steps.map((step, idx) => {
+            const StepIcons = [Package, UserCheck, MapPin, Truck, ArrowRight, ShieldCheck];
+            const Icon = StepIcons[idx] || CheckCircle2;
+            return (
+              <div
+                key={step.num}
+                className="editorial-card p-5 flex items-start gap-4 hover:border-[var(--accent)] transition-colors"
+              >
+                <div className="w-10 h-10 rounded-xl bg-[var(--accent)]/10 border border-[var(--accent)]/25 flex items-center justify-center shrink-0">
+                  <Icon className="w-5 h-5 text-[var(--accent)]" />
+                </div>
+                <div>
+                  <span className="text-[11px] font-mono font-bold text-[var(--accent)] uppercase">
+                    Step {step.num}
+                  </span>
+                  <h3 className="font-heading font-semibold text-base text-[var(--ink)] mt-0.5">
+                    {step.title}
+                  </h3>
+                  <p className="text-xs text-[var(--ink-muted)] leading-relaxed mt-1">
+                    {step.desc}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       {/* Instant Shipping Rate Calculator & Feature Grid */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6">
+      <section id="rate-check" className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           {/* Rate Calculator */}
           <div className="lg:col-span-5 card-warm">

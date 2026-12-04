@@ -1,8 +1,17 @@
 # LogiFlows — Master Development Progress Tracker
 
-**Last Updated:** December 3, 2026  
-**Current Phase:** LogiFlows Global Limited Centralized Platform (`COMPLETE`)  
-**Active Branch:** `feature/tamil-nadu-logistics-rebuild`  
+**Last Updated:** December 4, 2026  
+**Current Phase:** End-to-End Automated Courier Lifecycle, Secure QR Custody & Receiver OTP Confirmation (`COMPLETE`)  
+**Active Branch:** `feature/automated-secure-courier-lifecycle`  
+
+### End-to-End Automated Courier Lifecycle Verification Evidence
+- `alembic check` & PG16 Drift Resolution: **PASSED** (`No new upgrade operations detected.` at head `7ad1ede79338`; resolved legacy PG16 duplicate unique constraint drift on `agent_presences`, `pickup_requests`, `shipment_journeys`, offline PG16 DDL SQL validated)
+- `pytest -q --cov=app --cov-report=term-missing --cov-fail-under=80`: **PASSED** (`199 passed, 8 warnings in 204.43s`, `84.37%` total coverage across `21,946` statements), including [test_automated_courier_lifecycle.py](../backend/app/tests/test_automated_courier_lifecycle.py) (§53 Madurai→Coimbatore full lifecycle, §54 controlled-clock 900s escalation + deduplication, 5-attempt OTP lockout)
+- `vitest run --run`: **PASSED** (`62 passed` across `13` test files including `lifecycleUi.test.tsx`)
+- `oxlint`, `tsc -b`, `vite build`: **PASSED** (`0` lint errors, clean TypeScript compile, built in `1.66s`)
+- `npx playwright test e2e/automated-lifecycle.spec.ts --project="Desktop Chrome"`: **PASSED** (`1/1 passed` multi-role browser suite covering EN/TA homepage, Driver Next-Action auto-switch, QR Scanner two-party handover, Linehaul Sorting & Auto-Allocation, and 9-stage customer tracking, visually verified via screenshots)
+- `pip_audit`, `npm audit --audit-level=high`, `docker compose config -q`: **PASSED** (`0` vulnerabilities, clean Compose config)
+- Lifecycle Specification: [AUTOMATED_COURIER_LIFECYCLE.md](AUTOMATED_COURIER_LIFECYCLE.md)
 
 ### LogiFlows Global Limited Complete CRUD & RBAC Verification Evidence
 - `alembic check`: **PASSED** (`No new upgrade operations detected.` at head `9e5f6a7b8c9d`, reversible to `9d4e5f6a7b9c`)
@@ -88,6 +97,18 @@
 
 ---
 
+## 2.5 Latest Automated Courier Lifecycle, Pickup Confirmation & Navigation Update
+
+- **Alembic Migration:** `8b3c2d9e1a44_pickup_destination_navigation_workflow.py` (`alembic check` clean: `No new upgrade operations detected.`).
+- **Staged Pickup & Explicit Transport Confirmation:** `POST /api/v1/lifecycle/parcels/{tracking}/start-pickup-navigation`, `confirm-pickup-arrival`, `verify-pickup-qr`, `confirm-pickup`, `start-transportation`, `confirm-branch-arrival`, `confirm-receiver-arrival`, `authorize-direct-delivery`, and `POST /api/v1/lifecycle/agents/me/optimize-pickups`.
+- **Automatic Destination Selection & Live Navigation:** Enforces branch-first default (Scenario A), policy-gated direct delivery (Scenario B), last-mile receiver routing (Scenario C), and multi-pickup sequencing (Scenario D), with embedded `LiveNavigationPanel`, `LeafletMap` viewport controls, and automated off-route recalculation preserving destination stops.
+- **Latest Verification Metrics:**
+  - Backend Pytest: `202 passed, 0 failed` (`84.59%` coverage across `22,980` statements)
+  - Frontend Vitest: `13 passed` files, `63 passed` tests (`tsc -b`, `oxlint`, `vite build`, `npm audit` all 0 errors/vulnerabilities)
+  - Backend & Infra Security: `pip-audit` (`No known vulnerabilities found`), `docker compose config -q` (exit 0), `alembic check` (`No new upgrade operations detected.`)
+
+---
+
 ## 3. Phase 15 Improvement Verified Deliverables & Evidence
 
 ### Concrete Evidence Summary (Global Quality Gates)
@@ -142,6 +163,18 @@
 | **Phase 19** | Business Intelligence, Analytics & Reporting | NOT STARTED | — | — |
 | **Phase 20** | Multi-Courier External API Integration | NOT STARTED | — | — |
 | **Phase 21** | Production Deployment, Observability & Release | NOT STARTED | — | — |
+
+---
+
+## 2.5 Latest Automated Courier Lifecycle, Pickup Confirmation & Navigation Update
+
+- **Alembic Migration:** `8b3c2d9e1a44_pickup_destination_navigation_workflow.py` (`alembic check` clean: `No new upgrade operations detected.`).
+- **Staged Pickup & Explicit Transport Confirmation:** `POST /api/v1/lifecycle/parcels/{tracking}/start-pickup-navigation`, `confirm-pickup-arrival`, `verify-pickup-qr`, `confirm-pickup`, `start-transportation`, `confirm-branch-arrival`, `confirm-receiver-arrival`, `authorize-direct-delivery`, and `POST /api/v1/lifecycle/agents/me/optimize-pickups`.
+- **Automatic Destination Selection & Live Navigation:** Enforces branch-first default (Scenario A), policy-gated direct delivery (Scenario B), last-mile receiver routing (Scenario C), and multi-pickup sequencing (Scenario D), with embedded `LiveNavigationPanel`, `LeafletMap` viewport controls, and automated off-route recalculation preserving destination stops.
+- **Latest Verification Metrics:**
+  - Backend Pytest: `202 passed, 0 failed` (`84.59%` coverage across `22,980` statements)
+  - Frontend Vitest: `13 passed` files, `63 passed` tests (`tsc -b`, `oxlint`, `vite build`, `npm audit` all 0 errors/vulnerabilities)
+  - Backend & Infra Security: `pip-audit` (`No known vulnerabilities found`), `docker compose config -q` (exit 0), `alembic check` (`No new upgrade operations detected.`)
 
 ---
 

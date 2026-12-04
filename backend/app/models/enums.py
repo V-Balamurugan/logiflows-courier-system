@@ -222,6 +222,7 @@ class NotificationChannel(str, Enum):
     SMS = "SMS"
     WHATSAPP = "WHATSAPP"
     EMAIL = "EMAIL"
+    IN_APP = "IN_APP"
 
 
 class NotificationStatus(str, Enum):

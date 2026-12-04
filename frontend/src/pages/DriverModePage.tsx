@@ -25,6 +25,7 @@ import { Modal } from '../components/Modal';
 import { Badge } from '../components/Badge';
 import { RapidoPickupPanel } from '../components/RapidoPickupPanel';
 import { GpfdAgentDispatchPanel } from '../components/GpfdAgentDispatchPanel';
+import { StageNextActionWorkspace } from '../components/StageNextActionWorkspace';
 
 export const DriverModePage: React.FC = () => {
   const { user } = useAuth();
@@ -493,6 +494,23 @@ export const DriverModePage: React.FC = () => {
           </p>
         </div>
       )}
+
+      {/* Stage-Aware Single Next Required Action Card (Pickup -> Origin Branch -> Collection -> OTP Confirmation) */}
+      <StageNextActionWorkspace
+        currentCoords={
+          currentCoords
+            ? {
+                latitude: currentCoords.latitude,
+                longitude: currentCoords.longitude,
+                accuracy: currentCoords.accuracy,
+                lastPing: currentCoords.lastPing,
+              }
+            : null
+        }
+        gpsWarning={gpsWarning}
+        isOffline={isOffline}
+        onTaskUpdated={loadDriverRoute}
+      />
 
       {/* GPFD Real-Time Auto-Dispatch Availability & Incoming Offer Queue */}
       <GpfdAgentDispatchPanel

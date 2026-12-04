@@ -47,6 +47,11 @@ from app.models.route import DeliveryRoute, RouteStop, RouteRevision
 from app.models.proof_of_delivery import ProofOfDelivery
 from app.models.telemetry import DriverLocation, RouteAlert
 from app.models.notification import NotificationRecord
+from app.models.lifecycle import (
+    CustodyHandover,
+    DeliveryConfirmationSession,
+    OperationalException,
+)
 from app.models.webhook import ApiKey, WebhookEndpoint, WebhookDelivery
 from app.models.logistics_company import LogisticsCompany
 from app.models.audit_log import AuditLog
@@ -130,6 +135,9 @@ __all__ = [
     "DriverLocation",
     "RouteAlert",
     "NotificationRecord",
+    "CustodyHandover",
+    "OperationalException",
+    "DeliveryConfirmationSession",
     "ApiKey",
     "WebhookEndpoint",
     "WebhookDelivery",

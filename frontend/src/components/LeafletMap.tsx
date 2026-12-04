@@ -13,6 +13,13 @@ export interface MapStopMarker {
   coordsSource?: string;
 }
 
+export interface AlternativeMapPolyline {
+  alternative_id: string;
+  label?: string;
+  geometry: [number, number][];
+  is_selected?: boolean;
+}
+
 interface LeafletMapProps {
   originLat?: number | null;
   originLng?: number | null;
@@ -28,6 +35,9 @@ interface LeafletMapProps {
   depotName?: string;
   stops?: MapStopMarker[];
   routePolyline?: [number, number][];
+  alternativePolylines?: AlternativeMapPolyline[];
+  followDriver?: boolean;
+  showControls?: boolean;
   heightClassName?: string;
   driverLat?: number | null;
   driverLng?: number | null;
@@ -80,6 +90,9 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
   depotName = 'Branch Depot',
   stops,
   routePolyline,
+  alternativePolylines,
+  followDriver = false,
+  showControls = false,
   heightClassName = 'h-80',
   driverLat,
   driverLng,
@@ -88,6 +101,8 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
+  const boundsRef = useRef<L.LatLngBounds | null>(null);
+  const [followMode, setFollowMode] = React.useState<boolean>(followDriver);
 
   const validStops = (stops || []).filter((s) => isValidCoord(s.latitude, s.longitude));
   const validPolyline = (routePolyline || []).filter((pt) => isValidCoord(pt[0], pt[1]));
@@ -99,7 +114,16 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
   const hasAnyCoords =
     hasOrigin || hasDest || hasCurrent || hasDepot || hasDriver || validStops.length > 0 || validPolyline.length > 0;
   const isEstimatedLocal = validStops.length > 0 && validPolyline.length === 0;
-  const routeSignature = JSON.stringify({ validStops, validPolyline, depotLat, depotLng, depotName, driverLat, driverLng });
+  const routeSignature = JSON.stringify({
+    validStops,
+    validPolyline,
+    alternativePolylines,
+    depotLat,
+    depotLng,
+    depotName,
+    driverLat,
+    driverLng,
+  });
 
   useEffect(() => {
     if (!mapContainerRef.current || !hasAnyCoords) return;
@@ -228,24 +252,48 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
           .bindPopup(details);
       });
 
-      // Draw Route Polyline in Accent Terracotta
+      // Draw Alternative Routes first in neutral slate dashed stroke
+      (alternativePolylines || []).forEach((alt) => {
+        const altPts = (alt.geometry || []).filter((pt) => isValidCoord(pt[0], pt[1]));
+        if (altPts.length >= 2 && !alt.is_selected) {
+          L.polyline(altPts, {
+            color: '#64748B',
+            weight: 3,
+            dashArray: '6, 6',
+            opacity: 0.65,
+          }).addTo(map);
+        }
+      });
+
+      // Draw Active Route Polyline in LogiFlows Electric Cobalt Blue (#1558C9)
       const pathCoords: L.LatLngExpression[] =
         validPolyline.length >= 2 ? validPolyline : latLngs;
       if (pathCoords.length >= 2) {
         const isOptimizedRoute = validPolyline.length >= 2 || validStops.length > 0;
         const polyline = L.polyline(pathCoords, {
-          color: isOptimizedRoute ? '#c4532d' : '#d4c3a8',
-          weight: isOptimizedRoute ? 4 : 3,
+          color: isOptimizedRoute ? '#1558C9' : '#94a3b8',
+          weight: isOptimizedRoute ? 5 : 3,
           dashArray: isOptimizedRoute ? undefined : '6, 8',
-          opacity: 0.9,
+          opacity: 0.92,
         }).addTo(map);
 
         if (typeof polyline?.getBounds === 'function') {
-          map.fitBounds(polyline.getBounds(), { padding: [50, 50] });
+          const b = polyline.getBounds();
+          boundsRef.current = b;
+          if (followMode && hasDriver && typeof map.setView === 'function') {
+            map.setView([driverLat!, driverLng!], 15);
+          } else {
+            map.fitBounds(b, { padding: [50, 50] });
+          }
         }
       } else if (latLngs.length > 0) {
         const bounds = L.latLngBounds(latLngs);
-        map.fitBounds(bounds, { padding: [50, 50] });
+        boundsRef.current = bounds;
+        if (followMode && hasDriver && typeof map.setView === 'function') {
+          map.setView([driverLat!, driverLng!], 15);
+        } else {
+          map.fitBounds(bounds, { padding: [50, 50] });
+        }
       }
     } catch (err) {
       console.error('Failed to initialize Leaflet map:', err);
@@ -279,6 +327,45 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
       {isEstimatedLocal && (
         <div className="absolute top-3 right-3 bg-[var(--color-warning)] text-[var(--color-paper)] text-xs font-semibold px-3 py-1.5 rounded-full shadow-card z-[1000] flex items-center gap-1.5 backdrop-blur-sm pointer-events-none">
           <span>Estimated (No road geometry)</span>
+        </div>
+      )}
+      {showControls && (
+        <div className="absolute bottom-3 right-3 z-[1000] flex flex-wrap gap-1.5">
+          {hasDriver && (
+            <button
+              type="button"
+              onClick={() => {
+                setFollowMode(true);
+                mapInstanceRef.current?.setView?.([driverLat!, driverLng!], 15);
+              }}
+              className="px-2.5 py-1.5 rounded-lg bg-[#030407]/90 text-[#D4FF24] text-[11px] font-semibold border border-white/15 shadow-sm cursor-pointer"
+            >
+              Recenter Map
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setFollowMode((prev) => !prev)}
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border shadow-sm cursor-pointer ${
+              followMode
+                ? 'bg-[#1558C9] text-white border-blue-400'
+                : 'bg-white/95 text-slate-800 border-slate-300'
+            }`}
+          >
+            {followMode ? 'Following GPS' : 'Follow Current Location'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setFollowMode(false);
+              if (boundsRef.current) {
+                mapInstanceRef.current?.fitBounds?.(boundsRef.current, { padding: [45, 45] });
+              }
+            }}
+            className="px-2.5 py-1.5 rounded-lg bg-white/95 text-slate-800 text-[11px] font-semibold border border-slate-300 shadow-sm cursor-pointer"
+          >
+            View Complete Route
+          </button>
         </div>
       )}
     </div>

@@ -42,7 +42,8 @@ class DispatchPolicy(Base):
     max_radius_meters = Column(Integer, default=5000, server_default="5000", nullable=False)
     offer_batch_size = Column(Integer, default=5, server_default="5", nullable=False)
     offer_timeout_seconds = Column(Integer, default=15, server_default="15", nullable=False)
-    max_dispatch_duration_seconds = Column(Integer, default=120, server_default="120", nullable=False)
+    max_dispatch_duration_seconds = Column(Integer, default=900, server_default="900", nullable=False)
+    last_mile_auto_dispatch_enabled = Column(Boolean, default=True, server_default=text("true"), nullable=False)
     location_max_age_seconds = Column(Integer, default=60, server_default="60", nullable=False)
     location_max_accuracy_meters = Column(Float, default=50.0, server_default="50.0", nullable=False)
     heartbeat_timeout_seconds = Column(Integer, default=180, server_default="180", nullable=False)
@@ -58,6 +59,7 @@ class DispatchPolicy(Base):
     fairness_weight = Column(Float, default=0.10, server_default="0.10", nullable=False)
     allow_cross_branch = Column(Boolean, default=False, server_default=text("false"), nullable=False)
     allow_cross_company = Column(Boolean, default=False, server_default=text("false"), nullable=False)
+    allow_direct_delivery = Column(Boolean, default=False, server_default=text("false"), nullable=False)
     updated_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(

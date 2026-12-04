@@ -193,6 +193,16 @@ def test_csv_importer_dry_run_idempotency_and_credential_security(db_session, cl
     )
     assert res_cross.status_code == 403
 
+    # Clean up synthetic test-only LogisticsCompany records so global directory count remains 2,238 on CI
+    synthetic_cins = ("U63000TN2020PTC990001", "U63000TN2020PTC990002", "U63000TN2020PTC990003")
+    db_session.query(Organization).filter(Organization.company_cin.in_(synthetic_cins)).update(
+        {Organization.company_cin: None}, synchronize_session=False
+    )
+    db_session.query(LogisticsCompany).filter(LogisticsCompany.cin.in_(synthetic_cins)).delete(
+        synchronize_session=False
+    )
+    db_session.commit()
+
 
 def test_platform_onboarding_rbac_and_directory_exclusion(db_session, client, superadmin_headers, orgadmin_headers):
     # Directory-listed company has zero operational Organization initially

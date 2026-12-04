@@ -249,15 +249,23 @@ def execute_dynamic_reroute(
 
     veh_type = route.vehicle.vehicle_type if route.vehicle else VehicleType.VAN
     effective_osrm = osrm_adapter or OSRMAdapter(timeout_seconds=3.0, max_retries=0)
-    plan = RoutingEngine.compute_route(
-        start=(origin_lat, origin_lng),
-        waypoints=waypoints,
-        vehicle_type=veh_type,
-        objective="MANUAL",
-        provider=provider,
-        return_to_hub=False,
-        osrm_adapter=effective_osrm,
-    )
+    try:
+        plan = RoutingEngine.compute_route(
+            start=(origin_lat, origin_lng),
+            waypoints=waypoints,
+            vehicle_type=veh_type,
+            objective="MANUAL",
+            provider=provider,
+            return_to_hub=False,
+            osrm_adapter=effective_osrm,
+        )
+    except Exception:
+        route.deviation_status = "REROUTE_PROVIDER_UNAVAILABLE"
+        return False, "ROUTING_PROVIDER_UNAVAILABLE"
+
+    if not plan or float(plan.total_distance_m or 0.0) <= 0.0 and len(waypoints) > 0:
+        route.deviation_status = "REROUTE_FAILED_PRESERVED"
+        return False, "ROUTING_PROVIDER_UNAVAILABLE"
 
     new_dist_km = round(plan.total_distance_m / 1000.0, 2)
     new_eta_min = round(plan.total_duration_s / 60.0, 1)
@@ -273,6 +281,41 @@ def execute_dynamic_reroute(
     new_geom_json = json.dumps(plan.geometry) if plan.geometry else prev_geometry
     prev_dist = float(route.remaining_distance_km or route.total_distance_km or 0.0)
     prev_eta = float(route.remaining_duration_min or route.estimated_duration_min or 0.0)
+
+    # Refresh turn-by-turn navigation steps toward next uncompleted stop
+    try:
+        from app.services.routing.alternatives import compute_alternative_road_routes
+
+        first_stop = remaining_stops[0]
+        alt_bundle = compute_alternative_road_routes(
+            origin_lat,
+            origin_lng,
+            float(first_stop.latitude),
+            float(first_stop.longitude),
+            vehicle_type=veh_type,
+            provider=provider,
+            max_alternatives=3,
+            osrm_adapter=effective_osrm,
+        )
+        route.navigation_steps_json = json.dumps(
+            {
+                "steps": (alt_bundle["alternatives"][0].get("steps") or []) if alt_bundle.get("alternatives") else [],
+                "alternatives": [
+                    {
+                        "alternative_id": a.get("alternative_id"),
+                        "label": a.get("label"),
+                        "distance_km": a.get("distance_km"),
+                        "duration_min": a.get("duration_min"),
+                        "data_source": a.get("data_source"),
+                        "live_traffic_aware": False,
+                        "geometry": a.get("geometry"),
+                    }
+                    for a in (alt_bundle.get("alternatives") or [])
+                ],
+            }
+        )
+    except Exception:
+        pass
 
     next_rev_num = (
         db.query(RouteRevision).filter(RouteRevision.route_id == route.id).count() + 1
@@ -346,3 +389,76 @@ def format_ist_iso(dt: Optional[datetime]) -> Optional[str]:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(IST_TZ).isoformat()
+
+
+def _cardinal_bearing(lat1: float, lng1: float, lat2: float, lng2: float) -> str:
+    d_lng = math.radians(lng2 - lng1)
+    r_lat1 = math.radians(lat1)
+    r_lat2 = math.radians(lat2)
+    x = math.sin(d_lng) * math.cos(r_lat2)
+    y = math.cos(r_lat1) * math.sin(r_lat2) - math.sin(r_lat1) * math.cos(r_lat2) * math.cos(d_lng)
+    deg = (math.degrees(math.atan2(x, y)) + 360.0) % 360.0
+    dirs = ["North", "Northeast", "East", "Southeast", "South", "Southwest", "West", "Northwest"]
+    return dirs[int((deg + 22.5) // 45) % 8]
+
+
+def compute_navigation_progress(
+    route: DeliveryRoute,
+    lat: Optional[float],
+    lng: Optional[float],
+) -> Dict[str, Any]:
+    """Resolve current heading instruction, next turn maneuver, and route progress percentage."""
+    steps: List[Dict[str, Any]] = []
+    if route.navigation_steps_json:
+        try:
+            parsed = json.loads(route.navigation_steps_json)
+            if isinstance(parsed, dict):
+                steps = parsed.get("steps") or []
+            elif isinstance(parsed, list):
+                steps = parsed
+        except Exception:
+            steps = []
+
+    total_km = max(0.0, float(route.total_distance_km or 0.0))
+    travelled_km = max(0.0, float(route.distance_travelled_km or 0.0))
+    progress_pct = round(min(100.0, (travelled_km / total_km) * 100.0), 1) if total_km > 0.05 else 0.0
+
+    remaining_stops = [
+        s for s in sorted(route.stops, key=lambda x: x.sequence_order)
+        if s.status in (RouteStopStatus.PENDING, RouteStopStatus.EN_ROUTE, RouteStopStatus.ARRIVED)
+    ]
+    next_stop = remaining_stops[0] if remaining_stops else None
+
+    if lat is not None and lng is not None and next_stop is not None:
+        heading_dir = _cardinal_bearing(float(lat), float(lng), float(next_stop.latitude), float(next_stop.longitude))
+        current_direction = f"Head {heading_dir} toward {next_stop.location_name}"
+    elif next_stop is not None:
+        current_direction = f"Proceed toward {next_stop.location_name}"
+    else:
+        current_direction = "Navigation complete"
+
+    next_turn_instruction = current_direction
+    distance_to_next_turn_m: Optional[float] = None
+    if steps:
+        # Select first upcoming non-depart step if available, otherwise first step
+        chosen_step = next((st for st in steps[1:] if st.get("instruction")), steps[0])
+        next_turn_instruction = str(chosen_step.get("instruction") or current_direction)
+        if lat is not None and lng is not None and isinstance(chosen_step.get("location"), list) and len(chosen_step["location"]) >= 2:
+            distance_to_next_turn_m = round(
+                haversine_km(float(lat), float(lng), float(chosen_step["location"][0]), float(chosen_step["location"][1])) * 1000.0,
+                1,
+            )
+        elif chosen_step.get("distance_m") is not None:
+            distance_to_next_turn_m = round(float(chosen_step["distance_m"]), 1)
+    elif lat is not None and lng is not None and next_stop is not None:
+        distance_to_next_turn_m = round(
+            haversine_km(float(lat), float(lng), float(next_stop.latitude), float(next_stop.longitude)) * 1000.0,
+            1,
+        )
+
+    return {
+        "current_direction": current_direction,
+        "next_turn_instruction": next_turn_instruction,
+        "distance_to_next_turn_m": distance_to_next_turn_m,
+        "route_progress_pct": progress_pct,
+    }

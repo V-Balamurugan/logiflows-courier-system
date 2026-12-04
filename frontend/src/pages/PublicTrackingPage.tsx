@@ -133,14 +133,14 @@ export const PublicTrackingPage: React.FC = () => {
       <div className="text-center space-y-4 max-w-2xl mx-auto">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-semibold bg-[var(--surface-2)] text-[var(--ink-muted)] border border-[var(--border)]">
           <Compass className="w-3.5 h-3.5 text-[var(--accent)]" />
-          <span>ZERO-PII SECURE AUDIT TRACKER</span>
+          <span>LIVE PARCEL TRACKER</span>
         </div>
 
         <h1 className="text-3xl font-extrabold font-mono tracking-tight text-[var(--ink)]">
-          Shipment Live Tracker
+          Track Your Parcel
         </h1>
         <p className="text-xs font-mono text-[var(--ink-muted)] leading-relaxed">
-          Verify consignment transit progression across distribution hubs and linehaul corridors with cryptographic hash chain integrity.
+          Follow your shipment in real time from doorstep pickup to final verified delivery.
         </p>
 
         <form onSubmit={handleSearch} className="flex gap-2 max-w-lg mx-auto pt-2">
@@ -302,20 +302,19 @@ export const PublicTrackingPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Signature and Confirmation Photo previews */}
+              {/* Signature confirmation badge (signature image stays private to authorized parties) & photo */}
               {(data.pod_signature_url || data.pod_photo_url) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   {data.pod_signature_url && (
-                    <div className="p-3 rounded-xl bg-white/90 border border-emerald-200 space-y-1.5">
-                      <span className="text-[10px] font-mono uppercase font-bold text-emerald-800 flex items-center gap-1">
-                        <PenTool className="w-3.5 h-3.5" /> Customer Signature
-                      </span>
-                      <div className="h-20 bg-stone-50 rounded-lg border border-stone-200 flex items-center justify-center overflow-hidden p-2">
-                        <img
-                          src={data.pod_signature_url}
-                          alt="Recipient Signature"
-                          className="max-h-full object-contain"
-                        />
+                    <div className="p-3 rounded-xl bg-white/90 border border-emerald-200 flex items-center gap-2.5">
+                      <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                      <div>
+                        <span className="text-[10px] font-mono uppercase font-bold text-emerald-800 block">
+                          Digital Receiver Signature
+                        </span>
+                        <span className="text-xs text-slate-600">
+                          Verified signature captured securely on file
+                        </span>
                       </div>
                     </div>
                   )}
@@ -339,27 +338,99 @@ export const PublicTrackingPage: React.FC = () => {
             </div>
           )}
 
+          {/* 9-Stage Simplified Customer Progress Timeline */}
+          <div className="p-4 rounded-xl bg-[var(--surface-2)]/60 border border-[var(--border)]">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--ink)]">
+                Delivery Progress
+              </span>
+              <span className="text-[11px] text-[var(--ink-muted)]">
+                {data.status === 'BOOKED'
+                  ? 'Your parcel is booked. We are finding a nearby pickup agent.'
+                  : data.status === 'PICKUP_SCHEDULED'
+                    ? 'Your pickup agent has been assigned and is on the way.'
+                    : data.status === 'PICKED_UP'
+                      ? 'Your parcel has been collected successfully and is on its way to the local courier branch.'
+                      : data.status === 'AT_ORIGIN_BRANCH' || data.status === 'SORTED'
+                        ? 'Your parcel has arrived at the courier branch.'
+                        : data.status === 'IN_TRANSIT' || data.status === 'AT_ORIGIN_HUB' || data.status === 'AT_DESTINATION_HUB'
+                          ? 'Your parcel is travelling to the destination city.'
+                          : data.status === 'AT_DESTINATION_BRANCH'
+                            ? 'Your parcel has arrived at the destination courier branch.'
+                            : data.status === 'OUT_FOR_DELIVERY'
+                              ? 'Your parcel is out for delivery.'
+                              : data.status === 'DELIVERED'
+                                ? 'Your parcel has been delivered successfully.'
+                                : 'Our local team is actively coordinating your shipment.'}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 sm:grid-cols-9 gap-1.5 text-center">
+              {[
+                { key: 'Booking Confirmed', minRank: 1 },
+                { key: 'Finding Agent', minRank: 2 },
+                { key: 'Agent Assigned', minRank: 3 },
+                { key: 'Collected', minRank: 4 },
+                { key: 'Origin Branch', minRank: 5 },
+                { key: 'On the Way', minRank: 6 },
+                { key: 'Dest Branch', minRank: 7 },
+                { key: 'Out for Delivery', minRank: 8 },
+                { key: 'Delivered', minRank: 9 },
+              ].map((st) => {
+                const rankMap: Record<string, number> = {
+                  BOOKED: 2,
+                  PICKUP_SCHEDULED: 3,
+                  PICKED_UP: 4,
+                  AT_ORIGIN_BRANCH: 5,
+                  SORTED: 5,
+                  AT_ORIGIN_HUB: 6,
+                  IN_TRANSIT: 6,
+                  AT_DESTINATION_HUB: 6,
+                  AT_DESTINATION_BRANCH: 7,
+                  OUT_FOR_DELIVERY: 8,
+                  DELIVERED: 9,
+                };
+                const curRank = rankMap[data.status] || 1;
+                const completed = curRank >= st.minRank;
+                const active = curRank === st.minRank;
+                return (
+                  <div
+                    key={st.key}
+                    className={`p-2 rounded-lg border text-[10px] font-medium transition-colors ${
+                      active
+                        ? 'bg-[#1558C9] text-white border-[#1558C9] font-semibold'
+                        : completed
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : 'bg-white text-slate-400 border-slate-200'
+                    }`}
+                  >
+                    <div className="truncate">{st.key}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Multi-Leg Customer-Safe Shipment Journey */}
           <ShipmentJourneyCard trackingNumber={data.tracking_number} isPublic={true} />
 
           {/* Quick Metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
             <div className="p-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-              <span className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Origin Hub</span>
+              <span className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">From City</span>
               <p className="text-sm font-bold text-[var(--ink)] mt-0.5">{data.origin_city}</p>
             </div>
             <div className="p-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-              <span className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Destination Hub</span>
+              <span className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Destination City</span>
               <p className="text-sm font-bold text-[var(--ink)] mt-0.5">{data.destination_city}</p>
             </div>
             <div className="p-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-              <span className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Manifested On</span>
+              <span className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Booked On</span>
               <p className="text-sm font-bold text-[var(--ink)] mt-0.5">{data.booking_date.slice(0, 10)}</p>
             </div>
             <div className="p-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)]">
-              <span className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Target Handover</span>
+              <span className="text-[10px] uppercase font-bold text-[var(--ink-muted)]">Expected Delivery</span>
               <p className="text-sm font-bold text-[var(--accent)] mt-0.5">
-                {data.expected_delivery_date ? data.expected_delivery_date.slice(0, 10) : 'In Linehaul Transit'}
+                {data.expected_delivery_date ? data.expected_delivery_date.slice(0, 10) : 'In Transit'}
               </p>
             </div>
           </div>

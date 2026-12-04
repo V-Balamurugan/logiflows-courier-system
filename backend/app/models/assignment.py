@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Enum as SQLEnum, Text, Index, text
+from sqlalchemy import Boolean, Column, Integer, String, DateTime, Float, ForeignKey, Enum as SQLEnum, Text, Index, text
 from sqlalchemy.orm import relationship
 from app.database.session import Base
 from app.models.enums import AssignmentType, AssignmentStatus
@@ -32,7 +32,45 @@ class DeliveryAssignment(Base):
         index=True,
     )
     status = Column(SQLEnum(AssignmentStatus), default=AssignmentStatus.ASSIGNED, nullable=False, index=True)
+    workflow_stage = Column(
+        String(48), default="ASSIGNED", server_default="ASSIGNED", nullable=False, index=True
+    )
+    workflow_version = Column(Integer, default=1, server_default="1", nullable=False)
     version_id = Column(Integer, default=1, server_default="1", nullable=False)
+    pickup_nav_started_at = Column(DateTime(timezone=True), nullable=True)
+    arrived_at_pickup_at = Column(DateTime(timezone=True), nullable=True)
+    pickup_arrival_lat = Column(Float, nullable=True)
+    pickup_arrival_lng = Column(Float, nullable=True)
+    pickup_qr_verified_at = Column(DateTime(timezone=True), nullable=True)
+    picked_up_at = Column(DateTime(timezone=True), nullable=True)
+    pickup_confirmed_by_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL", use_alter=True, name="fk_assignment_pickup_confirmer"), nullable=True
+    )
+    pickup_lat = Column(Float, nullable=True)
+    pickup_lng = Column(Float, nullable=True)
+    next_destination_type = Column(String(32), nullable=True)
+    next_destination_branch_id = Column(
+        Integer, ForeignKey("branches.id", ondelete="SET NULL", use_alter=True, name="fk_assignment_next_branch"), nullable=True
+    )
+    next_destination_label = Column(String(255), nullable=True)
+    next_destination_address = Column(Text, nullable=True)
+    next_destination_lat = Column(Float, nullable=True)
+    next_destination_lng = Column(Float, nullable=True)
+    next_destination_distance_km = Column(Float, nullable=True)
+    next_destination_duration_min = Column(Float, nullable=True)
+    transport_started_at = Column(DateTime(timezone=True), nullable=True)
+    destination_arrived_at = Column(DateTime(timezone=True), nullable=True)
+    destination_arrival_lat = Column(Float, nullable=True)
+    destination_arrival_lng = Column(Float, nullable=True)
+    active_route_id = Column(
+        Integer, ForeignKey("delivery_routes.id", ondelete="SET NULL", use_alter=True, name="fk_assignment_active_route"), nullable=True, index=True
+    )
+    handover_verification_id = Column(
+        Integer, ForeignKey("custody_handovers.id", ondelete="SET NULL", use_alter=True, name="fk_assignment_handover"), nullable=True
+    )
+    current_custody_scan_id = Column(
+        Integer, ForeignKey("custody_scans.id", ondelete="SET NULL", use_alter=True, name="fk_assignment_custody_scan"), nullable=True
+    )
     notes = Column(Text, nullable=True)
     assigned_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     completed_at = Column(DateTime, nullable=True)
