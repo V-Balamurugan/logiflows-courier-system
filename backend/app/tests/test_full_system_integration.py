@@ -52,7 +52,7 @@ class TestFullSystemIntegration:
         # 1. Login as Org Admin
         login_res = client.post(
             "/api/v1/auth/login",
-            json={"email": "orgadmin@logiflows.com", "password": "OrgAdmin@123"}
+            json={"email": "orgadmin@logiflows.com", "password": "Logi@123"}
         )
         assert login_res.status_code == status.HTTP_200_OK
         data = login_res.json()

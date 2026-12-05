@@ -37,6 +37,7 @@ from app.services.audit_service import record_audit_log
 from app.services.custody_service import CustodyService
 from app.services.gpfd.dispatch_service import DispatchService
 from app.services.lifecycle_workflow_helpers import (
+    build_operations_center_queues,
     check_direct_delivery_eligibility,
     create_stage_navigation_route,
     get_effective_dispatch_policy,
@@ -45,6 +46,7 @@ from app.services.lifecycle_workflow_helpers import (
     resolve_next_destination_spec,
     serialize_navigation_route,
 )
+from app.services.identity_enrichment import format_employee_identity
 from app.services.notification_service import NotificationService
 from app.services.routing.alternatives import compute_alternative_road_routes
 from app.services.routing.local import haversine_km
@@ -229,7 +231,7 @@ class LifecycleService:
             if active_assign and active_assign.employee_id == current_user.id:
                 if active_assign.assignment_type == AssignmentType.PICKUP:
                     if st in {ParcelStatus.BOOKED, ParcelStatus.PICKUP_SCHEDULED}:
-                        if wf_stage == "ASSIGNED":
+                        if wf_stage in {"ASSIGNED", "ACCEPTED"}:
                             action_code = "START_NAVIGATION_TO_SENDER"
                             title = "Navigate to Sender Pickup Location"
                             subtitle = f"{parcel.sender_name} · {parcel.sender_address}, {parcel.sender_city}"
@@ -430,6 +432,10 @@ class LifecycleService:
             "destination_arrived_at": active_assign.destination_arrived_at.isoformat() if (active_assign and active_assign.destination_arrived_at) else None,
             "parcel_info": {
                 "tracking_number": parcel.tracking_number,
+                "company_name": origin_branch.organization.name if (origin_branch and origin_branch.organization) else None,
+                "origin_branch_name": origin_branch.branch_name if origin_branch else None,
+                "origin_branch_code": origin_branch.branch_code if origin_branch else None,
+                "dest_branch_name": dest_branch.branch_name if dest_branch else None,
                 "sender_name": parcel.sender_name,
                 "sender_address": parcel.sender_address,
                 "sender_city": parcel.sender_city,
@@ -441,10 +447,13 @@ class LifecycleService:
                 "weight_kg": parcel.weight_kg,
                 "priority": parcel.priority,
                 "direct_delivery_authorized": bool(parcel.direct_delivery_authorized),
-                "assigned_agent_name": active_assign.employee.full_name if (active_assign and active_assign.employee) else None,
+                "assigned_agent_name": format_employee_identity(active_assign.employee)["name"] if active_assign else None,
+                "assigned_agent_employee_code": format_employee_identity(active_assign.employee)["employee_code"] if active_assign else None,
+                "vehicle_number": active_assign.vehicle.vehicle_number if (active_assign and active_assign.vehicle) else None,
             },
             "active_assignment_id": active_assign.id if active_assign else None,
             "active_assignment_type": active_assign.assignment_type.value if active_assign else None,
+            "assignment_accepted": bool(active_assign and getattr(active_assign, "accepted_at", None)),
             "pending_handover": (
                 {
                     "id": pending_handover.id,
@@ -492,12 +501,25 @@ class LifecycleService:
             {
                 "manifest_id": m.id,
                 "manifest_number": m.manifest_number,
+                "company_name": m.organization.name if m.organization else None,
                 "status": m.status.value,
                 "origin_branch_name": m.origin_branch.branch_name if m.origin_branch else None,
+                "origin_branch_code": m.origin_branch.branch_code if m.origin_branch else None,
+                "origin_latitude": m.origin_branch.latitude if m.origin_branch else None,
+                "origin_longitude": m.origin_branch.longitude if m.origin_branch else None,
                 "dest_branch_name": m.dest_branch.branch_name if m.dest_branch else None,
+                "dest_branch_code": m.dest_branch.branch_code if m.dest_branch else None,
+                "dest_latitude": m.dest_branch.latitude if m.dest_branch else None,
+                "dest_longitude": m.dest_branch.longitude if m.dest_branch else None,
+                "vehicle_number": m.vehicle.vehicle_number if m.vehicle else None,
+                "vehicle_type": m.vehicle.vehicle_type.value if m.vehicle and m.vehicle.vehicle_type else None,
+                "driver_name": format_employee_identity(m.driver)["name"],
+                "driver_employee_code": format_employee_identity(m.driver)["employee_code"],
+                "driver_accepted_at": m.driver_accepted_at.isoformat() if getattr(m, "driver_accepted_at", None) else None,
+                "loading_completed_at": m.loading_completed_at.isoformat() if m.loading_completed_at else None,
                 "expected_parcel_count": m.expected_parcel_count,
                 "loaded_verified_count": sum(1 for it in m.items if getattr(it, "loaded_verified", False)),
-                "action": "DRIVE_LINEHAUL" if m.status.value == "IN_TRANSIT" else "LOAD_AND_DEPART",
+                "action": "DRIVE_LINEHAUL" if m.status.value == "IN_TRANSIT" else ("ACCEPT_MANIFEST" if not getattr(m, "driver_accepted_at", None) else "LOAD_AND_DEPART"),
             }
             for m in manifests
         ]
@@ -507,6 +529,194 @@ class LifecycleService:
             "linehaul_tasks": manifest_tasks,
             "total_active": len(tasks) + len(manifest_tasks),
         }
+
+    @classmethod
+    def accept_assignment(cls, db: Session, current_user: User, assignment_id: int) -> Dict[str, Any]:
+        """Allow the assigned delivery agent to accept an assignment cleanly."""
+        assign = _lock_row(
+            db.query(DeliveryAssignment).filter(DeliveryAssignment.id == assignment_id), db
+        ).first()
+        if not assign:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+        if assign.employee_id != current_user.id and current_user.role != UserRole.SUPER_ADMIN:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the assigned agent can accept this assignment")
+        if assign.status not in {AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS}:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot accept assignment in '{assign.status.value}' status",
+            )
+        now = datetime.now(timezone.utc)
+        assign.accepted_at = assign.accepted_at or now
+        if assign.workflow_stage == "ASSIGNED":
+            assign.workflow_stage = "ACCEPTED"
+            assign.workflow_version = int(assign.workflow_version or 1) + 1
+        parcel = assign.parcel
+        emp_ident = format_employee_identity(current_user)
+        if parcel and assign.assigned_by_id and assign.assigned_by_id != current_user.id:
+            assigner = db.query(User).filter(User.id == assign.assigned_by_id).first()
+            if assigner:
+                NotificationService.send_in_app_to_user(
+                    db,
+                    assigner,
+                    organization_id=cls._parcel_org_id(parcel),
+                    branch_id=parcel.origin_branch_id,
+                    parcel_id=parcel.id,
+                    category="DISPATCH",
+                    severity="INFO",
+                    title=f"Assignment Accepted: {parcel.tracking_number}",
+                    message_body=f"{emp_ident['display']} accepted the {assign.assignment_type.value.lower()} assignment.",
+                    template_id="ASSIGNMENT_ACCEPTED",
+                    action_url="/assignments",
+                    dedup_key=f"asgn_acc:{assign.id}",
+                )
+        record_audit_log(
+            db,
+            action="ASSIGNMENT_ACCEPTED",
+            resource_type="DELIVERY_ASSIGNMENT",
+            resource_id=str(assign.id),
+            actor=current_user,
+            organization_id=cls._parcel_org_id(parcel) if parcel else current_user.organization_id,
+            details={"parcel_id": assign.parcel_id, "agent": emp_ident["display"]},
+        )
+        db.commit()
+        return {
+            "assignment_id": assign.id,
+            "tracking_number": parcel.tracking_number if parcel else None,
+            "workflow_stage": assign.workflow_stage,
+            "accepted_at": assign.accepted_at.isoformat(),
+        }
+
+    @classmethod
+    def decline_assignment(
+        cls, db: Session, current_user: User, assignment_id: int, reason: str
+    ) -> Dict[str, Any]:
+        """Allow agent to decline before physical collection, returning parcel to manual queue without auto-assigning."""
+        assign = _lock_row(
+            db.query(DeliveryAssignment).filter(DeliveryAssignment.id == assignment_id), db
+        ).first()
+        if not assign:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+        if assign.employee_id != current_user.id and current_user.role != UserRole.SUPER_ADMIN:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the assigned agent can decline this assignment")
+        if assign.status not in {AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS}:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot decline assignment in '{assign.status.value}' status",
+            )
+        if assign.picked_up_at or assign.workflow_stage in {
+            "PICKUP_VERIFIED",
+            "READY_FOR_TRANSPORT",
+            "IN_TRANSIT_TO_BRANCH",
+            "ARRIVED_AT_BRANCH",
+            "BRANCH_HANDOVER_PENDING",
+            "OUT_FOR_DELIVERY",
+        }:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot decline after physical parcel pickup; initiate handover recovery instead",
+            )
+
+        now = datetime.now(timezone.utc)
+        clean_reason = (reason or "Unable to complete assignment").strip()
+        assign.declined_at = now
+        assign.decline_reason = clean_reason[:255]
+        assign.status = AssignmentStatus.CANCELLED
+        assign.workflow_stage = "DECLINED"
+        assign.workflow_version = int(assign.workflow_version or 1) + 1
+
+        if assign.vehicle_id:
+            veh = db.query(Vehicle).filter(Vehicle.id == assign.vehicle_id).first()
+            if veh and veh.status == VehicleStatus.ASSIGNED:
+                veh.status = VehicleStatus.AVAILABLE
+
+        pres = db.query(AgentPresence).filter(AgentPresence.user_id == assign.employee_id).first()
+        if pres:
+            pres.active_task_count = max(0, int(pres.active_task_count or 1) - 1)
+            if pres.active_task_count == 0 and pres.is_online:
+                pres.availability_state = "AVAILABLE"
+                pres.is_available = True
+
+        parcel = assign.parcel
+        emp_ident = format_employee_identity(current_user)
+        if parcel:
+            if assign.assignment_type == AssignmentType.PICKUP and parcel.delivery_status == ParcelStatus.PICKUP_SCHEDULED:
+                ShipmentStateMachine.transition(
+                    db=db,
+                    current_user=current_user,
+                    parcel=parcel,
+                    to_status=ParcelStatus.BOOKED,
+                    remarks=f"Pickup assignment declined by {emp_ident['display']}: {clean_reason}. Returned to manual assignment queue.",
+                    location_name=parcel.origin_branch.branch_name if parcel.origin_branch else parcel.sender_city,
+                    branch_id=parcel.origin_branch_id,
+                    source="AGENT_DECLINE",
+                    commit=False,
+                    allow_system_transition=True,
+                )
+            org_id = cls._parcel_org_id(parcel)
+            for mgr in (
+                db.query(User)
+                .filter(
+                    User.organization_id == org_id,
+                    User.is_active == True,
+                    User.role.in_([UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN]),
+                )
+                .all()
+            ):
+                if mgr.role == UserRole.BRANCH_MANAGER and mgr.branch_id and mgr.branch_id != parcel.origin_branch_id:
+                    continue
+                NotificationService.send_in_app_to_user(
+                    db,
+                    mgr,
+                    organization_id=org_id,
+                    branch_id=parcel.origin_branch_id,
+                    parcel_id=parcel.id,
+                    category="DISPATCH",
+                    severity="WARNING",
+                    title=f"Assignment Declined ({parcel.tracking_number})",
+                    message_body=f"{emp_ident['display']} declined: {clean_reason}. Reassign manually from the queue.",
+                    template_id="ASSIGNMENT_DECLINED_MANUAL",
+                    action_url="/assignments",
+                    dedup_key=f"asgn_dec:{assign.id}:{mgr.id}",
+                )
+
+        record_audit_log(
+            db,
+            action="ASSIGNMENT_DECLINED",
+            resource_type="DELIVERY_ASSIGNMENT",
+            resource_id=str(assign.id),
+            actor=current_user,
+            organization_id=cls._parcel_org_id(parcel) if parcel else current_user.organization_id,
+            details={"reason": clean_reason, "returned_to_manual_queue": True},
+        )
+        db.commit()
+        return {
+            "assignment_id": assign.id,
+            "tracking_number": parcel.tracking_number if parcel else None,
+            "status": "CANCELLED",
+            "workflow_stage": "DECLINED",
+            "returned_to_manual_queue": True,
+        }
+
+    @classmethod
+    def get_operations_center(
+        cls,
+        db: Session,
+        current_user: User,
+        company_id: Optional[int] = None,
+        branch_id: Optional[int] = None,
+        district: Optional[str] = None,
+        city: Optional[str] = None,
+        search: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        return build_operations_center_queues(
+            db,
+            current_user,
+            company_id=company_id,
+            branch_id=branch_id,
+            district=district,
+            city=city,
+            search=search,
+        )
 
     @classmethod
     def start_pickup_navigation(
@@ -1630,6 +1840,8 @@ class LifecycleService:
             ho.notes = notes.strip()
 
         if ho.handover_type == "PICKUP_TO_ORIGIN_BRANCH":
+            parcel.origin_received_by_id = current_user.id
+            parcel.origin_received_at = now
             active_pickups = (
                 db.query(DeliveryAssignment)
                 .filter(
@@ -1855,8 +2067,12 @@ class LifecycleService:
                 scan_reference=f"SORT-{parcel.tracking_number}-{secrets.token_hex(4)}",
                 notes=f"Sorted for destination {parcel.dest_branch.branch_name if parcel.dest_branch else parcel.receiver_city}",
             ),
-            commit=True,
+            commit=False,
         )
+        now = datetime.now(timezone.utc)
+        parcel.sorted_by_id = current_user.id
+        parcel.sorted_at = now
+        db.commit()
         return {"tracking_number": parcel.tracking_number, "status": scan_res.new_parcel_status.value, "scan_id": scan_res.id}
 
     @classmethod

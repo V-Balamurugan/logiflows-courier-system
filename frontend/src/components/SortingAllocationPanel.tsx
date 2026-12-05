@@ -21,6 +21,7 @@ export const SortingAllocationPanel: React.FC<SortingAllocationPanelProps> = ({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isManualMode, setIsManualMode] = useState<boolean>(true);
 
   const loadQueue = useCallback(async () => {
     setLoading(true);
@@ -37,6 +38,10 @@ export const SortingAllocationPanel: React.FC<SortingAllocationPanelProps> = ({
 
   useEffect(() => {
     loadQueue();
+    lifecycleApi
+      .getWorkflowMode?.()
+      .then((res) => setIsManualMode(Boolean(res?.is_manual_mode ?? true)))
+      .catch(() => setIsManualMode(true));
   }, [loadQueue]);
 
   const handleSortParcel = async (tn: string) => {
@@ -110,10 +115,16 @@ export const SortingAllocationPanel: React.FC<SortingAllocationPanelProps> = ({
             className="px-3.5 py-1.5 rounded-lg bg-[#1558C9] hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            Auto-Allocate Vehicles &amp; Manifests
+            {isManualMode ? 'Auto-Allocate (Optional Helper)' : 'Auto-Allocate Vehicles & Manifests'}
           </button>
         </div>
       </div>
+
+      {isManualMode && (
+        <div className="p-2.5 rounded-xl bg-blue-50/70 border border-blue-200 text-blue-950 text-[11px]">
+          <strong>Manual-First Mode Active:</strong> Confirm sorting scan for each parcel here, then create your Transfer Manifest and allocate vehicle/driver manually in the Transfer Manifests tab. Auto-allocate remains optional.
+        </div>
+      )}
 
       {notice && (
         <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">
@@ -157,6 +168,9 @@ export const SortingAllocationPanel: React.FC<SortingAllocationPanelProps> = ({
                     <div>
                       <span className="font-mono font-bold text-slate-900">{p.tracking_number}</span>
                       <span className="ml-2 text-[11px] text-slate-500">{p.weight_kg} kg</span>
+                      {p.company_name && (
+                        <span className="ml-2 text-[10px] text-slate-500">· {p.company_name}</span>
+                      )}
                     </div>
                     {p.status === 'SORTED' ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">

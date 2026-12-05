@@ -143,35 +143,35 @@ export const LoginPage: React.FC = () => {
             <div className="grid grid-cols-2 gap-2 text-xs">
               <button
                 type="button"
-                onClick={() => setDemoCredentials('superadmin@logiflows.com', 'SuperAdmin@LogiFlows2026!')}
+                onClick={() => setDemoCredentials('superadmin@logiflows.com', 'Logi@123')}
                 className="p-2 rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 font-medium text-slate-800 bg-slate-50 transition-colors text-left cursor-pointer"
               >
                 Super Admin
               </button>
               <button
                 type="button"
-                onClick={() => setDemoCredentials('orgadmin@logiflows.com', 'OrgAdmin@123')}
+                onClick={() => setDemoCredentials('orgadmin@logiflows.com', 'Logi@123')}
                 className="p-2 rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 font-medium text-slate-800 bg-slate-50 transition-colors text-left cursor-pointer"
               >
                 Org Admin
               </button>
               <button
                 type="button"
-                onClick={() => setDemoCredentials('manager.mumbai@logiflows.com', 'Manager@123')}
+                onClick={() => setDemoCredentials('manager.mumbai@logiflows.com', 'Logi@123')}
                 className="p-2 rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 font-medium text-slate-800 bg-slate-50 transition-colors text-left cursor-pointer"
               >
                 Branch Manager
               </button>
               <button
                 type="button"
-                onClick={() => setDemoCredentials('agent.rahul@logiflows.com', 'Agent@123')}
+                onClick={() => setDemoCredentials('agent.rahul@logiflows.com', 'Logi@123')}
                 className="p-2 rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 font-medium text-slate-800 bg-slate-50 transition-colors text-left cursor-pointer"
               >
                 Delivery Agent
               </button>
               <button
                 type="button"
-                onClick={() => setDemoCredentials('customer@example.com', 'Customer@123')}
+                onClick={() => setDemoCredentials('customer@example.com', 'Logi@123')}
                 className="col-span-2 p-2 rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 font-medium text-slate-800 bg-slate-50 transition-colors text-center cursor-pointer"
               >
                 Customer (Retail / Business)

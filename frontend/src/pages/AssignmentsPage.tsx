@@ -11,7 +11,15 @@ import {
 } from 'lucide-react';
 import { assignmentApi, parcelApi, employeeApi, vehicleApi, lifecycleApi } from '../api';
 import { formatApiError } from '../api/client';
-import { DeliveryAssignment, Parcel, User as UserType, Vehicle, DispatchSuggestionsResponse } from '../types';
+import {
+  DeliveryAssignment,
+  EligibleAgentOption,
+  OperationsCenterResponse,
+  Parcel,
+  User as UserType,
+  Vehicle,
+  DispatchSuggestionsResponse,
+} from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { useCompany } from '../contexts/CompanyContext';
 import { Modal } from '../components/Modal';
@@ -70,6 +78,11 @@ export const AssignmentsPage: React.FC = () => {
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [activeDispatchTab, setActiveDispatchTab] = useState<'MANUAL' | 'AUTO_DISPATCH'>('MANUAL');
   const [openExceptions, setOpenExceptions] = useState<any[]>([]);
+  const [opsCenter, setOpsCenter] = useState<OperationsCenterResponse | null>(null);
+  const [isManualMode, setIsManualMode] = useState<boolean>(true);
+  const [eligibleAgents, setEligibleAgents] = useState<EligibleAgentOption[]>([]);
+  const [agentSearch, setAgentSearch] = useState('');
+  const [agentAvailabilityFilter, setAgentAvailabilityFilter] = useState('');
 
   const [formData, setFormData] = useState({
     parcel_id: '',
@@ -104,9 +117,25 @@ export const AssignmentsPage: React.FC = () => {
       }
       if (vehRes.status === 'fulfilled') setVehicles(vehRes.value);
       lifecycleApi
-        .listExceptions('OPEN')
-        .then((res) => setOpenExceptions(res.exceptions || []))
+        .listExceptions?.('OPEN')
+        .then((res) => setOpenExceptions(res?.exceptions || []))
         .catch(() => setOpenExceptions([]));
+      lifecycleApi
+        .getWorkflowMode?.()
+        .then((res) => setIsManualMode(Boolean(res?.is_manual_mode ?? true)))
+        .catch(() => setIsManualMode(true));
+      if (user?.role !== 'DELIVERY_AGENT' && user?.role !== 'CUSTOMER') {
+        lifecycleApi
+          .getOperationsCenter?.(selectedOrganizationId ? { company_id: selectedOrganizationId } : undefined)
+          .then((res) => setOpsCenter(res || null))
+          .catch(() => setOpsCenter(null));
+      }
+      assignmentApi
+        .listEligibleAgents?.({
+          company_id: selectedOrganizationId || undefined,
+        })
+        .then((res) => setEligibleAgents(res?.agents || []))
+        .catch(() => setEligibleAgents([]));
     } catch (err) {
       setPageError(formatApiError(err, 'Failed to load delivery assignment workspace.'));
     } finally {
@@ -117,6 +146,19 @@ export const AssignmentsPage: React.FC = () => {
   useEffect(() => {
     loadData();
   }, [loadData, selectedOrganizationId, contextVersion]);
+
+  useEffect(() => {
+    if (!isModalOpen) return;
+    assignmentApi
+      .listEligibleAgents?.({
+        parcel_id: formData.parcel_id ? parseInt(formData.parcel_id, 10) : undefined,
+        company_id: selectedOrganizationId || undefined,
+        availability: agentAvailabilityFilter || undefined,
+        search: agentSearch.trim() || undefined,
+      })
+      .then((res) => setEligibleAgents(res?.agents || []))
+      .catch(() => {});
+  }, [isModalOpen, formData.parcel_id, selectedOrganizationId, agentAvailabilityFilter, agentSearch]);
 
   const activeAssignedParcelIds = useMemo(
     () =>
@@ -381,25 +423,75 @@ export const AssignmentsPage: React.FC = () => {
       </div>
 
       {isStaff && (
-        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 gap-1">
-          <button
-            type="button"
-            onClick={() => setActiveDispatchTab('MANUAL')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
-              activeDispatchTab === 'MANUAL' ? 'bg-[#1558C9] text-white' : 'text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            Manual Assignments
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveDispatchTab('AUTO_DISPATCH')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
-              activeDispatchTab === 'AUTO_DISPATCH' ? 'bg-[#1558C9] text-white' : 'text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            Auto Dispatch (GPFD)
-          </button>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 gap-1">
+              <button
+                type="button"
+                onClick={() => setActiveDispatchTab('MANUAL')}
+                className={`px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+                  activeDispatchTab === 'MANUAL' ? 'bg-[#1558C9] text-white' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                Manual Assignments
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveDispatchTab('AUTO_DISPATCH')}
+                className={`px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+                  activeDispatchTab === 'AUTO_DISPATCH' ? 'bg-[#1558C9] text-white' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                Auto Dispatch (GPFD)
+              </button>
+            </div>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono font-bold bg-[#030407] text-[#D4FF24] border border-slate-800">
+              {isManualMode ? 'MANUAL WORKFLOW MODE (DEFAULT)' : 'AUTO DISPATCH ENABLED'}
+            </span>
+          </div>
+
+          {activeDispatchTab === 'MANUAL' && opsCenter && (
+            <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-3.5 space-y-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-mono font-bold uppercase text-[var(--accent)]">
+                  Manual Operations Center — Live Stage Queues
+                </span>
+                <span className="text-[var(--ink-muted)] font-mono">
+                  Click any parcel in table or use Create Assignment
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  ['Pending Review', opsCenter.counts.pending_review],
+                  ['Pickup Unassigned', opsCenter.counts.awaiting_pickup_assignment],
+                  ['Pickup Declined', opsCenter.counts.pickup_declined],
+                  ['Origin Receiving', opsCenter.counts.awaiting_origin_receiving],
+                  ['Sorting Queue', opsCenter.counts.awaiting_sorting],
+                  ['Vehicle / Manifest', opsCenter.counts.awaiting_vehicle_allocation],
+                  ['Loading Scan', opsCenter.counts.awaiting_loading],
+                  ['In-Transit', opsCenter.counts.in_transit_manifests],
+                  ['Dest Receiving', opsCenter.counts.awaiting_dest_receiving],
+                  ['Last-Mile Queue', opsCenter.counts.awaiting_last_mile_assignment],
+                  ['Receiver POD', opsCenter.counts.awaiting_receiver_confirmation],
+                  ['Exceptions', opsCenter.counts.open_exceptions],
+                ].map(([label, count]) => (
+                  <span
+                    key={String(label)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${
+                      Number(count) > 0
+                        ? 'bg-blue-50/70 border-blue-200 text-slate-900'
+                        : 'bg-slate-50 border-slate-200 text-slate-500'
+                    }`}
+                  >
+                    <span>{label}</span>
+                    <span className="font-mono font-bold px-1.5 py-0.2 rounded bg-white border border-slate-200 text-[10px]">
+                      {count}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -540,15 +632,23 @@ export const AssignmentsPage: React.FC = () => {
                     </td>
                     <td className="py-4 px-4 font-mono font-bold text-[var(--accent)]">
                       <div>{a.tracking_number || `Parcel #${a.parcel_id}`}</div>
-                      {a.parcel_status && (
-                        <div className="text-[10px] text-stone-500 font-normal">{a.parcel_status}</div>
-                      )}
+                      <div className="text-[10px] text-stone-500 font-normal font-sans">
+                        {[a.company_name, a.branch_name || a.branch_code, a.parcel_status].filter(Boolean).join(' · ')}
+                      </div>
                     </td>
                     <td className="py-4 px-4 text-[var(--ink)] font-semibold">
                       <div className="flex items-center gap-1.5">
                         <User className="w-3.5 h-3.5 text-stone-400" />
-                        <span>{a.employee_name || `Agent #${a.employee_id}`}</span>
+                        <span>
+                          {a.employee_name || `Agent #${a.employee_id}`}
+                          {a.employee_code ? ` (${a.employee_code})` : ''}
+                        </span>
                       </div>
+                      {a.assigned_by_name && (
+                        <div className="text-[10px] text-stone-500 font-normal mt-0.5">
+                          Assigned by: {a.assigned_by_name}
+                        </div>
+                      )}
                     </td>
                     <td className="py-4 px-4 text-stone-600">
                       {a.vehicle_number ? (
@@ -575,6 +675,42 @@ export const AssignmentsPage: React.FC = () => {
                       <Badge status={a.status} />
                     </td>
                     <td className="py-4 px-6 text-right space-x-2 whitespace-nowrap">
+                      {a.status === 'ASSIGNED' && user?.id === a.employee_id && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await lifecycleApi.acceptAssignment(a.id);
+                                setPageNotice(`Accepted Assignment ASN-${a.id.toString().padStart(4, '0')}.`);
+                                loadData();
+                              } catch (err: any) {
+                                setPageError(formatApiError(err, 'Failed to accept assignment.'));
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] cursor-pointer"
+                          >
+                            Accept
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const reason = window.prompt('Reason for declining assignment:');
+                              if (!reason) return;
+                              try {
+                                await lifecycleApi.declineAssignment(a.id, reason);
+                                setPageNotice(`Declined Assignment ASN-${a.id.toString().padStart(4, '0')}. Manager notified.`);
+                                loadData();
+                              } catch (err: any) {
+                                setPageError(formatApiError(err, 'Failed to decline assignment.'));
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-300 hover:bg-rose-100 font-semibold text-[11px] cursor-pointer"
+                          >
+                            Decline
+                          </button>
+                        </>
+                      )}
                       {a.status === 'ASSIGNED' && (
                         <button
                           onClick={() => handleUpdateStatus(a.id, 'IN_PROGRESS')}
@@ -742,8 +878,28 @@ export const AssignmentsPage: React.FC = () => {
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-semibold uppercase text-[var(--color-ink)] mb-1">Select Delivery Agent *</label>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs font-semibold uppercase text-[var(--color-ink)]">Select Delivery Agent *</label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={agentSearch}
+                  onChange={(e) => setAgentSearch(e.target.value)}
+                  placeholder="Filter name / ID / city..."
+                  className="px-2 py-1 border rounded-lg text-[11px] w-36"
+                />
+                <select
+                  aria-label="Filter agent availability"
+                  value={agentAvailabilityFilter}
+                  onChange={(e) => setAgentAvailabilityFilter(e.target.value)}
+                  className="px-2 py-1 border rounded-lg text-[11px]"
+                >
+                  <option value="">All Status</option>
+                  <option value="AVAILABLE">Available Only</option>
+                </select>
+              </div>
+            </div>
             <select
               required
               aria-label="Select Delivery Agent"
@@ -752,11 +908,19 @@ export const AssignmentsPage: React.FC = () => {
               className="w-full px-3 py-2 border rounded-xl text-xs"
             >
               <option value="">Select delivery agent...</option>
-              {scopedEmployees.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.full_name} ({e.availability_status || 'AVAILABLE'}) — {e.email}
-                </option>
-              ))}
+              {(eligibleAgents.length > 0 ? eligibleAgents : scopedEmployees).map((item: any) => {
+                const empId = item.employee_id ?? item.id;
+                const label = item.display_label
+                  ? `${item.display_label} · ${item.branch_name || item.city || ''} · ${item.availability_status || 'AVAILABLE'} · ${item.active_workload ?? 0} active${
+                      item.distance_to_sender_km != null ? ` · ${item.distance_to_sender_km}km` : ''
+                    }`
+                  : `${item.full_name} (${item.availability_status || 'AVAILABLE'}) — ${item.email}`;
+                return (
+                  <option key={empId} value={empId}>
+                    {label}
+                  </option>
+                );
+              })}
             </select>
           </div>
 

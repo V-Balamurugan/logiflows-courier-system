@@ -14,6 +14,7 @@ import {
   Edit3
 } from 'lucide-react';
 import { parcelApi, custodyApi, gpfdDispatchApi } from '../api';
+import { formatApiError } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 import { Parcel, CustodyChainVerification } from '../types';
 import { StatusBadge } from '../design-system/components/StatusBadge';
@@ -36,6 +37,19 @@ export const ParcelDetailPage: React.FC = () => {
   const [showChainModal, setShowChainModal] = useState(false);
   const [verifyingChain, setVerifyingChain] = useState(false);
   const [chainError, setChainError] = useState<string | null>(null);
+
+  // Manual Booking Review & Branch Plan State
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewRecs, setReviewRecs] = useState<any>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewSaving, setReviewSaving] = useState(false);
+  const [reviewForm, setReviewForm] = useState({
+    origin_branch_id: '',
+    dest_branch_id: '',
+    origin_hub_id: '',
+    dest_hub_id: '',
+    notes: '',
+  });
 
   // Eligible Pre-Pickup Order Edit Modal State
   const [editOrderOpen, setEditOrderOpen] = useState(false);
@@ -84,6 +98,49 @@ export const ParcelDetailPage: React.FC = () => {
       await parcelApi.downloadLabel(trackingNumber);
     } catch (err) {
       alert('Error downloading PDF label');
+    }
+  };
+
+  const openReviewModal = async () => {
+    if (!parcel || !trackingNumber) return;
+    setReviewError(null);
+    setReviewForm({
+      origin_branch_id: String(parcel.origin_branch_id || ''),
+      dest_branch_id: String(parcel.dest_branch_id || ''),
+      origin_hub_id: parcel.origin_hub_id ? String(parcel.origin_hub_id) : '',
+      dest_hub_id: parcel.dest_hub_id ? String(parcel.dest_hub_id) : '',
+      notes: parcel.review_notes || '',
+    });
+    setReviewOpen(true);
+    try {
+      const recs = await parcelApi.getBranchRecommendations(trackingNumber);
+      setReviewRecs(recs);
+    } catch {
+      setReviewRecs(null);
+    }
+  };
+
+  const handleSubmitReview = async (action: 'APPROVE' | 'REQUEST_CORRECTION' | 'REJECT') => {
+    if (!trackingNumber) return;
+    setReviewSaving(true);
+    setReviewError(null);
+    try {
+      const updated = await parcelApi.review(trackingNumber, {
+        action,
+        origin_branch_id: reviewForm.origin_branch_id ? Number(reviewForm.origin_branch_id) : undefined,
+        dest_branch_id: reviewForm.dest_branch_id ? Number(reviewForm.dest_branch_id) : undefined,
+        origin_hub_id: reviewForm.origin_hub_id ? Number(reviewForm.origin_hub_id) : undefined,
+        dest_hub_id: reviewForm.dest_hub_id ? Number(reviewForm.dest_hub_id) : undefined,
+        confirm_shipment_plan: action === 'APPROVE',
+        notes: reviewForm.notes || undefined,
+      });
+      setParcel(updated);
+      setReviewOpen(false);
+      setEditSuccess(`Booking review (${action}) saved cleanly by ${updated.approved_by_name || updated.reviewed_by_name || 'Manager'}.`);
+    } catch (err: any) {
+      setReviewError(formatApiError(err, 'Failed to submit booking review.'));
+    } finally {
+      setReviewSaving(false);
     }
   };
 
@@ -156,7 +213,7 @@ export const ParcelDetailPage: React.FC = () => {
     <div className="max-w-5xl mx-auto space-y-6 animate-in fade-in duration-200">
       <PageHeader
         title={parcel.tracking_number}
-        subtitle={`Manifested on ${new Date(parcel.booking_date).toLocaleDateString()} · ${parcel.service_type} Service Tier`}
+        subtitle={`${parcel.company_name || 'LogiFlows Carrier'} · Manifested on ${new Date(parcel.booking_date).toLocaleDateString()} · ${parcel.service_type} Service Tier`}
         breadcrumbs={[
           { label: 'LogiFlows', path: '/dashboard' },
           { label: 'Parcels', path: '/parcels' },
@@ -165,6 +222,16 @@ export const ParcelDetailPage: React.FC = () => {
         badge={<StatusBadge status={parcel.delivery_status} size="sm" />}
         actions={
           <>
+            {canManageDispatch && ['BOOKED', 'PICKUP_SCHEDULED', 'PICKUP_FAILED'].includes(parcel.delivery_status) && (
+              <button
+                type="button"
+                onClick={openReviewModal}
+                className="px-3.5 py-2 rounded-xl bg-[#030407] hover:bg-slate-900 text-[#D4FF24] text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Review Booking &amp; Plan</span>
+              </button>
+            )}
             {(parcel.delivery_status === 'BOOKED' || parcel.delivery_status === 'PICKUP_SCHEDULED') && (
               <button
                 type="button"
@@ -211,6 +278,48 @@ export const ParcelDetailPage: React.FC = () => {
         </div>
       )}
       <ShipmentLifecycle parcel={parcel} />
+
+      {/* Company, Branches, Approver & Assigned Personnel Identification (§5, §10) */}
+      <div className="rounded-2xl border bg-[var(--surface)] border-[var(--border)] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div>
+          <span className="text-[10px] font-mono uppercase text-[var(--ink-muted)]">Courier Company</span>
+          <p className="font-semibold text-[var(--ink)]">{parcel.company_name || 'Assigned Carrier'}</p>
+          <p className="text-[11px] font-mono text-[var(--ink-muted)]">Review: {parcel.review_status || 'PENDING_REVIEW'}</p>
+        </div>
+        <div>
+          <span className="text-[10px] font-mono uppercase text-[var(--ink-muted)]">Confirmed Branch Plan</span>
+          <p className="font-semibold text-[var(--ink)]">
+            {parcel.origin_branch_name || `Origin #${parcel.origin_branch_id}`} →{' '}
+            {parcel.dest_branch_name || `Dest #${parcel.dest_branch_id}`}
+          </p>
+          <p className="text-[11px] text-[var(--ink-muted)]">
+            {parcel.shipment_plan_confirmed ? 'Plan Confirmed' : 'Awaiting Plan Confirmation'}
+          </p>
+        </div>
+        <div>
+          <span className="text-[10px] font-mono uppercase text-[var(--ink-muted)]">Assigned Agent &amp; Vehicle</span>
+          <p className="font-semibold text-[var(--ink)]">
+            {parcel.assigned_agent_name
+              ? `${parcel.assigned_agent_name}${parcel.assigned_agent_employee_code ? ` (${parcel.assigned_agent_employee_code})` : ''}`
+              : 'Unassigned'}
+          </p>
+          <p className="text-[11px] font-mono text-[var(--ink-muted)]">
+            {parcel.assigned_vehicle_number ? `Vehicle: ${parcel.assigned_vehicle_number}` : 'No vehicle bound'}
+          </p>
+        </div>
+        <div>
+          <span className="text-[10px] font-mono uppercase text-[var(--ink-muted)]">Approved / Reviewed By</span>
+          <p className="font-semibold text-[var(--ink)]">
+            {parcel.approved_by_name || parcel.reviewed_by_name
+              ? `${parcel.approved_by_name || parcel.reviewed_by_name}${
+                  parcel.approved_by_employee_code || parcel.reviewed_by_employee_code
+                    ? ` (${parcel.approved_by_employee_code || parcel.reviewed_by_employee_code})`
+                    : ''
+                }`
+              : 'Pending Manager Review'}
+          </p>
+        </div>
+      </div>
 
       {pickupStatus && (
         <div
@@ -519,6 +628,120 @@ export const ParcelDetailPage: React.FC = () => {
             </button>
           </div>
         </form>
+      </Modal>
+
+      <Modal isOpen={reviewOpen} onClose={() => setReviewOpen(false)} title="Manual Booking Review & Branch Plan">
+        <div className="space-y-3 text-xs">
+          {reviewError && (
+            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700">{reviewError}</div>
+          )}
+          <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+            <div>Company: <strong>{parcel.company_name || 'Assigned Carrier'}</strong></div>
+            <div>Sender: {parcel.sender_name} ({parcel.sender_city}) → Receiver: {parcel.receiver_name} ({parcel.receiver_city})</div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Origin Branch *</label>
+              <select
+                value={reviewForm.origin_branch_id}
+                onChange={(e) => setReviewForm({ ...reviewForm, origin_branch_id: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-slate-200"
+              >
+                <option value={parcel.origin_branch_id}>{parcel.origin_branch_name || `Origin #${parcel.origin_branch_id}`}</option>
+                {(reviewRecs?.recommended_origin_branches || [])
+                  .filter((b: any) => String(b.id) !== String(parcel.origin_branch_id))
+                  .map((b: any) => (
+                    <option key={b.id} value={b.id}>
+                      {b.branch_code} · {b.branch_name} ({b.city}{b.distance_km != null ? ` · ${b.distance_km} km` : ''})
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Destination Branch *</label>
+              <select
+                value={reviewForm.dest_branch_id}
+                onChange={(e) => setReviewForm({ ...reviewForm, dest_branch_id: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-slate-200"
+              >
+                <option value={parcel.dest_branch_id}>{parcel.dest_branch_name || `Dest #${parcel.dest_branch_id}`}</option>
+                {(reviewRecs?.recommended_dest_branches || [])
+                  .filter((b: any) => String(b.id) !== String(parcel.dest_branch_id))
+                  .map((b: any) => (
+                    <option key={b.id} value={b.id}>
+                      {b.branch_code} · {b.branch_name} ({b.city}{b.distance_km != null ? ` · ${b.distance_km} km` : ''})
+                    </option>
+                  ))}
+              </select>
+            </div>
+          </div>
+          {(reviewRecs?.available_hubs || []).length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Origin Hub (Optional)</label>
+                <select
+                  value={reviewForm.origin_hub_id}
+                  onChange={(e) => setReviewForm({ ...reviewForm, origin_hub_id: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200"
+                >
+                  <option value="">Direct via Origin Branch</option>
+                  {(reviewRecs?.available_hubs || []).map((h: any) => (
+                    <option key={h.id} value={h.id}>{h.branch_code} · {h.branch_name} ({h.city})</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Destination Hub (Optional)</label>
+                <select
+                  value={reviewForm.dest_hub_id}
+                  onChange={(e) => setReviewForm({ ...reviewForm, dest_hub_id: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200"
+                >
+                  <option value="">Direct via Destination Branch</option>
+                  {(reviewRecs?.available_hubs || []).map((h: any) => (
+                    <option key={h.id} value={h.id}>{h.branch_code} · {h.branch_name} ({h.city})</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Review Notes / Instructions</label>
+            <textarea
+              rows={2}
+              value={reviewForm.notes}
+              onChange={(e) => setReviewForm({ ...reviewForm, notes: e.target.value })}
+              placeholder="Optional verification notes or correction instructions..."
+              className="w-full px-3 py-2 rounded-lg border border-slate-200"
+            />
+          </div>
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <button
+              type="button"
+              disabled={reviewSaving}
+              onClick={() => handleSubmitReview('REJECT')}
+              className="px-3 py-2 rounded-lg border border-rose-300 text-rose-700 font-semibold cursor-pointer"
+            >
+              Reject Booking
+            </button>
+            <button
+              type="button"
+              disabled={reviewSaving}
+              onClick={() => handleSubmitReview('REQUEST_CORRECTION')}
+              className="px-3 py-2 rounded-lg border border-amber-300 text-amber-800 font-semibold cursor-pointer"
+            >
+              Request Correction
+            </button>
+            <button
+              type="button"
+              disabled={reviewSaving}
+              onClick={() => handleSubmitReview('APPROVE')}
+              className="px-4 py-2 rounded-lg bg-[#1558C9] hover:bg-blue-700 text-white font-bold cursor-pointer"
+            >
+              {reviewSaving ? 'Confirming...' : 'Approve Booking & Plan'}
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

@@ -71,6 +71,12 @@ class DeliveryAssignment(Base):
     current_custody_scan_id = Column(
         Integer, ForeignKey("custody_scans.id", ondelete="SET NULL", use_alter=True, name="fk_assignment_custody_scan"), nullable=True
     )
+    assigned_by_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL", use_alter=True, name="fk_assignment_assigned_by"), nullable=True
+    )
+    accepted_at = Column(DateTime(timezone=True), nullable=True)
+    declined_at = Column(DateTime(timezone=True), nullable=True)
+    decline_reason = Column(String(255), nullable=True)
     notes = Column(Text, nullable=True)
     assigned_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     completed_at = Column(DateTime, nullable=True)

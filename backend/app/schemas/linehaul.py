@@ -100,6 +100,7 @@ class ManifestCreate(BaseModel):
     seal_number: Optional[str] = Field(None, min_length=3, max_length=64)
     bag_ids: List[int] = Field(default_factory=list)
     parcel_ids: List[int] = Field(default_factory=list)
+    planned_departure_at: Optional[datetime] = None
     notes: Optional[str] = Field(None, max_length=1000)
 
     @field_validator("seal_number")
@@ -230,15 +231,28 @@ class ManifestResponse(BaseModel):
 
     id: int
     organization_id: int
+    company_name: Optional[str] = None
     manifest_number: str
     origin_branch_id: int
     dest_branch_id: int
     origin_branch_name: Optional[str] = None
+    origin_branch_code: Optional[str] = None
     dest_branch_name: Optional[str] = None
+    dest_branch_code: Optional[str] = None
     vehicle_id: Optional[int] = None
     vehicle_number: Optional[str] = None
+    vehicle_type: Optional[str] = None
     driver_id: Optional[int] = None
     driver_name: Optional[str] = None
+    driver_employee_code: Optional[str] = None
+    allocated_by_id: Optional[int] = None
+    allocated_by_name: Optional[str] = None
+    allocated_by_employee_code: Optional[str] = None
+    loaded_by_id: Optional[int] = None
+    loaded_by_name: Optional[str] = None
+    driver_accepted_at: Optional[datetime] = None
+    planned_departure_at: Optional[datetime] = None
+    qr_code_data: Optional[str] = None
     seal_number: Optional[str] = None
     status: ManifestStatus
     expected_parcel_count: int

@@ -57,9 +57,18 @@ class LinehaulManifest(Base):
     notes = Column(Text, nullable=True)
 
     created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    allocated_by_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL", use_alter=True, name="fk_manifest_allocated_by"), nullable=True
+    )
+    loaded_by_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL", use_alter=True, name="fk_manifest_loaded_by"), nullable=True
+    )
     dispatched_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     received_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
+    driver_accepted_at = Column(DateTime(timezone=True), nullable=True)
+    planned_departure_at = Column(DateTime(timezone=True), nullable=True)
+    qr_code_data = Column(Text, nullable=True)
     dispatched_at = Column(DateTime, nullable=True)
     arrived_at = Column(DateTime, nullable=True)
     reconciled_at = Column(DateTime, nullable=True)

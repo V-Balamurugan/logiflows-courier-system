@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     ]
     
     FIRST_SUPERADMIN_EMAIL: str = "superadmin@logiflows.com"
-    FIRST_SUPERADMIN_PASSWORD: str = "SuperAdmin@LogiFlows2026!"
+    FIRST_SUPERADMIN_PASSWORD: str = "Logi@123"
     
     RATE_LIMIT_MAX_REQUESTS: int = 100
     RATE_LIMIT_WINDOW_SECONDS: int = 60
@@ -55,6 +55,21 @@ class Settings(BaseSettings):
     DELIVERY_OTP_EXPIRY_SECONDS: int = 300
     DELIVERY_OTP_MAX_ATTEMPTS: int = 5
     DELIVERY_OTP_RESEND_COOLDOWN_SECONDS: int = 30
+
+    # Manual-First Operational Mode & Feature Gates (§3)
+    LOGISTICS_WORKFLOW_MODE: str = "manual"  # "manual" | "auto"
+    AUTO_PICKUP_ASSIGNMENT_ENABLED: bool = False
+    AUTO_LAST_MILE_ASSIGNMENT_ENABLED: bool = False
+    AUTO_VEHICLE_ALLOCATION_ENABLED: bool = False
+    AUTO_BRANCH_SELECTION_ENABLED: bool = False
+    ROUTE_OPTIMIZATION_ENABLED: bool = True
+    LIVE_TRACKING_ENABLED: bool = True
+    QR_VERIFICATION_ENABLED: bool = True
+    NOTIFICATIONS_ENABLED: bool = True
+
+    @property
+    def is_manual_mode(self) -> bool:
+        return (self.LOGISTICS_WORKFLOW_MODE or "manual").strip().lower() != "auto"
 
     # GPFD Intelligent Auto-Dispatch Configuration (§52)
     AUTO_DISPATCH_ENABLED: bool = False

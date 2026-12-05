@@ -47,7 +47,41 @@ def create_assignment(
 ):
     """Assigns a parcel to a delivery agent and optional vehicle."""
     assignment = AssignmentService.create_assignment(db, current_user, data, scoped_org_id=scoped_org_id)
-    return _serialize_assignment(assignment)
+    return AssignmentService.serialize_assignment(db, assignment)
+
+
+@router.get("/eligible-agents")
+def list_eligible_agents(
+    parcel_id: Optional[int] = Query(None),
+    company_id: Optional[int] = Query(None),
+    district: Optional[str] = Query(None),
+    city: Optional[str] = Query(None),
+    branch_id: Optional[int] = Query(None),
+    role: Optional[str] = Query(None),
+    availability: Optional[str] = Query(None),
+    vehicle_type: Optional[str] = Query(None),
+    max_distance_km: Optional[float] = Query(None),
+    search: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_branch_manager_or_higher),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
+):
+    """Search and filter eligible agents with real company, branch, employee ID, vehicle, and proximity data."""
+    return AssignmentService.list_eligible_agents(
+        db,
+        current_user,
+        parcel_id=parcel_id,
+        company_id=company_id,
+        district=district,
+        city=city,
+        branch_id=branch_id,
+        role=role,
+        availability=availability,
+        vehicle_type=vehicle_type,
+        max_distance_km=max_distance_km,
+        search=search,
+        scoped_org_id=scoped_org_id,
+    )
 
 
 @router.get("", response_model=List[AssignmentResponse])
@@ -86,7 +120,7 @@ def get_assignment(
 ):
     """Retrieves assignment details with tenant isolation."""
     assignment = AssignmentService.get_assignment(db, current_user, assignment_id)
-    return _serialize_assignment(assignment)
+    return AssignmentService.serialize_assignment(db, assignment)
 
 
 @router.put("/{assignment_id}/status", response_model=AssignmentResponse)
@@ -98,7 +132,7 @@ def update_assignment_status(
 ):
     """Updates assignment status (e.g. IN_PROGRESS, COMPLETED)."""
     assignment = AssignmentService.update_assignment_status(db, current_user, assignment_id, req)
-    return _serialize_assignment(assignment)
+    return AssignmentService.serialize_assignment(db, assignment)
 
 
 @router.post("/{assignment_id}/cancel", response_model=AssignmentResponse)
@@ -110,4 +144,4 @@ def cancel_assignment(
 ):
     """Cancels an active delivery assignment, restores resources, and logs state transition."""
     assignment = AssignmentService.cancel_assignment(db, current_user, assignment_id, req.reason)
-    return _serialize_assignment(assignment)
+    return AssignmentService.serialize_assignment(db, assignment)

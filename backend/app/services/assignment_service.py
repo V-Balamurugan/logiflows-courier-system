@@ -416,6 +416,7 @@ class AssignmentService:
             status=AssignmentStatus.ASSIGNED,
             workflow_stage="ASSIGNED",
             workflow_version=1,
+            assigned_by_id=actor.id if actor else None,
             notes=notes,
             assigned_at=now,
         )
@@ -572,28 +573,56 @@ class AssignmentService:
             query = query.filter(DeliveryAssignment.status == status)
 
         assignments = query.order_by(DeliveryAssignment.assigned_at.desc()).all()
+        return [AssignmentService.serialize_assignment(db, a) for a in assignments]
 
-        responses = []
-        for a in assignments:
-            resp = AssignmentResponse(
-                id=a.id,
-                parcel_id=a.parcel_id,
-                employee_id=a.employee_id,
-                vehicle_id=a.vehicle_id,
-                assignment_type=a.assignment_type,
-                assignment_source=a.assignment_source or "MANUAL_ASSIGNMENT",
-                status=a.status,
-                notes=a.notes,
-                assigned_at=a.assigned_at,
-                completed_at=a.completed_at,
-                created_at=a.created_at,
-                employee_name=a.employee.full_name if a.employee else None,
-                tracking_number=a.parcel.tracking_number if a.parcel else None,
-                parcel_status=a.parcel.delivery_status.value if (a.parcel and a.parcel.delivery_status) else None,
-                vehicle_number=a.vehicle.vehicle_number if a.vehicle else None
-            )
-            responses.append(resp)
-        return responses
+    @staticmethod
+    def serialize_assignment(db: Session, a: DeliveryAssignment) -> AssignmentResponse:
+        from app.models.branch import Branch
+        from app.models.organization import Organization
+        from app.services.identity_enrichment import format_employee_identity
+
+        emp = a.employee or (db.query(User).filter(User.id == a.employee_id).first() if a.employee_id else None)
+        emp_ident = format_employee_identity(emp)
+        assigner = (
+            db.query(User).filter(User.id == a.assigned_by_id).first()
+            if getattr(a, "assigned_by_id", None)
+            else None
+        )
+        assigner_ident = format_employee_identity(assigner)
+        branch = db.query(Branch).filter(Branch.id == emp.branch_id).first() if (emp and emp.branch_id) else None
+        org_id = (emp.organization_id if emp else None) or (branch.organization_id if branch else None)
+        org = db.query(Organization).filter(Organization.id == org_id).first() if org_id else None
+
+        return AssignmentResponse(
+            id=a.id,
+            parcel_id=a.parcel_id,
+            employee_id=a.employee_id,
+            vehicle_id=a.vehicle_id,
+            assignment_type=a.assignment_type,
+            assignment_source=a.assignment_source or "MANUAL_ASSIGNMENT",
+            status=a.status,
+            notes=a.notes,
+            assigned_at=a.assigned_at,
+            completed_at=a.completed_at,
+            created_at=a.created_at,
+            employee_name=emp_ident["name"],
+            employee_code=emp_ident["employee_code"],
+            employee_availability=emp.availability_status if emp else None,
+            company_name=org.name if org else None,
+            branch_name=branch.branch_name if branch else None,
+            branch_code=branch.branch_code if branch else None,
+            assigned_by_id=assigner_ident["id"],
+            assigned_by_name=assigner_ident["name"],
+            assigned_by_employee_code=assigner_ident["employee_code"],
+            workflow_stage=getattr(a, "workflow_stage", None),
+            accepted_at=getattr(a, "accepted_at", None),
+            declined_at=getattr(a, "declined_at", None),
+            decline_reason=getattr(a, "decline_reason", None),
+            tracking_number=a.parcel.tracking_number if a.parcel else None,
+            parcel_status=a.parcel.delivery_status.value if (a.parcel and a.parcel.delivery_status) else None,
+            vehicle_number=a.vehicle.vehicle_number if a.vehicle else None,
+            vehicle_type=a.vehicle.vehicle_type.value if (a.vehicle and a.vehicle.vehicle_type) else None,
+        )
 
     @staticmethod
     def update_assignment_status(
@@ -921,3 +950,146 @@ class AssignmentService:
             suggested_vehicles=veh_suggestions,
             summary_recommendation=summary
         )
+
+    @staticmethod
+    def list_eligible_agents(
+        db: Session,
+        current_user: User,
+        parcel_id: Optional[int] = None,
+        company_id: Optional[int] = None,
+        district: Optional[str] = None,
+        city: Optional[str] = None,
+        branch_id: Optional[int] = None,
+        role: Optional[str] = None,
+        availability: Optional[str] = None,
+        vehicle_type: Optional[str] = None,
+        max_distance_km: Optional[float] = None,
+        search: Optional[str] = None,
+        scoped_org_id: Optional[int] = None,
+    ) -> dict:
+        """List eligible delivery agents with full company, branch, vehicle, workload, and sender proximity metadata."""
+        from app.models.branch import Branch
+        from app.models.dispatch_network import AgentPresence
+        from app.models.organization import Organization
+        from app.services.geography_service import haversine_km
+        from app.services.identity_enrichment import format_employee_identity
+
+        parcel = db.query(Parcel).filter(Parcel.id == parcel_id).first() if parcel_id else None
+        eff_org = scoped_org_id if current_user.role == UserRole.SUPER_ADMIN else current_user.organization_id
+        if company_id is not None and (current_user.role == UserRole.SUPER_ADMIN or company_id == current_user.organization_id):
+            eff_org = company_id
+        if parcel and parcel.booking_organization_id and eff_org is None:
+            eff_org = parcel.booking_organization_id
+
+        q = db.query(User).filter(
+            User.is_active == True,
+            User.role.in_([UserRole.DELIVERY_AGENT, UserRole.BRANCH_MANAGER]),
+        )
+        if eff_org is not None:
+            q = q.filter(User.organization_id == eff_org)
+        if current_user.role == UserRole.BRANCH_MANAGER and current_user.branch_id:
+            q = q.filter(User.branch_id == current_user.branch_id)
+        elif branch_id is not None:
+            q = q.filter(User.branch_id == branch_id)
+        if role:
+            try:
+                q = q.filter(User.role == UserRole(role.strip().upper()))
+            except ValueError:
+                pass
+        if availability:
+            q = q.filter(User.availability_status == availability.strip().upper())
+        if search and search.strip():
+            pat = f"%{search.strip()}%"
+            q = q.filter((User.full_name.ilike(pat)) | (User.employee_code.ilike(pat)) | (User.email.ilike(pat)))
+
+        employees = q.order_by(User.id.asc()).limit(150).all()
+        emp_ids = [e.id for e in employees]
+
+        pres_map = (
+            {p.user_id: p for p in db.query(AgentPresence).filter(AgentPresence.user_id.in_(emp_ids)).all()}
+            if emp_ids
+            else {}
+        )
+        active_counts: dict[int, int] = {}
+        if emp_ids:
+            for row_eid, in (
+                db.query(DeliveryAssignment.employee_id)
+                .filter(
+                    DeliveryAssignment.employee_id.in_(emp_ids),
+                    DeliveryAssignment.status.in_([AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS]),
+                )
+                .all()
+            ):
+                active_counts[row_eid] = active_counts.get(row_eid, 0) + 1
+
+        veh_map: dict[int, Vehicle] = {}
+        if emp_ids:
+            for v in db.query(Vehicle).filter(Vehicle.assigned_employee_id.in_(emp_ids), Vehicle.is_active == True).all():
+                if v.assigned_employee_id:
+                    veh_map[v.assigned_employee_id] = v
+
+        branch_ids = {e.branch_id for e in employees if e.branch_id}
+        branch_map = {b.id: b for b in db.query(Branch).filter(Branch.id.in_(list(branch_ids))).all()} if branch_ids else {}
+        org_ids = {e.organization_id for e in employees if e.organization_id}
+        org_map = {o.id: o for o in db.query(Organization).filter(Organization.id.in_(list(org_ids))).all()} if org_ids else {}
+
+        items = []
+        for e in employees:
+            b = branch_map.get(e.branch_id) if e.branch_id else None
+            o = org_map.get(e.organization_id) if e.organization_id else None
+            if district and (not b or not b.district or district.strip().lower() not in b.district.lower()):
+                continue
+            if city and (not b or not b.city or city.strip().lower() not in b.city.lower()):
+                continue
+            pres = pres_map.get(e.id)
+            veh = (
+                db.query(Vehicle).filter(Vehicle.id == pres.vehicle_id).first()
+                if pres and pres.vehicle_id
+                else veh_map.get(e.id)
+            )
+            if vehicle_type and (not veh or not veh.vehicle_type or veh.vehicle_type.value != vehicle_type.strip().upper()):
+                continue
+
+            ident = format_employee_identity(e)
+            dist_km = None
+            eta_min = None
+            ref_lat = pres.current_latitude if pres and pres.current_latitude is not None else (b.latitude if b else None)
+            ref_lng = pres.current_longitude if pres and pres.current_longitude is not None else (b.longitude if b else None)
+            if parcel and parcel.origin_latitude is not None and parcel.origin_longitude is not None and ref_lat is not None and ref_lng is not None:
+                dist_km = round(haversine_km(ref_lat, ref_lng, parcel.origin_latitude, parcel.origin_longitude), 2)
+                if max_distance_km is not None and dist_km > max_distance_km:
+                    continue
+                eta_min = round(max(2.0, (dist_km / 28.0) * 60.0), 1)
+
+            items.append(
+                {
+                    "employee_id": e.id,
+                    "full_name": ident["name"],
+                    "employee_code": ident["employee_code"],
+                    "display_label": ident["display"],
+                    "profile_incomplete": ident["profile_incomplete"],
+                    "role": e.role.value,
+                    "organization_id": e.organization_id,
+                    "company_name": o.name if o else None,
+                    "branch_id": e.branch_id,
+                    "branch_name": b.branch_name if b else None,
+                    "branch_code": b.branch_code if b else None,
+                    "city": b.city if b else None,
+                    "district": b.district if b else None,
+                    "availability_status": pres.availability_state if pres else (e.availability_status or "AVAILABLE"),
+                    "gps_status": (
+                        "LIVE_GPS"
+                        if pres and pres.current_latitude is not None and pres.current_longitude is not None
+                        else "BRANCH_ANCHOR"
+                    ),
+                    "active_workload": active_counts.get(e.id, 0),
+                    "vehicle_id": veh.id if veh else None,
+                    "vehicle_number": veh.vehicle_number if veh else None,
+                    "vehicle_type": veh.vehicle_type.value if (veh and veh.vehicle_type) else None,
+                    "distance_to_sender_km": dist_km,
+                    "est_duration_min": eta_min,
+                }
+            )
+
+        items.sort(key=lambda x: (x["active_workload"], x["distance_to_sender_km"] if x["distance_to_sender_km"] is not None else 9999.0, x["employee_id"]))
+        return {"count": len(items), "agents": items}

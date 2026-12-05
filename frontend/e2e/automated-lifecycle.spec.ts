@@ -29,7 +29,7 @@ test.describe('End-to-End Automated Courier Lifecycle Visual & Multi-Role Suite'
 
     // 2. Super Admin provisions isolated Madurai->Coimbatore TN corridor E2E entities
     const saLogin = await page.request.post('http://127.0.0.1:8000/api/v1/auth/login', {
-      data: { email: 'superadmin@logiflows.com', password: 'SuperAdmin@LogiFlows2026!' },
+      data: { email: 'superadmin@logiflows.com', password: 'Logi@123' },
     });
     expect(saLogin.status()).toBe(200);
     const saToken = (await saLogin.json()).access_token;
@@ -132,7 +132,7 @@ test.describe('End-to-End Automated Courier Lifecycle Visual & Multi-Role Suite'
 
     // Customer books parcel + Madurai manager assigns agent
     const custLogin = await page.request.post('http://127.0.0.1:8000/api/v1/auth/login', {
-      data: { email: 'customer@example.com', password: 'Customer@123' },
+      data: { email: 'customer@example.com', password: 'Logi@123' },
     });
     const custToken = (await custLogin.json()).access_token;
 

@@ -6,15 +6,18 @@ from fastapi import HTTPException, status
 
 from app.models.parcel import Parcel
 from app.models.branch import Branch
+from app.models.organization import Organization
 from app.models.user import User
 from app.models.tracking import TrackingHistory
-from app.models.enums import ParcelStatus, UserRole, PaymentStatus, ServiceType
-from app.schemas.parcel import ParcelCreate, ParcelUpdate, ParcelCancelRequest
+from app.models.enums import ParcelStatus, UserRole, PaymentStatus, ServiceType, OperatingStatus
+from app.schemas.parcel import ParcelCreate, ParcelUpdate, ParcelCancelRequest, ParcelReviewRequest
 from app.services.audit_service import record_audit_log
 from app.services.pricing_service import PricingEngine
 from app.services.state_machine import ShipmentStateMachine
+from app.services.identity_enrichment import format_employee_identity
 from app.utils.qr_security import generate_secure_qr_code
 from app.utils.pdf_label import generate_shipping_label_pdf
+from app.core.config import settings
 
 
 class ParcelService:
@@ -177,6 +180,8 @@ class ParcelService:
             total_charge=quote.total_charge,
             payment_status=PaymentStatus.PENDING,
             delivery_status=ParcelStatus.BOOKED,
+            review_status="PENDING_REVIEW",
+            shipment_plan_confirmed=False,
             current_location=f"{origin_branch.city} Hub",
             qr_code_data=qr_code_data,
             notes=data.notes,
@@ -202,16 +207,58 @@ class ParcelService:
         db.add(tracking_event)
 
         from app.services.gpfd.dispatch_service import DispatchService
-        DispatchService.enqueue_for_parcel(
-            db=db,
-            parcel=parcel,
-            idempotency_key=f"parcel:{parcel.id}:PICKUP",
-            commit=False,
+        from app.services.notification_service import NotificationService
+
+        pol = DispatchService.get_effective_policy(db, origin_branch.organization_id)
+        auto_enabled = bool(pol and pol.auto_dispatch_enabled) or (
+            not settings.is_manual_mode and settings.AUTO_PICKUP_ASSIGNMENT_ENABLED
         )
+        if auto_enabled:
+            DispatchService.enqueue_for_parcel(
+                db=db,
+                parcel=parcel,
+                idempotency_key=f"parcel:{parcel.id}:PICKUP",
+                commit=False,
+            )
+        else:
+            # Manual-first mode: notify org/branch managers for booking review without auto-assigning
+            org_obj = db.query(Organization).filter(Organization.id == origin_branch.organization_id).first()
+            comp_label = org_obj.name if org_obj else origin_branch.branch_name
+            mgrs = (
+                db.query(User)
+                .filter(
+                    User.is_active == True,
+                    User.organization_id == origin_branch.organization_id,
+                    User.role.in_([UserRole.ORG_ADMIN, UserRole.BRANCH_MANAGER]),
+                )
+                .limit(10)
+                .all()
+            )
+            for m in mgrs:
+                if m.role == UserRole.BRANCH_MANAGER and m.branch_id and m.branch_id != origin_branch.id:
+                    continue
+                NotificationService.send_in_app_to_user(
+                    db,
+                    m,
+                    organization_id=origin_branch.organization_id,
+                    branch_id=origin_branch.id,
+                    parcel_id=parcel.id,
+                    category="BOOKING",
+                    severity="INFO",
+                    title="New Parcel Booking Pending Review",
+                    message_body=(
+                        f"{comp_label}: Consignment {parcel.tracking_number} ({parcel.sender_city} -> "
+                        f"{parcel.receiver_city}, {parcel.weight_kg:.1f} kg) awaits manual review and pickup assignment."
+                    ),
+                    template_id="BOOKING_PENDING_REVIEW",
+                    action_url=f"/parcels/{parcel.tracking_number}",
+                    dedup_key=f"bk_rev:{parcel.id}:{m.id}",
+                )
 
         db.commit()
         db.refresh(parcel)
-        DispatchService.publish_pending_outbox(db)
+        if auto_enabled:
+            DispatchService.publish_pending_outbox(db)
         return parcel
 
     @staticmethod
@@ -391,4 +438,216 @@ class ParcelService:
             "booking_date": str(parcel.booking_date)
         }
         return generate_shipping_label_pdf(parcel_dict)
+
+    @staticmethod
+    def get_branch_recommendations(db: Session, current_user: User, tracking_number: str) -> dict:
+        """Compute verified company-scoped branch/hub recommendations without auto-committing in manual mode."""
+        from app.services.geography_service import haversine_km
+
+        parcel = ParcelService.get_parcel_by_tracking(db, tracking_number, current_user=current_user)
+        org_id = parcel.booking_organization_id or (parcel.origin_branch.organization_id if parcel.origin_branch else None)
+        branches = (
+            db.query(Branch)
+            .filter(
+                Branch.organization_id == org_id,
+                Branch.is_active == True,
+                Branch.operating_status == OperatingStatus.ACTIVE,
+            )
+            .all()
+        )
+
+        def _rank(lat: Optional[float], lng: Optional[float], city: str) -> list:
+            scored = []
+            for b in branches:
+                dist = (
+                    round(haversine_km(lat, lng, b.latitude, b.longitude), 2)
+                    if lat is not None and lng is not None and b.latitude is not None and b.longitude is not None
+                    else None
+                )
+                city_match = bool(city and b.city and city.strip().lower() == b.city.strip().lower())
+                scored.append(
+                    {
+                        "id": b.id,
+                        "branch_code": b.branch_code,
+                        "branch_name": b.branch_name,
+                        "city": b.city,
+                        "district": b.district,
+                        "is_hub": bool(getattr(b, "is_hub", False)),
+                        "hub_type": getattr(b, "hub_type", None),
+                        "distance_km": dist,
+                        "city_match": city_match,
+                    }
+                )
+            scored.sort(key=lambda x: (0 if x["city_match"] else 1, x["distance_km"] if x["distance_km"] is not None else 99999.0, x["id"]))
+            return scored[:10]
+
+        return {
+            "tracking_number": parcel.tracking_number,
+            "organization_id": org_id,
+            "manual_confirmation_required": settings.is_manual_mode,
+            "recommended_origin_branches": _rank(parcel.origin_latitude, parcel.origin_longitude, parcel.sender_city),
+            "recommended_dest_branches": _rank(parcel.dest_latitude, parcel.dest_longitude, parcel.receiver_city),
+            "available_hubs": [
+                {
+                    "id": b.id,
+                    "branch_code": b.branch_code,
+                    "branch_name": b.branch_name,
+                    "city": b.city,
+                    "district": b.district,
+                    "hub_type": getattr(b, "hub_type", None),
+                }
+                for b in branches
+                if getattr(b, "is_hub", False)
+            ],
+        }
+
+    @staticmethod
+    def review_parcel(
+        db: Session,
+        current_user: User,
+        tracking_number: str,
+        req: ParcelReviewRequest,
+    ) -> Parcel:
+        """Manually review, approve, request correction, or reject a booked parcel and confirm its branch plan."""
+        from app.services.notification_service import NotificationService
+
+        if current_user.role not in {UserRole.SUPER_ADMIN, UserRole.ORG_ADMIN, UserRole.BRANCH_MANAGER}:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Authorized manager role required to review bookings")
+
+        parcel = ParcelService.get_parcel_by_tracking(db, tracking_number, current_user=current_user)
+        if parcel.delivery_status not in {ParcelStatus.BOOKED, ParcelStatus.PICKUP_SCHEDULED, ParcelStatus.PICKUP_FAILED}:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Parcel '{parcel.tracking_number}' in '{parcel.delivery_status.value}' cannot be re-reviewed",
+            )
+
+        now = datetime.now(timezone.utc)
+        actor_ident = format_employee_identity(current_user)
+        action = req.action.strip().upper()
+
+        new_orig_id = req.origin_branch_id or parcel.origin_branch_id
+        new_dest_id = req.dest_branch_id or parcel.dest_branch_id
+        orig_b = db.query(Branch).filter(Branch.id == new_orig_id).first()
+        dest_b = db.query(Branch).filter(Branch.id == new_dest_id).first()
+        if not orig_b or not dest_b or not orig_b.is_active or not dest_b.is_active:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected origin and destination branches must exist and be active")
+        if orig_b.organization_id != dest_b.organization_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Origin and destination branches must belong to the same operating company")
+        if current_user.role != UserRole.SUPER_ADMIN and orig_b.organization_id != current_user.organization_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cross-company branch selection is prohibited")
+
+        for hub_id in (req.origin_hub_id, req.dest_hub_id):
+            if hub_id is not None:
+                hub = db.query(Branch).filter(Branch.id == hub_id, Branch.organization_id == orig_b.organization_id).first()
+                if not hub:
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected hub does not belong to operating company")
+
+        parcel.origin_branch_id = orig_b.id
+        parcel.dest_branch_id = dest_b.id
+        if req.origin_hub_id is not None:
+            parcel.origin_hub_id = req.origin_hub_id
+        if req.dest_hub_id is not None:
+            parcel.dest_hub_id = req.dest_hub_id
+        parcel.reviewed_by_id = current_user.id
+        parcel.reviewed_at = now
+        parcel.review_notes = (req.notes or "").strip() or None
+
+        if action == "APPROVE":
+            if not (parcel.sender_address and parcel.receiver_address and parcel.sender_city and parcel.receiver_city):
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Mandatory sender/receiver booking fields are incomplete")
+            parcel.review_status = "APPROVED"
+            parcel.approved_by_id = current_user.id
+            parcel.approved_at = now
+            parcel.shipment_plan_confirmed = bool(req.confirm_shipment_plan)
+            org_obj = db.query(Organization).filter(Organization.id == orig_b.organization_id).first()
+            comp_label = org_obj.name if org_obj else orig_b.branch_name
+            remark = (
+                f"Booking reviewed and approved by {actor_ident['display']} ({comp_label}). "
+                f"Plan: {orig_b.branch_name} -> {dest_b.branch_name}."
+            )
+            db.add(
+                TrackingHistory(
+                    parcel_id=parcel.id,
+                    from_status=parcel.delivery_status,
+                    status=parcel.delivery_status,
+                    source="BOOKING_REVIEW",
+                    branch_id=orig_b.id,
+                    employee_id=current_user.id,
+                    location_name=f"{orig_b.branch_name}, {orig_b.city}",
+                    latitude=orig_b.latitude,
+                    longitude=orig_b.longitude,
+                    remarks=remark,
+                )
+            )
+            if parcel.customer_id:
+                cust_u = db.query(User).filter(User.id == parcel.customer_id).first()
+                if cust_u:
+                    NotificationService.send_in_app_to_user(
+                        db,
+                        cust_u,
+                        organization_id=orig_b.organization_id,
+                        branch_id=orig_b.id,
+                        parcel_id=parcel.id,
+                        category="BOOKING",
+                        severity="INFO",
+                        title="Booking Approved for Pickup",
+                        message_body=(
+                            f"{comp_label}: Your parcel {parcel.tracking_number} has been approved by {actor_ident['display']} "
+                            f"and scheduled via {orig_b.branch_name}."
+                        ),
+                        template_id="BOOKING_APPROVED",
+                        action_url=f"/tracking?number={parcel.tracking_number}",
+                        dedup_key=f"bk_app:{parcel.id}",
+                    )
+        elif action == "REQUEST_CORRECTION":
+            parcel.review_status = "CORRECTION_REQUIRED"
+            parcel.shipment_plan_confirmed = False
+            if parcel.customer_id:
+                cust_u = db.query(User).filter(User.id == parcel.customer_id).first()
+                if cust_u:
+                    NotificationService.send_in_app_to_user(
+                        db,
+                        cust_u,
+                        organization_id=orig_b.organization_id,
+                        branch_id=orig_b.id,
+                        parcel_id=parcel.id,
+                        category="BOOKING",
+                        severity="WARNING",
+                        title="Booking Correction Required",
+                        message_body=f"Parcel {parcel.tracking_number} requires correction: {parcel.review_notes or 'Please verify addresses and details.'}",
+                        template_id="BOOKING_CORRECTION_REQUIRED",
+                        action_url=f"/parcels/{parcel.tracking_number}",
+                        dedup_key=f"bk_corr:{parcel.id}:{int(now.timestamp())}",
+                    )
+        elif action == "REJECT":
+            parcel.review_status = "REJECTED"
+            parcel.shipment_plan_confirmed = False
+            ShipmentStateMachine.transition(
+                db=db,
+                current_user=current_user,
+                parcel=parcel,
+                to_status=ParcelStatus.CANCELLED,
+                remarks=f"Booking rejected by {actor_ident['display']}: {parcel.review_notes or 'Not serviceable'}",
+                cancellation_reason=parcel.review_notes or "Rejected during manual review",
+                source="BOOKING_REVIEW",
+                commit=False,
+            )
+
+        record_audit_log(
+            db,
+            action=f"PARCEL_REVIEW_{action}",
+            resource_type="PARCEL",
+            resource_id=parcel.tracking_number,
+            actor=current_user,
+            organization_id=orig_b.organization_id,
+            details={
+                "review_status": parcel.review_status,
+                "origin_branch_id": orig_b.id,
+                "dest_branch_id": dest_b.id,
+                "actor": actor_ident["display"],
+            },
+        )
+        db.commit()
+        db.refresh(parcel)
+        return parcel
 

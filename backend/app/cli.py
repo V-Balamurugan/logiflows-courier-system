@@ -296,6 +296,12 @@ def main() -> None:
 
     subparsers.add_parser("benchmark-gpfd", help="Run GPFD dispatch latency, scaling, and fairness benchmarks")
 
+    pw_parser = subparsers.add_parser(
+        "reset-demo-passwords",
+        help="Set all development/demo account passwords in the local DB (prohibited in production)",
+    )
+    pw_parser.add_argument("--password", default="Logi@123", help="Target development password (default: Logi@123)")
+
     args = parser.parse_args()
 
     if args.command == "seed-demo":
@@ -390,6 +396,23 @@ def main() -> None:
         report = run_gpfd_benchmark_suite()
         print(json.dumps(report, indent=2))
         sys.exit(0)
+    elif args.command == "reset-demo-passwords":
+        env = (settings.ENVIRONMENT or "").strip().lower()
+        if env == "production":
+            print("ERROR: Demo password reset is strictly prohibited in PRODUCTION environment.", file=sys.stderr)
+            sys.exit(1)
+        from app.core.security import get_password_hash
+        from app.models.user import User
+
+        db = SessionLocal()
+        try:
+            new_hash = get_password_hash(args.password)
+            updated = db.query(User).update({User.hashed_password: new_hash}, synchronize_session=False)
+            db.commit()
+            print(f"Updated password hash for {updated} account(s) in {settings.ENVIRONMENT} DB.")
+            sys.exit(0)
+        finally:
+            db.close()
     else:
         parser.print_help()
         sys.exit(1)

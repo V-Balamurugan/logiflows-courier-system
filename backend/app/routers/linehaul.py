@@ -210,12 +210,22 @@ def seal_manifest(
     return LinehaulService.seal_manifest(db, current_user, manifest_id, req)
 
 
+@router.post("/manifests/{manifest_id}/accept", response_model=ManifestResponse)
+def accept_manifest(
+    manifest_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Assigned transport driver accepts the intercity linehaul manifest before departure."""
+    return LinehaulService.accept_manifest(db, current_user, manifest_id)
+
+
 @router.post("/manifests/{manifest_id}/dispatch", response_model=ManifestResponse)
 def dispatch_manifest(
     manifest_id: int,
     req: ManifestDispatchRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_branch_manager_or_higher),
+    current_user: User = Depends(require_staff),
 ):
     """Atomically locks the linehaul vehicle and transitions all parcels to IN_TRANSIT."""
     return LinehaulService.dispatch_manifest(db, current_user, manifest_id, req)

@@ -656,3 +656,227 @@ def record_lifecycle_exception(
         "parcel_status_preserved": parcel.delivery_status.value,
         "deduplicated": False,
     }
+
+
+def build_operations_center_queues(
+    db: Session,
+    current_user: User,
+    company_id: Optional[int] = None,
+    branch_id: Optional[int] = None,
+    district: Optional[str] = None,
+    city: Optional[str] = None,
+    search: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Return role- and tenant-scoped manual operations queues with real company, branch, and employee details."""
+    from app.models.lifecycle import DeliveryConfirmationSession
+    from app.models.linehaul import LinehaulManifest, LinehaulManifestItem
+    from app.models.organization import Organization
+    from app.services.identity_enrichment import format_employee_identity
+
+    eff_org = company_id if current_user.role == UserRole.SUPER_ADMIN else current_user.organization_id
+    eff_branch = branch_id or (
+        current_user.branch_id if current_user.role == UserRole.BRANCH_MANAGER and current_user.branch_id else None
+    )
+
+    p_q = db.query(Parcel)
+    if eff_org is not None:
+        p_q = p_q.filter(
+            (Parcel.booking_organization_id == eff_org) | (Parcel.current_owner_organization_id == eff_org)
+        )
+    if eff_branch is not None:
+        p_q = p_q.filter(
+            (Parcel.origin_branch_id == eff_branch)
+            | (Parcel.dest_branch_id == eff_branch)
+            | (Parcel.current_branch_id == eff_branch)
+        )
+    if district:
+        d_pat = f"%{district.strip()}%"
+        p_q = p_q.filter((Parcel.sender_district.ilike(d_pat)) | (Parcel.receiver_district.ilike(d_pat)))
+    if city:
+        c_pat = f"%{city.strip()}%"
+        p_q = p_q.filter((Parcel.sender_city.ilike(c_pat)) | (Parcel.receiver_city.ilike(c_pat)))
+    if search and search.strip():
+        pat = f"%{search.strip()}%"
+        p_q = p_q.filter(
+            (Parcel.tracking_number.ilike(pat))
+            | (Parcel.sender_name.ilike(pat))
+            | (Parcel.receiver_name.ilike(pat))
+        )
+
+    parcels = p_q.order_by(Parcel.created_at.desc()).limit(250).all()
+    pids = [p.id for p in parcels]
+
+    active_assigns: Dict[int, DeliveryAssignment] = {}
+    if pids:
+        for a in (
+            db.query(DeliveryAssignment)
+            .filter(
+                DeliveryAssignment.parcel_id.in_(pids),
+                DeliveryAssignment.status.in_([AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS]),
+            )
+            .all()
+        ):
+            active_assigns[a.parcel_id] = a
+
+    active_manifest_pids = {
+        row[0]
+        for row in db.query(LinehaulManifestItem.parcel_id).filter(LinehaulManifestItem.is_active == True).all()
+    }
+    org_map = {o.id: o for o in db.query(Organization).all()}
+
+    def _p_card(p: Parcel, next_stage: str) -> Dict[str, Any]:
+        orig_org_id = p.current_owner_organization_id or p.booking_organization_id or (
+            p.origin_branch.organization_id if p.origin_branch else None
+        )
+        org = org_map.get(orig_org_id) if orig_org_id else None
+        assign = active_assigns.get(p.id)
+        emp_ident = format_employee_identity(assign.employee if assign else None)
+        return {
+            "parcel_id": p.id,
+            "tracking_number": p.tracking_number,
+            "delivery_status": p.delivery_status.value,
+            "review_status": getattr(p, "review_status", "PENDING_REVIEW") or "PENDING_REVIEW",
+            "company_name": org.name if org else None,
+            "origin_branch_name": p.origin_branch.branch_name if p.origin_branch else None,
+            "dest_branch_name": p.dest_branch.branch_name if p.dest_branch else None,
+            "sender_city": p.sender_city,
+            "receiver_city": p.receiver_city,
+            "weight_kg": p.weight_kg,
+            "employee_name": emp_ident["name"],
+            "employee_code": emp_ident["employee_code"],
+            "vehicle_number": assign.vehicle.vehicle_number if (assign and assign.vehicle) else None,
+            "next_permitted_action": next_stage,
+            "booking_date": p.booking_date.isoformat() if p.booking_date else None,
+        }
+
+    pending_review = [
+        _p_card(p, "Review Parcel Order")
+        for p in parcels
+        if p.delivery_status == ParcelStatus.BOOKED
+        and (getattr(p, "review_status", "PENDING_REVIEW") or "PENDING_REVIEW") in {"PENDING_REVIEW", "CORRECTION_REQUIRED"}
+    ]
+    awaiting_pickup = [
+        _p_card(p, "Assign Pickup Agent")
+        for p in parcels
+        if p.delivery_status in {ParcelStatus.BOOKED, ParcelStatus.PICKUP_FAILED} and p.id not in active_assigns
+    ]
+    awaiting_sorting = [
+        _p_card(p, "Confirm Parcel Sorted") for p in parcels if p.delivery_status == ParcelStatus.AT_ORIGIN_BRANCH
+    ]
+    awaiting_vehicle_alloc = [
+        _p_card(p, "Allocate Vehicle and Driver")
+        for p in parcels
+        if p.delivery_status == ParcelStatus.SORTED and p.id not in active_manifest_pids
+    ]
+    awaiting_last_mile = [
+        _p_card(p, "Assign Last-Mile Agent")
+        for p in parcels
+        if p.delivery_status == ParcelStatus.AT_DESTINATION_BRANCH and p.id not in active_assigns
+    ]
+    awaiting_receiver = [
+        _p_card(p, "Request / Complete Receiver Confirmation")
+        for p in parcels
+        if p.delivery_status == ParcelStatus.OUT_FOR_DELIVERY
+    ]
+
+    ho_q = db.query(CustodyHandover).filter(CustodyHandover.status == "INITIATED")
+    if eff_org is not None:
+        ho_q = ho_q.filter(CustodyHandover.organization_id == eff_org)
+    if eff_branch is not None:
+        ho_q = ho_q.filter((CustodyHandover.branch_id.is_(None)) | (CustodyHandover.branch_id == eff_branch))
+    pending_handovers = [
+        {
+            "handover_id": h.id,
+            "handover_code": h.handover_code,
+            "tracking_number": h.parcel.tracking_number if h.parcel else None,
+            "branch_name": h.branch.branch_name if h.branch else None,
+            "initiated_by_name": format_employee_identity(h.initiated_by)["name"],
+            "initiated_by_code": format_employee_identity(h.initiated_by)["employee_code"],
+            "next_permitted_action": "Confirm Parcel Received at Origin Branch",
+        }
+        for h in ho_q.order_by(CustodyHandover.initiated_at.desc()).limit(50).all()
+    ]
+
+    dec_q = db.query(DeliveryAssignment).filter(
+        DeliveryAssignment.workflow_stage == "DECLINED",
+        DeliveryAssignment.declined_at.isnot(None),
+    )
+    if pids:
+        dec_q = dec_q.filter(DeliveryAssignment.parcel_id.in_(pids))
+    pickup_declined = [
+        {
+            "assignment_id": a.id,
+            "parcel_id": a.parcel_id,
+            "tracking_number": a.parcel.tracking_number if a.parcel else None,
+            "employee_name": format_employee_identity(a.employee)["name"],
+            "employee_code": format_employee_identity(a.employee)["employee_code"],
+            "decline_reason": a.decline_reason,
+            "declined_at": a.declined_at.isoformat() if a.declined_at else None,
+            "next_permitted_action": "Reassign Eligible Agent",
+        }
+        for a in dec_q.order_by(DeliveryAssignment.declined_at.desc()).limit(30).all()
+    ]
+
+    m_q = db.query(LinehaulManifest)
+    if eff_org is not None:
+        m_q = m_q.filter(LinehaulManifest.organization_id == eff_org)
+    if eff_branch is not None:
+        m_q = m_q.filter(
+            (LinehaulManifest.origin_branch_id == eff_branch) | (LinehaulManifest.dest_branch_id == eff_branch)
+        )
+    manifests = m_q.order_by(LinehaulManifest.created_at.desc()).limit(100).all()
+
+    def _m_card(m: LinehaulManifest, nxt: str) -> Dict[str, Any]:
+        drv = format_employee_identity(m.driver)
+        return {
+            "manifest_id": m.id,
+            "manifest_number": m.manifest_number,
+            "status": m.status.value,
+            "company_name": m.organization.name if m.organization else None,
+            "origin_branch_name": m.origin_branch.branch_name if m.origin_branch else None,
+            "dest_branch_name": m.dest_branch.branch_name if m.dest_branch else None,
+            "vehicle_number": m.vehicle.vehicle_number if m.vehicle else None,
+            "driver_name": drv["name"],
+            "driver_employee_code": drv["employee_code"],
+            "expected_parcel_count": m.expected_parcel_count,
+            "next_permitted_action": nxt,
+        }
+
+    awaiting_loading = [_m_card(m, "Verify Parcel Loading & Depart") for m in manifests if m.status.value in {"DRAFT", "SEALED"}]
+    in_transit_manifests = [_m_card(m, "Track Intercity & Confirm Arrival") for m in manifests if m.status.value == "IN_TRANSIT"]
+    awaiting_dest_receiving = [_m_card(m, "Confirm Destination Branch Receipt") for m in manifests if m.status.value == "ARRIVED"]
+
+    exc_q = db.query(OperationalException).filter(OperationalException.status == "OPEN")
+    if eff_org is not None:
+        exc_q = exc_q.filter(OperationalException.organization_id == eff_org)
+    if eff_branch is not None:
+        exc_q = exc_q.filter((OperationalException.branch_id.is_(None)) | (OperationalException.branch_id == eff_branch))
+    open_excs = [
+        {
+            "id": e.id,
+            "title": e.title,
+            "exception_type": e.exception_type,
+            "severity": e.severity,
+            "tracking_number": e.parcel.tracking_number if e.parcel else None,
+            "description": e.description,
+        }
+        for e in exc_q.order_by(OperationalException.created_at.desc()).limit(50).all()
+    ]
+
+    queues = {
+        "pending_review": pending_review,
+        "awaiting_pickup_assignment": awaiting_pickup,
+        "pickup_declined": pickup_declined,
+        "awaiting_origin_receiving": pending_handovers,
+        "awaiting_sorting": awaiting_sorting,
+        "awaiting_vehicle_allocation": awaiting_vehicle_alloc,
+        "awaiting_loading": awaiting_loading,
+        "in_transit_manifests": in_transit_manifests,
+        "awaiting_dest_receiving": awaiting_dest_receiving,
+        "awaiting_last_mile_assignment": awaiting_last_mile,
+        "awaiting_receiver_confirmation": awaiting_receiver,
+        "open_exceptions": open_excs,
+    }
+    counts = {k: len(v) for k, v in queues.items()}
+    return {"counts": counts, "queues": queues}
+

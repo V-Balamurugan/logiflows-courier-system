@@ -261,6 +261,16 @@ export interface Parcel {
   customer_id?: number;
   origin_branch_id: number;
   dest_branch_id: number;
+  origin_hub_id?: number;
+  dest_hub_id?: number;
+  company_name?: string;
+  company_code?: string;
+  origin_branch_name?: string;
+  origin_branch_code?: string;
+  dest_branch_name?: string;
+  dest_branch_code?: string;
+  origin_hub_name?: string;
+  dest_hub_name?: string;
   sender_name: string;
   sender_phone: string;
   sender_email?: string;
@@ -288,6 +298,21 @@ export interface Parcel {
   total_charge: number;
   payment_status: PaymentStatus;
   delivery_status: ParcelStatus;
+  review_status?: string;
+  reviewed_by_name?: string;
+  reviewed_by_employee_code?: string;
+  approved_by_name?: string;
+  approved_by_employee_code?: string;
+  approved_at?: string;
+  review_notes?: string;
+  shipment_plan_confirmed?: boolean;
+  sorted_by_name?: string;
+  sorted_by_employee_code?: string;
+  assigned_agent_id?: number;
+  assigned_agent_name?: string;
+  assigned_agent_employee_code?: string;
+  assigned_vehicle_number?: string;
+  assigned_vehicle_type?: string;
   current_location?: string;
   qr_code_data?: string;
   notes?: string;
@@ -310,9 +335,21 @@ export interface DeliveryAssignment {
   assigned_at: string;
   completed_at?: string;
   employee_name?: string;
+  employee_code?: string;
+  employee_availability?: string;
+  company_name?: string;
+  branch_name?: string;
+  branch_code?: string;
+  assigned_by_name?: string;
+  assigned_by_employee_code?: string;
+  workflow_stage?: string;
+  accepted_at?: string;
+  declined_at?: string;
+  decline_reason?: string;
   tracking_number?: string;
   parcel_status?: string;
   vehicle_number?: string;
+  vehicle_type?: string;
 }
 
 export interface EmployeeSuggestion {
@@ -435,6 +472,12 @@ export interface DispatchSuggestionsResponse {
 export interface PublicTrackingResponse {
   tracking_number: string;
   status: ParcelStatus;
+  company_name?: string;
+  origin_branch_name?: string;
+  dest_branch_name?: string;
+  current_branch_name?: string;
+  assigned_agent_name?: string;
+  assigned_agent_employee_code?: string;
   origin_city: string;
   destination_city: string;
   booking_date: string;
@@ -511,6 +554,8 @@ export interface LinehaulManifestItem {
   is_active: boolean;
   scanned_out_at?: string;
   scanned_in_at?: string;
+  loaded_verified?: boolean;
+  loaded_at?: string;
   remarks?: string;
 }
 
@@ -537,15 +582,25 @@ export interface TransferDiscrepancy {
 export interface LinehaulManifest {
   id: number;
   organization_id: number;
+  company_name?: string;
   manifest_number: string;
   origin_branch_id: number;
   dest_branch_id: number;
   origin_branch_name?: string;
+  origin_branch_code?: string;
   dest_branch_name?: string;
+  dest_branch_code?: string;
   vehicle_id?: number;
   vehicle_number?: string;
+  vehicle_type?: string;
   driver_id?: number;
   driver_name?: string;
+  driver_employee_code?: string;
+  allocated_by_name?: string;
+  allocated_by_employee_code?: string;
+  driver_accepted_at?: string;
+  planned_departure_at?: string;
+  loading_completed_at?: string;
   seal_number?: string;
   status: ManifestStatus;
   expected_parcel_count: number;
@@ -1177,4 +1232,46 @@ export interface SimulateDispatchResponse {
   allocated_vehicle: AllocatedVehiclePreview;
   route: CompanyRouteResponse;
   checkpoints: SimulatedCheckpoint[];
+}
+
+export interface EligibleAgentOption {
+  employee_id: number;
+  full_name: string;
+  employee_code?: string;
+  display_label: string;
+  email?: string;
+  role?: string;
+  organization_id: number;
+  company_name?: string;
+  branch_id?: number;
+  branch_name?: string;
+  branch_code?: string;
+  city?: string;
+  district?: string;
+  availability_status: string;
+  gps_status?: string;
+  active_workload: number;
+  vehicle_id?: number;
+  vehicle_number?: string;
+  vehicle_type?: string;
+  distance_to_sender_km?: number;
+  est_duration_min?: number;
+}
+
+export interface OperationsCenterResponse {
+  counts: {
+    pending_review: number;
+    awaiting_pickup_assignment: number;
+    pickup_declined: number;
+    awaiting_origin_receiving: number;
+    awaiting_sorting: number;
+    awaiting_vehicle_allocation: number;
+    awaiting_loading: number;
+    in_transit_manifests: number;
+    awaiting_dest_receiving: number;
+    awaiting_last_mile_assignment: number;
+    awaiting_receiver_confirmation: number;
+    open_exceptions: number;
+  };
+  queues: Record<string, any[]>;
 }

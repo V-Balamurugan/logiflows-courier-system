@@ -83,6 +83,7 @@ def import_tn_branch_employee_dataset(
     vehicles_per_branch: int = 3,
     seed_demo_hubs: bool = False,
     bcrypt_rounds: int = 4,
+    override_password: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Idempotently normalize and import companies, demo branches, 4-role employees,
@@ -147,6 +148,8 @@ def import_tn_branch_employee_dataset(
 
     # Pre-hash all non-empty demo passwords in parallel C threads (bcrypt releases GIL)
     pw_set = set()
+    if override_password:
+        pw_set.add(override_password)
     for row in raw_rows:
         for col in (
             "branch_manager_password",
@@ -155,7 +158,7 @@ def import_tn_branch_employee_dataset(
             "delivery_agent_password",
             "branch_password",
         ):
-            val = (row.get(col) or "").strip()
+            val = override_password or (row.get(col) or "").strip()
             if val:
                 pw_set.add(val)
     pw_list = list(pw_set)
@@ -363,7 +366,8 @@ def import_tn_branch_employee_dataset(
 
         pickup_or_del_agent_id: Optional[int] = None
         for emp_code, email, raw_pw, u_role, role_type, dept, disp_name, licensed_types in role_specs:
-            if not email or not raw_pw:
+            effective_pw = override_password or raw_pw
+            if not email or not effective_pw:
                 continue
             if email in existing_emails:
                 stats["employees_skipped"] += 1
@@ -377,7 +381,7 @@ def import_tn_branch_employee_dataset(
                 department=dept,
                 availability_status="AVAILABLE",
                 email=email[:255],
-                hashed_password=pw_hash_map.get(raw_pw) or get_password_hash(raw_pw, rounds=bcrypt_rounds),
+                hashed_password=pw_hash_map.get(effective_pw) or get_password_hash(effective_pw, rounds=bcrypt_rounds),
                 full_name=disp_name[:255],
                 role=u_role,
                 is_active=True,
@@ -396,7 +400,7 @@ def import_tn_branch_employee_dataset(
             stats["employees_imported"] += 1
 
         # Optional branch desk demonstration login (strictly scoped via is_demo_branch_login=True)
-        branch_pw = (row.get("branch_password") or "").strip()
+        branch_pw = override_password or (row.get("branch_password") or "").strip()
         if import_branch_logins and branch_email and branch_pw and branch_email not in existing_emails:
             b_user = User(
                 organization_id=org.id,

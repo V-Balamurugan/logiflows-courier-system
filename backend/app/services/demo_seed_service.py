@@ -107,7 +107,7 @@ def seed_tamil_nadu_demo_network(
     if not companies:
         return {"companies_seeded": 0, "hubs_seeded": 0, "branches_seeded": 0, "employees_seeded": 0, "vehicles_seeded": 0, "shipments_seeded": 0}
 
-    demo_pw_hash = get_password_hash("DemoOps@2026")
+    demo_pw_hash = get_password_hash("Logi@123")
     stats = {
         "companies_seeded": 0,
         "hubs_seeded": 0,

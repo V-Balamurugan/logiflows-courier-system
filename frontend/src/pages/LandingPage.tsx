@@ -45,7 +45,7 @@ export const LandingPage: React.FC = () => {
         'You do not need any logistics experience. Follow these straightforward steps for every parcel.',
       steps: [
         { num: '1', title: 'Book your parcel online', desc: 'Enter pickup and delivery addresses, select parcel weight, and confirm your booking.' },
-        { num: '2', title: 'We find a nearby pickup agent', desc: 'Our system locates the nearest available pickup partner in your area.' },
+        { num: '2', title: 'Our courier team assigns a pickup agent', desc: 'Our logistics operations team reviews your booking and assigns a pickup partner.' },
         { num: '3', title: 'Parcel collected from your location', desc: 'Your pickup partner arrives at your doorstep and scans the parcel QR code.' },
         { num: '4', title: 'Travels through our courier network', desc: 'Your parcel moves safely between verified local branches across Tamil Nadu.' },
         { num: '5', title: 'Delivery agent brings it to the receiver', desc: 'A local delivery partner collects your parcel for doorstep delivery.' },
@@ -67,7 +67,7 @@ export const LandingPage: React.FC = () => {
       stepsDesc: 'எந்த தொழில்நுட்ப அறிவும் தேவையில்லை. ஒவ்வொரு பார்சலும் பாதுகாப்பாக செல்லும்.',
       steps: [
         { num: '1', title: 'ஆன்லைனில் பார்சல் பதிவு செய்யுங்கள்', desc: 'அனுப்புநர் மற்றும் பெறுநர் முகவரியை உள்ளிட்டு முன்பதிவு செய்யுங்கள்.' },
-        { num: '2', title: 'அருகிலுள்ள முகவர் தேர்வு செய்யப்படுவார்', desc: 'உங்கள் பகுதிக்கு அருகிலுள்ள பிக்அப் முகவருக்கு தகவல் அனுப்பப்படும்.' },
+        { num: '2', title: 'எங்கள் குழு பிக்அப் முகவரை நியமிக்கும்', desc: 'உங்கள் முன்பதிவு சரிபார்க்கப்பட்டு பிக்அப் முகவர் நியமிக்கப்படுவார்.' },
         { num: '3', title: 'உங்கள் முகவரியில் பார்சல் பெறப்படும்', desc: 'முகவர் உங்கள் வீட்டிற்கு வந்து QR குறியீடு மூலம் பார்சலைப் பெறுவார்.' },
         { num: '4', title: 'கிளைகள் வழியாக பாதுகாப்பாக பயணிக்கும்', desc: 'தமிழ்நாடு முழுவதும் உள்ள அங்கீகரிக்கப்பட்ட கிளைகள் வழியாக அனுப்பப்படும்.' },
         { num: '5', title: 'டெலிவரி முகவர் பெறுநரிடம் கொண்டு வருவார்', desc: 'பெறுநர் பகுதி கிளையிலிருந்து முகவர் பார்சலை எடுத்து வருவார்.' },

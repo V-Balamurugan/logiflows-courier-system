@@ -8,7 +8,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
 
     // Fill in customer credentials
     await page.locator('input[type="email"]').fill('customer@example.com');
-    await page.locator('input[type="password"]').fill('Customer@123');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
 
     // Verify redirected to dashboard
@@ -38,7 +38,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
   test('Journey 3: Org Admin branch management and employee views', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('orgadmin@logiflows.com');
-    await page.locator('input[type="password"]').fill('OrgAdmin@123');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
 
     await expect(page).toHaveURL(/.*dashboard/);
@@ -57,7 +57,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
   test('Journey 4: Branch Manager dispatch assignments interface', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('manager.mumbai@logiflows.com');
-    await page.locator('input[type="password"]').fill('Manager@123');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
 
     await expect(page).toHaveURL(/.*dashboard/);
@@ -69,7 +69,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
   test('Journey 5: Delivery Agent dashboard and assignments view', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('agent.rahul@logiflows.com');
-    await page.locator('input[type="password"]').fill('Agent@123');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
 
     await expect(page).toHaveURL(/.*dashboard/);
@@ -80,7 +80,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
   test('Journey 6: Custody QR Scanner interface and verification', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('agent.rahul@logiflows.com');
-    await page.locator('input[type="password"]').fill('Agent@123');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
@@ -92,7 +92,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
   test('Journey 7: Milestone history reflection in parcel detail', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('customer@example.com');
-    await page.locator('input[type="password"]').fill('Customer@123');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
@@ -104,7 +104,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
   test('Journey 8: Unauthorized access denial (Customer blocked from admin routes)', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('customer@example.com');
-    await page.locator('input[type="password"]').fill('Customer@123');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
 
     await expect(page).toHaveURL(/.*dashboard/);
@@ -124,7 +124,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     const loginRes = await request.post('/api/v1/auth/login', {
       data: {
         email: 'orgadmin@logiflows.com',
-        password: 'OrgAdmin@123',
+        password: 'Logi@123',
       },
     });
     expect(loginRes.ok()).toBeTruthy();
@@ -159,7 +159,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
   test('Journey 11: Branch Manager dispatch suggestions and cancel run controls', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('manager.mumbai@logiflows.com');
-    await page.locator('input[type="password"]').fill('Manager@123');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
@@ -178,7 +178,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
   test('Journey 12: Fleet vehicle maintenance status action availability', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('orgadmin@logiflows.com');
-    await page.locator('input[type="password"]').fill('OrgAdmin@123');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
@@ -190,7 +190,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
   test('Journey 13: Customer profile address book and billing details interface', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('customer@example.com');
-    await page.locator('input[type="password"]').fill('Customer@123');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
@@ -203,7 +203,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
   test('Journey 14: Cryptographic custody chain verification audit modal', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('orgadmin@logiflows.com');
-    await page.locator('input[type="password"]').fill('OrgAdmin@123');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
@@ -231,7 +231,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
   test('Journey 16: Branch Manager Linehaul Transfers, Bags & Discrepancies Portal', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('manager.mumbai@logiflows.com');
-    await page.locator('input[type="password"]').fill('Manager@123');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
@@ -250,7 +250,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
   test('Journey 17: Branch Manager Dynamic Route Optimization & Interactive Map Portal', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('manager.mumbai@logiflows.com');
-    await page.locator('input[type="password"]').fill('Manager@123');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
@@ -291,7 +291,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
   test('Journey 18: Tamil Nadu Route Optimization & Live GPS Studio (3 Modes)', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('orgadmin@logiflows.com');
-    await page.locator('input[type="password"]').fill('OrgAdmin@123');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
@@ -326,7 +326,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
   test('Journey 19: Simplified Dashboard Navigation, Route Planner, Live Tracking & Companies', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('orgadmin@logiflows.com');
-    await page.locator('input[type="password"]').fill('OrgAdmin@123');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
@@ -361,7 +361,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
   test('Journey 20: Tamil Nadu Company-Based Operations, Branch Hubs Network, Shipment Lifecycle & Controls', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('superadmin@logiflows.com');
-    await page.locator('input[type="password"]').fill('SuperAdmin@LogiFlows2026!');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
@@ -417,7 +417,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
   test('Journey 21: Phase 15 Doorstep Pin Booking, Rapido Driver Dispatch Desk & Multi-Leg Journey View', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('superadmin@logiflows.com');
-    await page.locator('input[type="password"]').fill('SuperAdmin@LogiFlows2026!');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
@@ -437,7 +437,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     // Switch to Delivery Agent session for Driver Mode Rapido Pickup Console
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('agent.rahul@logiflows.com');
-    await page.locator('input[type="password"]').fill('Agent@123');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
@@ -451,7 +451,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
   test('Journey 22: Centralized Multi-Company Ecosystem — Partner Network, Billing/AI Ops & Company Comparison', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('superadmin@logiflows.com');
-    await page.locator('input[type="password"]').fill('SuperAdmin@LogiFlows2026!');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
@@ -485,7 +485,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     await page.goto('/login');
     await expect(page.locator('text=LogiFlows Global Limited')).toBeVisible();
     await page.locator('input[type="email"]').fill('superadmin@logiflows.com');
-    await page.locator('input[type="password"]').fill('SuperAdmin@LogiFlows2026!');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
@@ -564,7 +564,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
 
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('superadmin@logiflows.com');
-    await page.locator('input[type="password"]').fill('SuperAdmin@LogiFlows2026!');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
@@ -603,7 +603,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
 
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('superadmin@logiflows.com');
-    await page.locator('input[type="password"]').fill('SuperAdmin@LogiFlows2026!');
+    await page.locator('input[type="password"]').fill('Logi@123');
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/.*dashboard/);
 
@@ -679,7 +679,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
 
     // 2. SuperAdmin activates org & approves onboarding if needed, then provisions Branch, Agent, Vehicle
     const saLogin = await page.request.post('http://127.0.0.1:8000/api/v1/auth/login', {
-      data: { email: 'superadmin@logiflows.com', password: 'SuperAdmin@LogiFlows2026!' },
+      data: { email: 'superadmin@logiflows.com', password: 'Logi@123' },
     });
     const saToken = (await saLogin.json()).access_token;
 
@@ -781,7 +781,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     const custPage = await custCtx.newPage();
     await custPage.goto('/login');
     await custPage.locator('input[type="email"]').fill('customer@example.com');
-    await custPage.locator('input[type="password"]').fill('Customer@123');
+    await custPage.locator('input[type="password"]').fill('Logi@123');
     await custPage.locator('button[type="submit"]').click();
     await expect(custPage).toHaveURL(/.*dashboard/, { timeout: 15000 });
 
@@ -891,7 +891,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     const orgId = (await regRes.json()).organization.id;
 
     const saLogin = await page.request.post('http://127.0.0.1:8000/api/v1/auth/login', {
-      data: { email: 'superadmin@logiflows.com', password: 'SuperAdmin@LogiFlows2026!' },
+      data: { email: 'superadmin@logiflows.com', password: 'Logi@123' },
     });
     const saToken = (await saLogin.json()).access_token;
 
@@ -947,7 +947,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     expect(vehRes.status()).toBe(201);
 
     const custLogin = await page.request.post('http://127.0.0.1:8000/api/v1/auth/login', {
-      data: { email: 'customer@example.com', password: 'Customer@123' },
+      data: { email: 'customer@example.com', password: 'Logi@123' },
     });
     const custToken = (await custLogin.json()).access_token;
 
