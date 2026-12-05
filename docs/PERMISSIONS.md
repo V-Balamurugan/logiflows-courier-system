@@ -122,6 +122,12 @@ This document defines the Role-Based Access Control (RBAC) and Multi-Tenant Isol
 | **GET/POST** | `/api/v1/lifecycle/exceptions`, `/{id}/resolve` | Branch Mgr, Org Admin, Super Admin | Org/branch isolation | `403` / `404` |
 | **POST** | `/api/v1/pickups/parcels/{tn}/initiate-delivery-confirmation`, `/complete-delivery-with-otp` | Staff (assigned agent or manager+) | Never exposes plaintext receiver OTP to agent response | `403` / `404` / `409` |
 | **GET/POST** | `/api/v1/confirm-delivery/{token}`, `/resend-otp`, `/verify-and-complete` | Receiver (High-Entropy Token) | 6-digit keyed HMAC OTP (300s expiry, max 5 attempts lock), signature hash, replay guard | `400` / `409` / `423` / `429` |
+| **GET** | `/api/v1/lifecycle/workflow-mode` | Public / All | Returns `logistics_workflow_mode` (`manual` default) and feature flags | N/A |
+| **GET/POST** | `/api/v1/parcels/{tn}/branch-recommendations`, `/{tn}/review` | Branch Mgr, Org Admin, Super Admin | Tenant/branch scoped manual booking review (`APPROVE`/`REQUEST_CORRECTION`/`REJECT`) & branch plan confirmation | `403` / `404` / `409` |
+| **GET** | `/api/v1/assignments/eligible-agents` | Branch Mgr, Org Admin, Super Admin | Tenant-scoped agent directory filtered by branch, city, district, availability, vehicle type, radius | `403` / `404` |
+| **POST** | `/api/v1/lifecycle/assignments/{id}/accept`, `/decline` | Assigned Staff (`employee_id == user.id`) | Explicit agent acceptance or pre-pickup decline returning parcel to manual queue | `403` / `404` / `409` |
+| **GET** | `/api/v1/lifecycle/operations-center` | Branch Mgr, Org Admin, Super Admin | 12-stage live queue overview scoped by company/branch/district/city/search | `403` |
+| **POST** | `/api/v1/linehaul/manifests/{id}/accept` | Assigned Driver (`driver_id == user.id`) | Driver accepts intercity manifest before departing via `/manifests/{id}/dispatch` | `403` / `404` / `409` |
 
 ---
 

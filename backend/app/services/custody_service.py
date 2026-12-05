@@ -131,7 +131,12 @@ class CustodyService:
 
         prev_custodian_id = parcel.current_custodian_id
         prev_location = parcel.current_location
-        location_desc = f"Branch #{branch_id}" if branch_id else f"Scanned by {current_user.full_name}"
+        if branch_id:
+            from app.models.branch import Branch
+            br_obj = db.query(Branch).filter(Branch.id == branch_id).first()
+            location_desc = f"{br_obj.branch_name}, {br_obj.city}" if br_obj else f"Branch #{branch_id}"
+        else:
+            location_desc = f"Scanned by {current_user.full_name}"
 
         # 6. Route Status Mutation Through Centralized State Machine atomically (commit=False)
         try:

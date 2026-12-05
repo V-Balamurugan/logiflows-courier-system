@@ -306,12 +306,12 @@ export const ParcelsPage: React.FC = () => {
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 uppercase font-semibold">
-                  <th className="px-4 py-3">Tracking #</th>
-                  <th className="px-4 py-3">Sender</th>
-                  <th className="px-4 py-3">Destination</th>
+                  <th className="px-4 py-3">Tracking &amp; Company</th>
+                  <th className="px-4 py-3">Route &amp; Plan</th>
+                  <th className="px-4 py-3">Review</th>
                   <th className="px-4 py-3">Service</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Weight</th>
+                  <th className="px-4 py-3">Agent / Weight</th>
                   <th className="px-4 py-3 text-right">Fee</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
@@ -325,17 +325,39 @@ export const ParcelsPage: React.FC = () => {
                   >
                     <td className="px-4 py-3 font-mono font-semibold text-blue-600 group-hover:underline">
                       <div>{parcel.tracking_number}</div>
-                      {parcel.booking_company_name && (
-                        <div className="text-[10px] font-sans font-normal text-slate-500 truncate max-w-[170px]">
-                          {parcel.booking_company_name}
-                          {parcel.current_owner_company_name && parcel.current_owner_company_name !== parcel.booking_company_name
+                      {(parcel.company_name || parcel.booking_company_name) && (
+                        <div className="text-[10px] font-sans font-normal text-slate-500 truncate max-w-[190px]">
+                          {parcel.company_name || parcel.booking_company_name}
+                          {parcel.current_owner_company_name &&
+                          parcel.current_owner_company_name !== (parcel.company_name || parcel.booking_company_name)
                             ? ` → ${parcel.current_owner_company_name}`
                             : ''}
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-slate-700 truncate max-w-[160px]">{parcel.sender_name}</td>
-                    <td className="px-4 py-3 text-slate-900 font-medium">{parcel.receiver_city}</td>
+                    <td className="px-4 py-3 text-slate-700 max-w-[200px]">
+                      <div className="truncate font-medium">
+                        {parcel.sender_city || parcel.sender_name} → {parcel.receiver_city}
+                      </div>
+                      {(parcel.origin_branch_name || parcel.dest_branch_name) && (
+                        <div className="text-[10px] text-slate-500 truncate">
+                          {parcel.origin_branch_name || 'Origin'} → {parcel.dest_branch_name || 'Dest'}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase ${
+                          parcel.review_status === 'APPROVED'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : parcel.review_status === 'REJECTED'
+                              ? 'bg-rose-100 text-rose-800'
+                              : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {parcel.review_status || 'PENDING_REVIEW'}
+                      </span>
+                    </td>
                     <td className="px-4 py-3">
                       <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold uppercase">
                         {parcel.service_type}
@@ -344,7 +366,15 @@ export const ParcelsPage: React.FC = () => {
                     <td className="px-4 py-3">
                       <StatusBadge status={parcel.delivery_status} size="sm" />
                     </td>
-                    <td className="px-4 py-3 text-slate-600">{parcel.weight_kg} kg</td>
+                    <td className="px-4 py-3 text-slate-600">
+                      <div>{parcel.weight_kg} kg</div>
+                      {parcel.assigned_agent_name && (
+                        <div className="text-[10px] text-slate-500 truncate max-w-[150px]">
+                          {parcel.assigned_agent_name}
+                          {parcel.assigned_agent_employee_code ? ` (${parcel.assigned_agent_employee_code})` : ''}
+                        </div>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-right font-semibold text-slate-900">₹{parcel.total_charge}</td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-1.5">

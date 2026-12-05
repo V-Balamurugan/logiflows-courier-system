@@ -110,6 +110,35 @@ class Parcel(Base):
     location_confirmed = Column(Boolean, default=False, server_default=text("false"), nullable=False)
     direct_delivery_authorized = Column(Boolean, default=False, server_default=text("false"), nullable=False)
     direct_delivery_reason = Column(String(255), nullable=True)
+    review_status = Column(String(32), default="PENDING_REVIEW", server_default="PENDING_REVIEW", nullable=False, index=True)
+    reviewed_by_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL", use_alter=True, name="fk_parcels_reviewed_by"), nullable=True
+    )
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    approved_by_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL", use_alter=True, name="fk_parcels_approved_by"), nullable=True
+    )
+    approved_at = Column(DateTime(timezone=True), nullable=True)
+    review_notes = Column(Text, nullable=True)
+    shipment_plan_confirmed = Column(Boolean, default=False, server_default=text("false"), nullable=False)
+    origin_hub_id = Column(
+        Integer, ForeignKey("branches.id", ondelete="SET NULL", use_alter=True, name="fk_parcels_origin_hub"), nullable=True
+    )
+    dest_hub_id = Column(
+        Integer, ForeignKey("branches.id", ondelete="SET NULL", use_alter=True, name="fk_parcels_dest_hub"), nullable=True
+    )
+    sorted_by_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL", use_alter=True, name="fk_parcels_sorted_by"), nullable=True
+    )
+    sorted_at = Column(DateTime(timezone=True), nullable=True)
+    origin_received_by_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL", use_alter=True, name="fk_parcels_origin_received_by"), nullable=True
+    )
+    origin_received_at = Column(DateTime(timezone=True), nullable=True)
+    dest_received_by_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL", use_alter=True, name="fk_parcels_dest_received_by"), nullable=True
+    )
+    dest_received_at = Column(DateTime(timezone=True), nullable=True)
     qr_code_data = Column(Text, nullable=True)
     notes = Column(Text, nullable=True)
 

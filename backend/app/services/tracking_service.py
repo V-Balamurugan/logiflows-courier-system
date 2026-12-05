@@ -3,12 +3,16 @@ from typing import Optional, List
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
+from app.models.assignment import DeliveryAssignment
+from app.models.branch import Branch
+from app.models.organization import Organization
 from app.models.parcel import Parcel
 from app.models.proof_of_delivery import ProofOfDelivery
 from app.models.route import RouteStop
 from app.models.tracking import TrackingHistory
 from app.models.user import User
-from app.models.enums import ParcelStatus, RouteStopStatus, UserRole
+from app.models.enums import AssignmentStatus, ParcelStatus, RouteStopStatus, UserRole
+from app.services.identity_enrichment import format_public_agent_label
 from app.services.state_machine import ShipmentStateMachine
 from app.schemas.tracking import (
     TrackingUpdateRequest,
@@ -102,9 +106,35 @@ class TrackingService:
                 .first()
             )
 
+        org_id = parcel.current_owner_organization_id or parcel.booking_organization_id or (
+            parcel.origin_branch.organization_id if parcel.origin_branch else None
+        )
+        org_obj = db.query(Organization).filter(Organization.id == org_id).first() if org_id else None
+        curr_branch = (
+            db.query(Branch).filter(Branch.id == parcel.current_branch_id).first()
+            if parcel.current_branch_id
+            else parcel.origin_branch
+        )
+        active_assign = (
+            db.query(DeliveryAssignment)
+            .filter(
+                DeliveryAssignment.parcel_id == parcel.id,
+                DeliveryAssignment.status.in_([AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS]),
+            )
+            .order_by(DeliveryAssignment.id.desc())
+            .first()
+        )
+        agent_pub = format_public_agent_label(active_assign.employee if active_assign else None)
+
         return PublicTrackingResponse(
             tracking_number=parcel.tracking_number,
             status=parcel.delivery_status,
+            company_name=org_obj.name if org_obj else None,
+            origin_branch_name=parcel.origin_branch.branch_name if parcel.origin_branch else None,
+            dest_branch_name=parcel.dest_branch.branch_name if parcel.dest_branch else None,
+            current_branch_name=curr_branch.branch_name if curr_branch else None,
+            assigned_agent_name=agent_pub["name"] or driver_first_name,
+            assigned_agent_employee_code=agent_pub["employee_code"],
             origin_city=parcel.sender_city,
             destination_city=parcel.receiver_city,
             booking_date=parcel.booking_date,

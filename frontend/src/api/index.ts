@@ -336,6 +336,25 @@ export const parcelApi = {
     const res = await api.post<Parcel>(`/parcels/${trackingNumber}/cancel`, { cancellation_reason });
     return res.data;
   },
+  getBranchRecommendations: async (trackingNumber: string) => {
+    const res = await api.get(`/parcels/${encodeURIComponent(trackingNumber)}/branch-recommendations`);
+    return res.data;
+  },
+  review: async (
+    trackingNumber: string,
+    data: {
+      action: 'APPROVE' | 'REQUEST_CORRECTION' | 'REJECT';
+      origin_branch_id?: number;
+      dest_branch_id?: number;
+      origin_hub_id?: number;
+      dest_hub_id?: number;
+      confirm_shipment_plan?: boolean;
+      notes?: string;
+    },
+  ): Promise<Parcel> => {
+    const res = await api.post<Parcel>(`/parcels/${encodeURIComponent(trackingNumber)}/review`, data);
+    return res.data;
+  },
   downloadLabel: async (trackingNumber: string) => {
     const res = await api.get(`/parcels/${trackingNumber}/label`, {
       responseType: 'blob',
@@ -379,6 +398,21 @@ export const assignmentApi = {
   },
   getSuggestions: async (parcelId: number): Promise<DispatchSuggestionsResponse> => {
     const res = await api.get<DispatchSuggestionsResponse>(`/assignments/suggestions/${parcelId}`);
+    return res.data;
+  },
+  listEligibleAgents: async (params?: {
+    parcel_id?: number;
+    company_id?: number;
+    district?: string;
+    city?: string;
+    branch_id?: number;
+    role?: string;
+    availability?: string;
+    vehicle_type?: string;
+    max_distance_km?: number;
+    search?: string;
+  }) => {
+    const res = await api.get('/assignments/eligible-agents', { params });
     return res.data;
   },
 };
@@ -543,6 +577,7 @@ export const linehaulApi = {
     vehicle_id?: number;
     driver_id?: number;
     seal_number?: string;
+    planned_departure_at?: string;
     bag_ids?: number[];
     parcel_ids?: number[];
     notes?: string;
@@ -561,6 +596,10 @@ export const linehaulApi = {
     const res = await api.post<LinehaulManifest>(`/linehaul/manifests/${id}/seal`, {
       seal_number: seal_number || undefined,
     });
+    return res.data;
+  },
+  acceptManifest: async (id: number): Promise<LinehaulManifest> => {
+    const res = await api.post<LinehaulManifest>(`/linehaul/manifests/${id}/accept`);
     return res.data;
   },
   dispatchManifest: async (
@@ -1557,8 +1596,30 @@ export const deliveryConfirmationApi = {
 };
 
 export const lifecycleApi = {
+  getWorkflowMode: async () => {
+    const res = await api.get('/lifecycle/workflow-mode');
+    return res.data;
+  },
   getMyTasks: async () => {
     const res = await api.get('/lifecycle/agents/me/tasks');
+    return res.data;
+  },
+  acceptAssignment: async (assignmentId: number) => {
+    const res = await api.post(`/lifecycle/assignments/${assignmentId}/accept`);
+    return res.data;
+  },
+  declineAssignment: async (assignmentId: number, reason: string) => {
+    const res = await api.post(`/lifecycle/assignments/${assignmentId}/decline`, { reason });
+    return res.data;
+  },
+  getOperationsCenter: async (params?: {
+    company_id?: number;
+    branch_id?: number;
+    district?: string;
+    city?: string;
+    search?: string;
+  }) => {
+    const res = await api.get('/lifecycle/operations-center', { params });
     return res.data;
   },
   getParcelNextAction: async (trackingNumber: string) => {

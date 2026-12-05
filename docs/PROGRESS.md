@@ -1,8 +1,18 @@
 # LogiFlows — Master Development Progress Tracker
 
-**Last Updated:** December 4, 2026  
-**Current Phase:** End-to-End Automated Courier Lifecycle, Secure QR Custody & Receiver OTP Confirmation (`COMPLETE`)  
-**Active Branch:** `feature/automated-secure-courier-lifecycle`  
+**Last Updated:** December 5, 2026  
+**Current Phase:** Complete Manual-First Courier Workflow & Unified `Logi@123` Development Baseline (`COMPLETE`)  
+**Active Branch:** `feature/manual-first-courier-lifecycle`  
+
+### Manual-First Courier Workflow & Password Alignment Verification Evidence
+- `alembic upgrade head` & `alembic check` & PG16 offline SQL (`8b3c2d9e1a44:9c4d3e0f2b55`): **PASSED** (`No new upgrade operations detected.` at head `9c4d3e0f2b55`)
+- `pytest --cov=app --cov-fail-under=80 -q`: **PASSED** (`204 passed, 8 warnings in 274.23s`, `84.80%` total coverage across `23,791` statements), including [test_manual_courier_lifecycle.py](../backend/app/tests/test_manual_courier_lifecycle.py)
+- `vitest run --run`: **PASSED** (`67 passed` across `14` test files including [manualLifecycleUi.test.tsx](../frontend/src/tests/manualLifecycleUi.test.tsx))
+- `oxlint`, `tsc -b`, `vite build`: **PASSED** (`0` lint errors, clean TypeScript compile, built cleanly)
+- `npx playwright test --project="Desktop Chrome"`: **PASSED** (`29/29 passed in 6.0m` across `journeys.spec.ts`, `automated-lifecycle.spec.ts`, and [manual-lifecycle.spec.ts](../frontend/e2e/manual-lifecycle.spec.ts))
+- `pip-audit --local`, `npm audit --audit-level=high`, `docker compose config -q`: **PASSED** (`0` vulnerabilities, clean Compose config)
+- Development Password Alignment (`Logi@123`): `.\venv\Scripts\python.exe -m app.cli reset-demo-passwords --password Logi@123` -> updated `11484` account(s) in local dev DB (production-guarded)
+- Manual Workflow Specification: [MANUAL_COURIER_LIFECYCLE.md](MANUAL_COURIER_LIFECYCLE.md)
 
 ### End-to-End Automated Courier Lifecycle Verification Evidence
 - `alembic check` & PG16 Drift Resolution: **PASSED** (`No new upgrade operations detected.` at head `7ad1ede79338`; resolved legacy PG16 duplicate unique constraint drift on `agent_presences`, `pickup_requests`, `shipment_journeys`, offline PG16 DDL SQL validated)

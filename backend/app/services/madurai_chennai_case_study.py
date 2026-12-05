@@ -35,7 +35,7 @@ def _get_or_create_user(
         return u
     u = User(
         email=email,
-        hashed_password=get_password_hash("DemoPass@123"),
+        hashed_password=get_password_hash("Logi@123"),
         full_name=full_name,
         role=role,
         organization_id=org_id,

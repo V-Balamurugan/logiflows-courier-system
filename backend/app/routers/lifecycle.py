@@ -4,8 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.database.session import get_db
-from app.dependencies.auth_deps import require_branch_manager_or_higher as require_manager, require_staff
+from app.dependencies.auth_deps import require_branch_manager_or_higher as require_manager, require_staff, resolve_scoped_org_id
 from app.models.lifecycle import CustodyHandover
 from app.models.user import User
 from app.services.gpfd.dispatch_service import DispatchService
@@ -86,9 +87,74 @@ class VerifyItemLoadRequest(BaseModel):
     qr_payload: str = Field(..., min_length=3)
 
 
+class DeclineAssignmentRequest(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=255)
+
+
 class ResolveExceptionRequest(BaseModel):
     resolution_notes: str = Field(..., min_length=3, max_length=2000)
     status: str = "RESOLVED"
+
+
+@router.get("/workflow-mode", response_model=Dict[str, Any])
+def get_workflow_mode():
+    """Return active manual/automation workflow mode and subsystem feature flags."""
+    return {
+        "logistics_workflow_mode": (settings.LOGISTICS_WORKFLOW_MODE or "manual").lower(),
+        "is_manual_mode": settings.is_manual_mode,
+        "auto_pickup_assignment_enabled": bool(settings.AUTO_PICKUP_ASSIGNMENT_ENABLED),
+        "auto_last_mile_assignment_enabled": bool(settings.AUTO_LAST_MILE_ASSIGNMENT_ENABLED),
+        "auto_vehicle_allocation_enabled": bool(settings.AUTO_VEHICLE_ALLOCATION_ENABLED),
+        "auto_branch_selection_enabled": bool(settings.AUTO_BRANCH_SELECTION_ENABLED),
+        "route_optimization_enabled": bool(settings.ROUTE_OPTIMIZATION_ENABLED),
+        "live_tracking_enabled": bool(settings.LIVE_TRACKING_ENABLED),
+        "qr_verification_enabled": bool(settings.QR_VERIFICATION_ENABLED),
+        "notifications_enabled": bool(settings.NOTIFICATIONS_ENABLED),
+    }
+
+
+@router.post("/assignments/{assignment_id}/accept", response_model=Dict[str, Any])
+def accept_assignment(
+    assignment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Delivery agent explicitly accepts an assigned pickup or last-mile task."""
+    return LifecycleService.accept_assignment(db, current_user, assignment_id)
+
+
+@router.post("/assignments/{assignment_id}/decline", response_model=Dict[str, Any])
+def decline_assignment(
+    assignment_id: int,
+    payload: DeclineAssignmentRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Delivery agent declines before collection; returns parcel to manual queue without auto-reassignment."""
+    return LifecycleService.decline_assignment(db, current_user, assignment_id, payload.reason)
+
+
+@router.get("/operations-center", response_model=Dict[str, Any])
+def get_operations_center(
+    company_id: Optional[int] = Query(None),
+    branch_id: Optional[int] = Query(None),
+    district: Optional[str] = Query(None),
+    city: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_manager),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
+):
+    """Centralized manual operations center queues across all 12 lifecycle stages."""
+    return LifecycleService.get_operations_center(
+        db,
+        current_user,
+        company_id=company_id if company_id is not None else scoped_org_id,
+        branch_id=branch_id,
+        district=district,
+        city=city,
+        search=search,
+    )
 
 
 @router.get("/agents/me/tasks", response_model=Dict[str, Any])

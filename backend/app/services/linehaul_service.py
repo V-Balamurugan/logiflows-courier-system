@@ -54,6 +54,10 @@ from app.schemas.linehaul import (
     ManifestSealRequest,
 )
 from app.services.state_machine import ShipmentStateMachine
+from app.services.identity_enrichment import format_employee_identity
+from app.services.notification_service import NotificationService
+from app.services.audit_service import record_audit_log
+from app.utils.qr_security import generate_secure_qr_code
 
 
 class LinehaulService:
@@ -447,18 +451,36 @@ class LinehaulService:
 
     @staticmethod
     def to_manifest_response(manifest: LinehaulManifest) -> ManifestResponse:
+        driver_ident = format_employee_identity(manifest.driver)
+        allocator_ident = format_employee_identity(manifest.created_by)
         return ManifestResponse(
             id=manifest.id,
             organization_id=manifest.organization_id,
+            company_name=manifest.organization.name if manifest.organization else None,
             manifest_number=manifest.manifest_number,
             origin_branch_id=manifest.origin_branch_id,
             dest_branch_id=manifest.dest_branch_id,
             origin_branch_name=manifest.origin_branch.branch_name if manifest.origin_branch else None,
+            origin_branch_code=manifest.origin_branch.branch_code if manifest.origin_branch else None,
             dest_branch_name=manifest.dest_branch.branch_name if manifest.dest_branch else None,
+            dest_branch_code=manifest.dest_branch.branch_code if manifest.dest_branch else None,
             vehicle_id=manifest.vehicle_id,
             vehicle_number=manifest.vehicle.vehicle_number if manifest.vehicle else None,
+            vehicle_type=(
+                manifest.vehicle.vehicle_type.value
+                if manifest.vehicle and manifest.vehicle.vehicle_type
+                else None
+            ),
             driver_id=manifest.driver_id,
-            driver_name=manifest.driver.full_name if manifest.driver else None,
+            driver_name=driver_ident["name"],
+            driver_employee_code=driver_ident["employee_code"],
+            allocated_by_id=getattr(manifest, "allocated_by_id", None) or manifest.created_by_id,
+            allocated_by_name=allocator_ident["name"],
+            allocated_by_employee_code=allocator_ident["employee_code"],
+            loaded_by_id=getattr(manifest, "loaded_by_id", None),
+            driver_accepted_at=getattr(manifest, "driver_accepted_at", None),
+            planned_departure_at=getattr(manifest, "planned_departure_at", None),
+            qr_code_data=getattr(manifest, "qr_code_data", None),
             seal_number=manifest.seal_number,
             status=manifest.status,
             expected_parcel_count=manifest.expected_parcel_count,
@@ -741,6 +763,7 @@ class LinehaulService:
         manifest_number = LinehaulService._generate_unique_code(
             db, LinehaulManifest, LinehaulManifest.manifest_number, "LH"
         )
+        _, manifest_qr = generate_secure_qr_code(manifest_number)
         manifest = LinehaulManifest(
             organization_id=org_id,
             manifest_number=manifest_number,
@@ -752,6 +775,9 @@ class LinehaulService:
             status=ManifestStatus.DRAFT,
             notes=data.notes,
             created_by_id=current_user.id,
+            allocated_by_id=current_user.id,
+            planned_departure_at=data.planned_departure_at,
+            qr_code_data=manifest_qr,
         )
         db.add(manifest)
         db.flush()
@@ -785,6 +811,69 @@ class LinehaulService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail="One or more parcels are already assigned to an active manifest",
             )
+        if data.driver_id:
+            drv_user = db.query(User).filter(User.id == data.driver_id).first()
+            if drv_user:
+                NotificationService.send_in_app_to_user(
+                    db,
+                    drv_user,
+                    organization_id=manifest.organization_id,
+                    branch_id=origin.id,
+                    category="LINEHAUL",
+                    severity="INFO",
+                    title="New Transport Assignment",
+                    message_body=(
+                        f"Manifest {manifest.manifest_number}: {origin.branch_name} -> {dest.branch_name} "
+                        f"({manifest.expected_parcel_count} parcel(s), {manifest.total_weight_kg:.1f} kg)."
+                    ),
+                    template_id="TRANSPORT_MANIFEST_ASSIGNED",
+                    action_url="/driver",
+                    dedup_key=f"lh_asgn:{manifest.id}:{drv_user.id}",
+                )
+            db.commit()
+        db.refresh(manifest)
+        return LinehaulService.to_manifest_response(manifest)
+
+    @staticmethod
+    def accept_manifest(db: Session, current_user: User, manifest_id: int) -> ManifestResponse:
+        """Allow assigned transport driver (or manager) to explicitly accept a transport manifest."""
+        manifest = LinehaulService._get_manifest_scoped(db, current_user, manifest_id)
+        if current_user.role == UserRole.DELIVERY_AGENT and manifest.driver_id != current_user.id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the assigned transport driver can accept this manifest")
+        if manifest.status not in (ManifestStatus.DRAFT, ManifestStatus.SEALED):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Manifest cannot be accepted in '{manifest.status.value}' status",
+            )
+        now = datetime.now(timezone.utc)
+        manifest.driver_accepted_at = manifest.driver_accepted_at or now
+        if manifest.created_by_id and manifest.created_by_id != current_user.id:
+            driver_ident = format_employee_identity(current_user)
+            creator = db.query(User).filter(User.id == manifest.created_by_id).first()
+            if creator:
+                NotificationService.send_in_app_to_user(
+                    db,
+                    creator,
+                    organization_id=manifest.organization_id,
+                    branch_id=manifest.origin_branch_id,
+                    category="LINEHAUL",
+                    severity="INFO",
+                    title="Transport Manifest Accepted",
+                    message_body=f"Driver {driver_ident['display']} accepted manifest {manifest.manifest_number}.",
+                    template_id="TRANSPORT_MANIFEST_ACCEPTED",
+                    action_url="/linehaul",
+                    dedup_key=f"lh_acc:{manifest.id}",
+                )
+        record_audit_log(
+            db,
+            action="MANIFEST_ACCEPTED",
+            resource_type="LINEHAUL_MANIFEST",
+            resource_id=manifest.manifest_number,
+            actor=current_user,
+            organization_id=manifest.organization_id,
+            details={"driver_id": current_user.id},
+        )
+        db.commit()
         db.refresh(manifest)
         return LinehaulService.to_manifest_response(manifest)
 
@@ -962,7 +1051,19 @@ class LinehaulService:
         db: Session, current_user: User, manifest_id: int, req: ManifestDispatchRequest
     ) -> ManifestResponse:
         manifest = LinehaulService._get_manifest_scoped(db, current_user, manifest_id)
-        LinehaulService._assert_origin_operator(current_user, manifest.origin_branch_id)
+        if current_user.role == UserRole.DELIVERY_AGENT:
+            if manifest.driver_id != current_user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only the assigned transport driver or origin manager may start intercity transport",
+                )
+            if not getattr(manifest, "driver_accepted_at", None):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Accept the transport assignment before starting transportation",
+                )
+        else:
+            LinehaulService._assert_origin_operator(current_user, manifest.origin_branch_id)
         if manifest.status not in (ManifestStatus.DRAFT, ManifestStatus.SEALED):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -1043,6 +1144,7 @@ class LinehaulService:
                     branch_id=manifest.origin_branch_id,
                     source="LINEHAUL_DISPATCH",
                     commit=False,
+                    allow_system_transition=(current_user.role == UserRole.DELIVERY_AGENT),
                 )
                 item.scanned_out_at = now
                 broadcasts.append(
@@ -1236,6 +1338,8 @@ class LinehaulService:
                 item.is_active = False
                 item.scanned_in_at = now
                 item.scanned_in_by_id = current_user.id
+                parcel.dest_received_by_id = current_user.id
+                parcel.dest_received_at = now
                 received_count += 1
 
             for tn in sorted(damaged_set):

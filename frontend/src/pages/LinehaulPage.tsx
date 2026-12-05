@@ -55,10 +55,14 @@ export const LinehaulPage: React.FC = () => {
     vehicle_id: '',
     driver_id: '',
     seal_number: '',
+    planned_departure_at: '',
     bag_ids: [] as number[],
     parcel_ids: [] as number[],
     notes: '',
   });
+  const [loadingManifestTarget, setLoadingManifestTarget] = useState<LinehaulManifest | null>(null);
+  const [itemLoadScanInput, setItemLoadScanInput] = useState('');
+  const [itemLoadBusy, setItemLoadBusy] = useState(false);
 
   // Create Bag Modal
   const [bagModalOpen, setBagModalOpen] = useState(false);
@@ -118,16 +122,20 @@ export const LinehaulPage: React.FC = () => {
       setVehicles(vehData);
 
       if (isManager) {
-        const [bagData, discData, empData, parcelData] = await Promise.all([
+        const [bagData, discData, empData, originParcelData, sortedParcelData] = await Promise.all([
           linehaulApi.listBags(),
           linehaulApi.listDiscrepancies(),
           employeeApi.list(),
           parcelApi.list({ status: 'AT_ORIGIN_BRANCH' }),
+          parcelApi.list({ status: 'SORTED' }).catch(() => []),
         ]);
         setBags(bagData);
         setDiscrepancies(discData);
         setDrivers(empData.filter((e) => e.role === 'DELIVERY_AGENT' || e.role === 'BRANCH_MANAGER'));
-        setEligibleParcels(parcelData);
+        const merged = [...originParcelData, ...sortedParcelData].filter(
+          (p, idx, arr) => arr.findIndex((x) => x.id === p.id) === idx,
+        );
+        setEligibleParcels(merged);
       }
       setErrorMsg(null);
     } catch (err: any) {
@@ -155,6 +163,9 @@ export const LinehaulPage: React.FC = () => {
         vehicle_id: manifestForm.vehicle_id ? parseInt(manifestForm.vehicle_id, 10) : undefined,
         driver_id: manifestForm.driver_id ? parseInt(manifestForm.driver_id, 10) : undefined,
         seal_number: manifestForm.seal_number || undefined,
+        planned_departure_at: manifestForm.planned_departure_at
+          ? new Date(manifestForm.planned_departure_at).toISOString()
+          : undefined,
         bag_ids: manifestForm.bag_ids,
         parcel_ids: manifestForm.parcel_ids,
         notes: manifestForm.notes || undefined,
@@ -166,6 +177,7 @@ export const LinehaulPage: React.FC = () => {
         vehicle_id: '',
         driver_id: '',
         seal_number: '',
+        planned_departure_at: '',
         bag_ids: [],
         parcel_ids: [],
         notes: '',
@@ -506,8 +518,12 @@ export const LinehaulPage: React.FC = () => {
                     <tr key={m.id} className="hover:bg-[var(--bg)]/40 transition-colors">
                       <td className="py-4 px-6">
                         <p className="font-mono font-bold text-[var(--color-ink)]">{m.manifest_number}</p>
+                        {m.company_name && (
+                          <p className="text-[11px] font-semibold text-[var(--accent)]">{m.company_name}</p>
+                        )}
                         <p className="text-xs text-[var(--color-ink-3)]">
                           {new Date(m.created_at).toLocaleString()}
+                          {m.allocated_by_name ? ` · By ${m.allocated_by_name}` : ''}
                         </p>
                       </td>
                       <td className="py-4 px-6">
@@ -516,13 +532,25 @@ export const LinehaulPage: React.FC = () => {
                           <ArrowRightLeft className="w-3.5 h-3.5 text-[var(--color-ink-3)] shrink-0" />
                           <span>{m.dest_branch_name || `Branch #${m.dest_branch_id}`}</span>
                         </div>
+                        {m.planned_departure_at && (
+                          <p className="text-[11px] text-[var(--color-ink-3)] mt-0.5">
+                            Planned ETD: {new Date(m.planned_departure_at).toLocaleString()}
+                          </p>
+                        )}
                       </td>
                       <td className="py-4 px-6">
                         <p className="font-semibold text-[var(--color-ink)]">{m.vehicle_number || 'Unassigned'}</p>
                         <p className="text-xs text-[var(--color-ink-3)]">
                           {m.seal_number ? `Seal: ${m.seal_number}` : 'Unsealed'}
-                          {m.driver_name ? ` • ${m.driver_name}` : ''}
+                          {m.driver_name
+                            ? ` • ${m.driver_name}${m.driver_employee_code ? ` (${m.driver_employee_code})` : ''}`
+                            : ''}
                         </p>
+                        {m.driver_accepted_at && (
+                          <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-semibold">
+                            Driver Accepted
+                          </span>
+                        )}
                       </td>
                       <td className="py-4 px-6">
                         <p className="font-semibold text-[var(--color-ink)]">
@@ -537,26 +565,33 @@ export const LinehaulPage: React.FC = () => {
                       </td>
                       <td className="py-4 px-6 text-right">
                         <div className="flex items-center justify-end gap-2">
+                          {(m.status === 'DRAFT' || m.status === 'SEALED') &&
+                            m.driver_id === user?.id &&
+                            !m.driver_accepted_at && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await linehaulApi.acceptManifest(m.id);
+                                    showBanner(`Accepted linehaul run ${m.manifest_number}.`);
+                                    await loadData();
+                                  } catch (err: any) {
+                                    setErrorMsg(err?.response?.data?.detail || 'Failed to accept manifest');
+                                  }
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg bg-[#D4FF24] text-[#030407] hover:brightness-95 text-xs font-bold cursor-pointer"
+                              >
+                                Accept Run
+                              </button>
+                            )}
                           {(m.status === 'DRAFT' || m.status === 'SEALED') && m.items?.length > 0 && (
                             <button
                               type="button"
-                              onClick={async () => {
-                                const code = window.prompt(
-                                  `Scan/enter parcel QR to verify loading for ${m.manifest_number}:`,
-                                  m.items.find((x: any) => !x.loaded_verified)?.tracking_number || '',
-                                );
-                                if (!code) return;
-                                try {
-                                  const res = await lifecycleApi.verifyManifestItemLoad(m.id, code);
-                                  showBanner(
-                                    `Loaded item ${res.tracking_number} verified (${res.verified_count}/${res.total_expected}).`,
-                                  );
-                                  await loadData();
-                                } catch (err: any) {
-                                  setErrorMsg(err?.response?.data?.detail || 'Item load verification failed');
-                                }
+                              onClick={() => {
+                                setLoadingManifestTarget(m);
+                                setItemLoadScanInput('');
                               }}
-                              className="px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-semibold"
+                              className="px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-semibold cursor-pointer"
                             >
                               Verify Item QR ({m.items.filter((x: any) => x.loaded_verified).length}/{m.items.length})
                             </button>
@@ -831,7 +866,7 @@ export const LinehaulPage: React.FC = () => {
                 <option value="">Optional driver</option>
                 {drivers.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.full_name} ({d.role})
+                    {d.full_name} {d.employee_code ? `(${d.employee_code})` : `(${d.role})`}
                   </option>
                 ))}
               </select>
@@ -868,7 +903,7 @@ export const LinehaulPage: React.FC = () => {
               </div>
               <div>
                 <p className="text-xs font-bold text-[var(--color-ink)] mb-2">
-                  Loose Parcels AT_ORIGIN_BRANCH ({corridorEligibleParcels(manifestForm.origin_branch_id, manifestForm.dest_branch_id).length})
+                  Loose Parcels Ready at Origin ({corridorEligibleParcels(manifestForm.origin_branch_id, manifestForm.dest_branch_id).length})
                 </p>
                 <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
                   {corridorEligibleParcels(manifestForm.origin_branch_id, manifestForm.dest_branch_id).map((p) => {
@@ -895,16 +930,29 @@ export const LinehaulPage: React.FC = () => {
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Seal Number (Optional)</label>
-            <input
-              type="text"
-              placeholder="e.g. SEAL-LH-001"
-              value={manifestForm.seal_number}
-              onChange={(e) => setManifestForm({ ...manifestForm, seal_number: e.target.value })}
-              className="w-full px-3.5 py-2.5 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Seal Number (Optional)</label>
+              <input
+                type="text"
+                placeholder="e.g. SEAL-LH-001"
+                value={manifestForm.seal_number}
+                onChange={(e) => setManifestForm({ ...manifestForm, seal_number: e.target.value })}
+                className="w-full px-3.5 py-2.5 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--color-ink-2)] mb-1">Planned Departure (Optional)</label>
+              <input
+                type="datetime-local"
+                value={manifestForm.planned_departure_at}
+                onChange={(e) => setManifestForm({ ...manifestForm, planned_departure_at: e.target.value })}
+                className="w-full px-3.5 py-2.5 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-sm"
+              />
+            </div>
           </div>
+
+          {/* Itemized Parcel Loading Verification Modal rendered after manifest modal */}
 
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={() => setManifestModalOpen(false)} className="px-4 py-2 text-[var(--color-ink-2)] font-semibold text-sm">
@@ -1276,6 +1324,130 @@ export const LinehaulPage: React.FC = () => {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Itemized Parcel Loading QR Verification Modal */}
+      <Modal
+        isOpen={!!loadingManifestTarget}
+        onClose={() => setLoadingManifestTarget(null)}
+        title={`Itemized Loading Scan: ${loadingManifestTarget?.manifest_number || ''}`}
+        maxWidth="lg"
+      >
+        {loadingManifestTarget && (
+          <div className="space-y-4">
+            <div className="text-xs text-[var(--color-ink-2)] flex flex-wrap items-center justify-between gap-2 bg-[var(--color-paper-2)] p-3 rounded-xl border border-[var(--color-line)]">
+              <span>
+                Corridor: <strong>{loadingManifestTarget.origin_branch_name}</strong> →{' '}
+                <strong>{loadingManifestTarget.dest_branch_name}</strong>
+              </span>
+              <span className="font-mono font-bold">
+                Verified: {loadingManifestTarget.items.filter((i: any) => i.loaded_verified).length} /{' '}
+                {loadingManifestTarget.items.length}
+              </span>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!itemLoadScanInput.trim()) return;
+                setItemLoadBusy(true);
+                try {
+                  const res = await lifecycleApi.verifyManifestItemLoad(
+                    loadingManifestTarget.id,
+                    itemLoadScanInput.trim(),
+                  );
+                  showBanner(
+                    `Loaded item ${res.tracking_number} verified (${res.verified_count}/${res.total_expected}).`,
+                  );
+                  setItemLoadScanInput('');
+                  await loadData();
+                  const refreshed = await linehaulApi.listManifests();
+                  const updated = refreshed.find((m) => m.id === loadingManifestTarget.id) || null;
+                  setLoadingManifestTarget(updated);
+                } catch (err: any) {
+                  setErrorMsg(err?.response?.data?.detail || 'Item load verification failed');
+                } finally {
+                  setItemLoadBusy(false);
+                }
+              }}
+              className="flex gap-2"
+            >
+              <input
+                type="text"
+                value={itemLoadScanInput}
+                onChange={(e) => setItemLoadScanInput(e.target.value)}
+                placeholder="Scan parcel QR or enter tracking number..."
+                className="flex-1 px-3 py-2 bg-[var(--color-paper-2)] border border-[var(--color-line)] rounded-xl text-xs font-mono"
+              />
+              <button
+                type="submit"
+                disabled={itemLoadBusy || !itemLoadScanInput.trim()}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+              >
+                {itemLoadBusy ? 'Verifying...' : 'Scan & Load'}
+              </button>
+            </form>
+
+            <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-[var(--color-line)] rounded-xl">
+              {loadingManifestTarget.items.map((item: any) => (
+                <div
+                  key={item.id}
+                  className="p-3 flex items-center justify-between gap-2 bg-[var(--color-surface)] text-xs"
+                >
+                  <div>
+                    <p className="font-mono font-bold text-[var(--color-ink)]">{item.tracking_number}</p>
+                    <p className="text-[11px] text-[var(--color-ink-3)]">
+                      {item.weight_kg} kg {item.bag_code ? `• Bag ${item.bag_code}` : '• Loose'}
+                    </p>
+                  </div>
+                  {item.loaded_verified ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-semibold text-[11px]">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Loaded
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={itemLoadBusy}
+                      onClick={async () => {
+                        setItemLoadBusy(true);
+                        try {
+                          const res = await lifecycleApi.verifyManifestItemLoad(
+                            loadingManifestTarget.id,
+                            item.tracking_number,
+                          );
+                          showBanner(
+                            `Loaded item ${res.tracking_number} verified (${res.verified_count}/${res.total_expected}).`,
+                          );
+                          await loadData();
+                          const refreshed = await linehaulApi.listManifests();
+                          const updated = refreshed.find((m) => m.id === loadingManifestTarget.id) || null;
+                          setLoadingManifestTarget(updated);
+                        } catch (err: any) {
+                          setErrorMsg(err?.response?.data?.detail || 'Item load verification failed');
+                        } finally {
+                          setItemLoadBusy(false);
+                        }
+                      }}
+                      className="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold cursor-pointer"
+                    >
+                      Verify Load QR
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setLoadingManifestTarget(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

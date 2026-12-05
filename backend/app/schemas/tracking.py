@@ -73,6 +73,12 @@ class PublicTrackingMilestone(BaseModel):
 class PublicTrackingResponse(BaseModel):
     tracking_number: str
     status: ParcelStatus
+    company_name: Optional[str] = None
+    origin_branch_name: Optional[str] = None
+    dest_branch_name: Optional[str] = None
+    current_branch_name: Optional[str] = None
+    assigned_agent_name: Optional[str] = None
+    assigned_agent_employee_code: Optional[str] = None
     origin_city: str
     destination_city: str
     booking_date: datetime

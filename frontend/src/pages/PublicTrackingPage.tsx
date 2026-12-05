@@ -195,6 +195,15 @@ export const PublicTrackingPage: React.FC = () => {
               <h2 className="text-2xl font-black font-mono tracking-tight text-[var(--ink)] mt-1">
                 {data.tracking_number}
               </h2>
+              {(data.company_name || data.current_branch_name || data.assigned_agent_name) && (
+                <p className="text-xs text-[var(--ink-muted)] mt-1">
+                  {data.company_name ? <strong>{data.company_name}</strong> : null}
+                  {data.current_branch_name ? ` · Branch: ${data.current_branch_name}` : ''}
+                  {data.assigned_agent_name
+                    ? ` · Courier: ${data.assigned_agent_name}${data.assigned_agent_employee_code ? ` (${data.assigned_agent_employee_code})` : ''}`
+                    : ''}
+                </p>
+              )}
             </div>
             <div className="flex items-center gap-3">
               <StatusBadge status={data.status} size="md" />

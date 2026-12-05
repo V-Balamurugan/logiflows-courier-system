@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   Truck,
 } from 'lucide-react';
-import { deliveryConfirmationApi, lifecycleApi } from '../api';
+import { deliveryConfirmationApi, lifecycleApi, linehaulApi } from '../api';
 import { formatApiError } from '../api/client';
 import { Badge } from './Badge';
 import { LiveNavigationPanel } from './LiveNavigationPanel';
@@ -227,6 +227,9 @@ export const StageNextActionWorkspace: React.FC<StageNextActionWorkspaceProps> =
                     <p className="text-xs text-slate-600">{task.subtitle}</p>
                     <p className="text-[11px] text-slate-500 mt-1">
                       Parcel: {info.parcel_type || 'GENERAL'} · {info.weight_kg ?? '--'} kg · {info.service_type || 'STANDARD'}
+                      {info.company_name ? ` · ${info.company_name}` : ''}
+                      {info.assigned_agent_name ? ` · ${info.assigned_agent_name}${info.assigned_agent_employee_code ? ` (${info.assigned_agent_employee_code})` : ''}` : ''}
+                      {info.vehicle_number ? ` · Vehicle: ${info.vehicle_number}` : ''}
                       {nextDest?.label ? ` · Next Stage: ${nextDest.label}` : ''}
                     </p>
                   </div>
@@ -289,32 +292,78 @@ export const StageNextActionWorkspace: React.FC<StageNextActionWorkspaceProps> =
                   />
                 )}
 
-                {/* Stage 1: ASSIGNED -> Start Navigation to Sender */}
+                {/* Stage 1: ASSIGNED / ACCEPTED -> Accept / Decline / Start Navigation to Sender */}
                 {task.action_code === 'START_NAVIGATION_TO_SENDER' && (
                   <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs text-slate-600">
                       Sender: <strong>{info.sender_name}</strong> · {info.sender_address}, {info.sender_city}
                     </span>
-                    <button
-                      type="button"
-                      disabled={actionBusy === tn}
-                      onClick={() =>
-                        runStageAction(
-                          tn,
-                          () =>
-                            lifecycleApi.startPickupNavigation(tn, {
-                              latitude: currentCoords?.latitude,
-                              longitude: currentCoords?.longitude,
-                            }),
-                          () => `Navigation started to sender for ${tn}.`,
-                          'Could not start pickup navigation.',
-                        )
-                      }
-                      className="px-4 py-2 rounded-xl bg-[#030407] hover:bg-slate-900 text-[#D4FF24] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Navigation className="w-3.5 h-3.5" />
-                      {actionBusy === tn ? 'Starting Route...' : 'Start Navigation to Sender'}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {task.active_assignment_id && !task.assignment_accepted && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={actionBusy === tn}
+                            onClick={() =>
+                              runStageAction(
+                                tn,
+                                () => lifecycleApi.acceptAssignment(task.active_assignment_id),
+                                () => `Accepted pickup assignment for ${tn}.`,
+                                'Failed to accept assignment.',
+                              )
+                            }
+                            className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                          >
+                            Accept Assignment
+                          </button>
+                          <button
+                            type="button"
+                            disabled={actionBusy === tn}
+                            onClick={() => {
+                              const reason =
+                                (typeof window !== 'undefined' &&
+                                  window.prompt('Enter reason for declining this assignment:', 'Unable to reach sender within window')) ||
+                                '';
+                              if (!reason.trim()) return;
+                              runStageAction(
+                                tn,
+                                () => lifecycleApi.declineAssignment(task.active_assignment_id, reason.trim()),
+                                () => `Declined assignment for ${tn}. Returned to manual manager queue.`,
+                                'Failed to decline assignment.',
+                              );
+                            }}
+                            className="px-3 py-2 rounded-xl border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-semibold cursor-pointer"
+                          >
+                            Decline Assignment
+                          </button>
+                        </>
+                      )}
+                      {task.assignment_accepted && (
+                        <span className="px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-mono font-bold">
+                          Accepted
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        disabled={actionBusy === tn}
+                        onClick={() =>
+                          runStageAction(
+                            tn,
+                            () =>
+                              lifecycleApi.startPickupNavigation(tn, {
+                                latitude: currentCoords?.latitude,
+                                longitude: currentCoords?.longitude,
+                              }),
+                            () => `Navigation started to sender for ${tn}.`,
+                            'Could not start pickup navigation.',
+                          )
+                        }
+                        className="px-4 py-2 rounded-xl bg-[#030407] hover:bg-slate-900 text-[#D4FF24] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Navigation className="w-3.5 h-3.5" />
+                        {actionBusy === tn ? 'Starting Route...' : 'Start Navigation to Sender'}
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -691,17 +740,76 @@ export const StageNextActionWorkspace: React.FC<StageNextActionWorkspaceProps> =
           {linehaulTasks.map((m) => (
             <div key={m.manifest_id} className="p-4 rounded-xl border border-blue-200 bg-blue-50/40 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Truck className="w-4 h-4 text-[#1558C9]" />
                   <span className="font-mono font-bold text-xs text-slate-900">{m.manifest_number}</span>
                   <Badge status={m.status} />
+                  {m.company_name && (
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700">
+                      {m.company_name}
+                    </span>
+                  )}
                 </div>
-                <p className="text-xs text-slate-600 mt-1">
+                <p className="text-xs text-slate-700 mt-1">
                   {m.origin_branch_name || 'Origin'} → {m.dest_branch_name || 'Destination'} · Verified{' '}
                   {m.loaded_verified_count}/{m.expected_parcel_count} items
+                  {m.vehicle_number ? ` · Vehicle: ${m.vehicle_number}` : ''}
+                  {m.driver_name ? ` · Driver: ${m.driver_name}${m.driver_employee_code ? ` (${m.driver_employee_code})` : ''}` : ''}
                 </p>
               </div>
-              <span className="text-[11px] font-mono font-semibold text-[#1558C9]">{m.action}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                {!m.driver_accepted_at && m.status !== 'IN_TRANSIT' && m.status !== 'ARRIVED' && (
+                  <button
+                    type="button"
+                    disabled={actionBusy === m.manifest_number}
+                    onClick={() =>
+                      runStageAction(
+                        m.manifest_number,
+                        () => linehaulApi.acceptManifest(m.manifest_id),
+                        () => `Transport manifest ${m.manifest_number} accepted.`,
+                        'Failed to accept manifest.',
+                      )
+                    }
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Accept Transport Assignment
+                  </button>
+                )}
+                {m.driver_accepted_at && (m.status === 'DRAFT' || m.status === 'SEALED') && (
+                  <button
+                    type="button"
+                    disabled={actionBusy === m.manifest_number}
+                    onClick={() =>
+                      runStageAction(
+                        m.manifest_number,
+                        () => linehaulApi.dispatchManifest(m.manifest_id, {}),
+                        () => `Intercity transportation started for ${m.manifest_number}.`,
+                        'Failed to start intercity transportation.',
+                      )
+                    }
+                    className="px-3 py-1.5 rounded-lg bg-[#1558C9] hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Start Transportation to Destination Branch
+                  </button>
+                )}
+                {m.status === 'IN_TRANSIT' && (
+                  <button
+                    type="button"
+                    disabled={actionBusy === m.manifest_number}
+                    onClick={() =>
+                      runStageAction(
+                        m.manifest_number,
+                        () => linehaulApi.arriveManifest(m.manifest_id, { seal_intact: true }),
+                        () => `Marked arrived at destination branch for ${m.manifest_number}.`,
+                        'Failed to confirm branch arrival.',
+                      )
+                    }
+                    className="px-3 py-1.5 rounded-lg bg-[#030407] text-[#D4FF24] text-xs font-bold cursor-pointer"
+                  >
+                    I Have Reached the Destination Branch
+                  </button>
+                )}
+              </div>
             </div>
           ))}
         </div>

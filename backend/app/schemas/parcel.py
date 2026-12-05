@@ -53,6 +53,16 @@ class ParcelQuoteResponse(BaseModel):
 class ParcelCreate(BaseModel):
     origin_branch_id: int
     dest_branch_id: int
+    origin_hub_id: Optional[int] = None
+    dest_hub_id: Optional[int] = None
+    company_name: Optional[str] = None
+    company_code: Optional[str] = None
+    origin_branch_name: Optional[str] = None
+    origin_branch_code: Optional[str] = None
+    dest_branch_name: Optional[str] = None
+    dest_branch_code: Optional[str] = None
+    origin_hub_name: Optional[str] = None
+    dest_hub_name: Optional[str] = None
 
     sender_name: str = Field(..., min_length=2, max_length=255)
     sender_phone: str = Field(..., min_length=5, max_length=50)
@@ -128,6 +138,16 @@ class ParcelCancelRequest(BaseModel):
     cancellation_reason: str = Field(..., min_length=3, max_length=500)
 
 
+class ParcelReviewRequest(BaseModel):
+    action: str = Field(..., pattern="^(APPROVE|REQUEST_CORRECTION|REJECT)$")
+    origin_branch_id: Optional[int] = None
+    dest_branch_id: Optional[int] = None
+    origin_hub_id: Optional[int] = None
+    dest_hub_id: Optional[int] = None
+    confirm_shipment_plan: bool = True
+    notes: Optional[str] = Field(None, max_length=1000)
+
+
 class PaymentRecordRequest(BaseModel):
     amount: float = Field(..., gt=0, description="Payment transaction amount")
     payment_method: str = Field(..., min_length=2, max_length=50, description="Payment method: CARD, UPI, NET_BANKING, CASH")
@@ -153,6 +173,16 @@ class ParcelResponse(BaseModel):
     customer_id: Optional[int] = None
     origin_branch_id: int
     dest_branch_id: int
+    origin_hub_id: Optional[int] = None
+    dest_hub_id: Optional[int] = None
+    company_name: Optional[str] = None
+    company_code: Optional[str] = None
+    origin_branch_name: Optional[str] = None
+    origin_branch_code: Optional[str] = None
+    dest_branch_name: Optional[str] = None
+    dest_branch_code: Optional[str] = None
+    origin_hub_name: Optional[str] = None
+    dest_hub_name: Optional[str] = None
 
     sender_name: str
     sender_phone: str
@@ -161,6 +191,7 @@ class ParcelResponse(BaseModel):
     sender_city: str
     sender_state: str
     sender_pincode: str
+    sender_district: Optional[str] = None
 
     receiver_name: str
     receiver_phone: str
@@ -169,6 +200,7 @@ class ParcelResponse(BaseModel):
     receiver_city: str
     receiver_state: str
     receiver_pincode: str
+    receiver_district: Optional[str] = None
     origin_latitude: Optional[float] = None
     origin_longitude: Optional[float] = None
     dest_latitude: Optional[float] = None
@@ -194,6 +226,29 @@ class ParcelResponse(BaseModel):
     delivery_status: ParcelStatus
     direct_delivery_authorized: bool = False
     direct_delivery_reason: Optional[str] = None
+    review_status: str = "PENDING_REVIEW"
+    reviewed_by_id: Optional[int] = None
+    reviewed_by_name: Optional[str] = None
+    reviewed_by_employee_code: Optional[str] = None
+    reviewed_at: Optional[datetime] = None
+    approved_by_id: Optional[int] = None
+    approved_by_name: Optional[str] = None
+    approved_by_employee_code: Optional[str] = None
+    approved_at: Optional[datetime] = None
+    review_notes: Optional[str] = None
+    shipment_plan_confirmed: bool = False
+    sorted_by_id: Optional[int] = None
+    sorted_by_name: Optional[str] = None
+    sorted_by_employee_code: Optional[str] = None
+    sorted_at: Optional[datetime] = None
+    assigned_agent_id: Optional[int] = None
+    assigned_agent_name: Optional[str] = None
+    assigned_agent_employee_code: Optional[str] = None
+    assigned_vehicle_number: Optional[str] = None
+    assigned_vehicle_type: Optional[str] = None
+    active_assignment_id: Optional[int] = None
+    active_assignment_type: Optional[str] = None
+    active_assignment_stage: Optional[str] = None
     current_location: Optional[str] = None
     qr_code_data: Optional[str] = None
     notes: Optional[str] = None
@@ -219,6 +274,29 @@ class PublicParcelResponse(BaseModel):
     delivery_status: ParcelStatus
     direct_delivery_authorized: bool = False
     direct_delivery_reason: Optional[str] = None
+    review_status: str = "PENDING_REVIEW"
+    reviewed_by_id: Optional[int] = None
+    reviewed_by_name: Optional[str] = None
+    reviewed_by_employee_code: Optional[str] = None
+    reviewed_at: Optional[datetime] = None
+    approved_by_id: Optional[int] = None
+    approved_by_name: Optional[str] = None
+    approved_by_employee_code: Optional[str] = None
+    approved_at: Optional[datetime] = None
+    review_notes: Optional[str] = None
+    shipment_plan_confirmed: bool = False
+    sorted_by_id: Optional[int] = None
+    sorted_by_name: Optional[str] = None
+    sorted_by_employee_code: Optional[str] = None
+    sorted_at: Optional[datetime] = None
+    assigned_agent_id: Optional[int] = None
+    assigned_agent_name: Optional[str] = None
+    assigned_agent_employee_code: Optional[str] = None
+    assigned_vehicle_number: Optional[str] = None
+    assigned_vehicle_type: Optional[str] = None
+    active_assignment_id: Optional[int] = None
+    active_assignment_type: Optional[str] = None
+    active_assignment_stage: Optional[str] = None
     current_location: Optional[str] = None
     booking_date: datetime
     expected_delivery_date: Optional[datetime] = None

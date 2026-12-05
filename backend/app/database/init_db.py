@@ -106,7 +106,7 @@ def init_db(db: Session) -> None:
     env_lower = (settings.ENVIRONMENT or "").strip().lower()
     admin = db.query(User).filter(User.role == UserRole.SUPER_ADMIN).first()
     if not admin and (
-        env_lower != "production" or settings.FIRST_SUPERADMIN_PASSWORD != "SuperAdmin@LogiFlows2026!"
+        env_lower != "production" or settings.FIRST_SUPERADMIN_PASSWORD != "Logi@123"
     ):
         admin = User(
             email=settings.FIRST_SUPERADMIN_EMAIL.lower(),
@@ -125,7 +125,7 @@ def init_db(db: Session) -> None:
         if not org_admin:
             org_admin = User(
                 email="orgadmin@logiflows.com",
-                hashed_password=get_password_hash("OrgAdmin@123"),
+                hashed_password=get_password_hash("Logi@123"),
                 full_name="Vikram Sethi (Org Admin)",
                 phone="+91 98765 11111",
                 role=UserRole.ORG_ADMIN,
@@ -139,7 +139,7 @@ def init_db(db: Session) -> None:
         if not bm:
             bm = User(
                 email="manager.mumbai@logiflows.com",
-                hashed_password=get_password_hash("Manager@123"),
+                hashed_password=get_password_hash("Logi@123"),
                 full_name="Priya Sharma (Mumbai Manager)",
                 phone="+91 98765 22222",
                 role=UserRole.BRANCH_MANAGER,
@@ -154,7 +154,7 @@ def init_db(db: Session) -> None:
         if not agent:
             agent = User(
                 email="agent.rahul@logiflows.com",
-                hashed_password=get_password_hash("Agent@123"),
+                hashed_password=get_password_hash("Logi@123"),
                 full_name="Rahul Verma (Delivery Agent)",
                 phone="+91 98765 33333",
                 role=UserRole.DELIVERY_AGENT,
@@ -169,7 +169,7 @@ def init_db(db: Session) -> None:
         if not cust:
             cust = User(
                 email="customer@example.com",
-                hashed_password=get_password_hash("Customer@123"),
+                hashed_password=get_password_hash("Logi@123"),
                 full_name="Ananya Rao (Retail Customer)",
                 phone="+91 98765 44444",
                 role=UserRole.CUSTOMER,

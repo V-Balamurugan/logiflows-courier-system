@@ -25,3 +25,11 @@ cd backend
 ## Accessing Credentials Locally
 Authorized developers inspect `artifacts/private/demo_credentials.csv` with columns:
 `employee_id, employee_name, organization_name, organization_code, branch_name, hub_name, role, email, initial_password, login_path`.
+
+## Unified Development Baseline Password (`Logi@123`)
+In local/development environments (`ENVIRONMENT != production`), all seeded baseline persona accounts (`superadmin@logiflows.com`, `orgadmin@logiflows.com`, `manager.mumbai@logiflows.com`, `agent.rahul@logiflows.com`, `customer@example.com`), demo seed services, and quick-login presets use `Logi@123`. To synchronize existing local development accounts at any time:
+```powershell
+cd backend
+.\venv\Scripts\python.exe -m app.cli reset-demo-passwords --password Logi@123
+```
+*(Blocked in `ENVIRONMENT=production` by fail-fast environment guards.)*

@@ -40,12 +40,24 @@ from app.routers import (
 
 
 async def _dispatch_worker_loop(stop_event: asyncio.Event):
+    from app.models.auto_dispatch import DispatchPolicy
     from app.services.gpfd.worker import DispatchWorker
+
     poll_s = max(0.5, float(settings.DISPATCH_WORKER_POLL_SECONDS or 1.0))
     while not stop_event.is_set():
         db = SessionLocal()
         try:
-            DispatchWorker.run_once(db, max_jobs=20)
+            # In manual-first mode, skip background auto-dispatch unless an org opted in
+            should_run = (not settings.is_manual_mode) or settings.AUTO_PICKUP_ASSIGNMENT_ENABLED
+            if not should_run:
+                should_run = (
+                    db.query(DispatchPolicy.id)
+                    .filter(DispatchPolicy.auto_dispatch_enabled == True)
+                    .first()
+                    is not None
+                )
+            if should_run:
+                DispatchWorker.run_once(db, max_jobs=20)
         except Exception:
             pass
         finally:

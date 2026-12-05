@@ -75,9 +75,22 @@ class AssignmentResponse(BaseModel):
 
     # Additional info populated in response
     employee_name: Optional[str] = None
+    employee_code: Optional[str] = None
+    employee_availability: Optional[str] = None
+    company_name: Optional[str] = None
+    branch_name: Optional[str] = None
+    branch_code: Optional[str] = None
+    assigned_by_id: Optional[int] = None
+    assigned_by_name: Optional[str] = None
+    assigned_by_employee_code: Optional[str] = None
+    workflow_stage: Optional[str] = None
+    accepted_at: Optional[datetime] = None
+    declined_at: Optional[datetime] = None
+    decline_reason: Optional[str] = None
     tracking_number: Optional[str] = None
     parcel_status: Optional[str] = None
     vehicle_number: Optional[str] = None
+    vehicle_type: Optional[str] = None
 
     class Config:
         from_attributes = True
