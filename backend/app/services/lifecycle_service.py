@@ -110,7 +110,7 @@ class LifecycleService:
         current_user: User,
         parcel: Parcel,
         *,
-        assignment_types: Tuple[AssignmentType, ...],
+        assignment_types: tuple[AssignmentType, ...],
         lock: bool = False,
     ) -> Optional[DeliveryAssignment]:
         q = db.query(DeliveryAssignment).filter(

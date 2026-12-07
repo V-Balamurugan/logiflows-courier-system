@@ -1,7 +1,12 @@
 # Build stage
-FROM node:20-alpine AS build
+FROM node:22-alpine AS build
 
 WORKDIR /app
+
+ARG VITE_ENABLE_DEMO_CREDENTIALS=false
+ARG VITE_ENABLE_DEMO_FEATURES=false
+ENV VITE_ENABLE_DEMO_CREDENTIALS=${VITE_ENABLE_DEMO_CREDENTIALS}
+ENV VITE_ENABLE_DEMO_FEATURES=${VITE_ENABLE_DEMO_FEATURES}
 
 COPY package*.json ./
 RUN npm ci
@@ -12,10 +17,7 @@ RUN npm run build
 # Production Nginx stage
 FROM nginx:1.27-alpine
 
-# Remove default nginx html files
 RUN rm -rf /usr/share/nginx/html/*
-
-# Copy built SPA artifacts
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 

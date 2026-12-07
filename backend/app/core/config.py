@@ -1,4 +1,4 @@
-from typing import List, Union
+from typing import List, Optional, Union
 from pydantic import AnyHttpUrl, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 import json
@@ -6,8 +6,11 @@ import json
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "LogiFlows Courier Management System"
+    SERVICE_NAME: str = "logiflows-backend"
+    LOG_LEVEL: str = "INFO"
     API_V1_STR: str = "/api/v1"
     ENVIRONMENT: str = "development"
+    ALLOWED_HOSTS: str = "*"
     
     SECRET_KEY: str = "logiflows-production-super-secret-key-32-chars-minimum-needed-for-jwt-signing"
     ALGORITHM: str = "HS256"
@@ -29,6 +32,13 @@ class Settings(BaseSettings):
     
     RATE_LIMIT_MAX_REQUESTS: int = 100
     RATE_LIMIT_WINDOW_SECONDS: int = 60
+    RATE_LIMIT_REDIS_ENABLED: bool = True
+    LOGIN_MAX_FAILED_ATTEMPTS: int = 10
+    LOGIN_LOCKOUT_SECONDS: int = 300
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 20
+    DB_POOL_RECYCLE_SECONDS: int = 1800
+    GPS_RETENTION_DAYS: int = 90
 
     # Routing & Map Integration (Phase 15)
     ROUTING_PROVIDER: str = "local"  # "local" | "openrouteservice" | "osrm"
@@ -56,16 +66,55 @@ class Settings(BaseSettings):
     DELIVERY_OTP_MAX_ATTEMPTS: int = 5
     DELIVERY_OTP_RESEND_COOLDOWN_SECONDS: int = 30
 
-    # Manual-First Operational Mode & Feature Gates (§3)
+    # Manual-First Operational Mode & Feature Gates (§3 / §32)
     LOGISTICS_WORKFLOW_MODE: str = "manual"  # "manual" | "auto"
     AUTO_PICKUP_ASSIGNMENT_ENABLED: bool = False
     AUTO_LAST_MILE_ASSIGNMENT_ENABLED: bool = False
     AUTO_VEHICLE_ALLOCATION_ENABLED: bool = False
     AUTO_BRANCH_SELECTION_ENABLED: bool = False
+    DEMO_FEATURES_ENABLED: Optional[bool] = None
+    EXPOSE_TEST_OTP: bool = False
+    SIMULATED_GPS_ALLOWED: Optional[bool] = None
+    EXPOSE_API_DOCS: Optional[bool] = None
+    EXTERNAL_COURIER_INTEGRATIONS_ENABLED: bool = True
+    EMAIL_NOTIFICATIONS_ENABLED: bool = False
+    SMS_NOTIFICATIONS_ENABLED: bool = False
+    N8N_ENABLED: bool = False
+    INTELLIGENT_ETA_ENABLED: bool = True
     ROUTE_OPTIMIZATION_ENABLED: bool = True
     LIVE_TRACKING_ENABLED: bool = True
     QR_VERIFICATION_ENABLED: bool = True
     NOTIFICATIONS_ENABLED: bool = True
+
+    @property
+    def is_production(self) -> bool:
+        return (self.ENVIRONMENT or "").strip().lower() == "production"
+
+    @property
+    def is_staging(self) -> bool:
+        return (self.ENVIRONMENT or "").strip().lower() == "staging"
+
+    @property
+    def demo_features_active(self) -> bool:
+        if self.is_production:
+            return False
+        if self.DEMO_FEATURES_ENABLED is not None:
+            return bool(self.DEMO_FEATURES_ENABLED)
+        return (self.ENVIRONMENT or "").strip().lower() in {"development", "test"}
+
+    @property
+    def simulated_gps_permitted(self) -> bool:
+        if self.is_production:
+            return False
+        if self.SIMULATED_GPS_ALLOWED is not None:
+            return bool(self.SIMULATED_GPS_ALLOWED)
+        return self.demo_features_active
+
+    @property
+    def api_docs_enabled(self) -> bool:
+        if self.EXPOSE_API_DOCS is not None:
+            return bool(self.EXPOSE_API_DOCS)
+        return not self.is_production
 
     @property
     def is_manual_mode(self) -> bool:
@@ -138,6 +187,19 @@ class Settings(BaseSettings):
                 raise ValueError("Production environment does not allow wildcard '*' in CORS_ORIGINS.")
             if self.DATABASE_URL.startswith("sqlite"):
                 raise ValueError("Production environment requires PostgreSQL; SQLite is not allowed.")
+            if "logiflows_pass" in self.DATABASE_URL or "<" in self.DATABASE_URL:
+                raise ValueError("Production DATABASE_URL cannot use default or placeholder credentials.")
+            if self.EXPOSE_TEST_OTP:
+                raise ValueError("EXPOSE_TEST_OTP must be disabled in production.")
+            if self.DEMO_FEATURES_ENABLED is True:
+                raise ValueError("DEMO_FEATURES_ENABLED must be disabled in production.")
+            if self.SIMULATED_GPS_ALLOWED is True:
+                raise ValueError("SIMULATED_GPS_ALLOWED must be disabled in production.")
+        elif env == "staging":
+            if self.DATABASE_URL.startswith("sqlite"):
+                raise ValueError("Staging environment requires PostgreSQL; SQLite is not allowed.")
+            if not self.SECRET_KEY or "<" in self.SECRET_KEY or len(self.SECRET_KEY) < 32:
+                raise ValueError("Staging environment requires an explicit SECRET_KEY >= 32 characters.")
         return self
 
 

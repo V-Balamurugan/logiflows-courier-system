@@ -79,12 +79,17 @@ class NotificationService:
             with db.begin_nested():
                 db.add(record)
                 db.flush()
+            safe_body = (
+                "[REDACTED_OTP_NOTIFICATION]"
+                if category == "DELIVERY_OTP" or "OTP is " in (message_body or "")
+                else message_body
+            )
             logger.info(
                 "[%s %s] To: %s | Message: %s",
                 provider.value,
                 channel.value,
                 target_user_id or recipient_phone or recipient_email,
-                message_body,
+                safe_body,
             )
         except IntegrityError:
             if dedup_key:

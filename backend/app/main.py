@@ -1,15 +1,23 @@
 from contextlib import asynccontextmanager
 import asyncio
+import logging
 import sys
-from fastapi import FastAPI, Depends, Response, status
+import time
+import uuid
+from fastapi import FastAPI, Depends, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
 from app.core.config import settings
+from app.core.logging_config import configure_structured_logging
 from app.database.session import engine, Base, SessionLocal, get_db
 from app.database.init_db import init_db
 from app.middleware.rate_limit import RateLimitMiddleware
+from app.services.broadcaster import route_event_broadcaster
+
+configure_structured_logging()
+access_logger = logging.getLogger("logiflows.access")
 from app.routers import (
     auth,
     organizations,
@@ -74,30 +82,73 @@ async def lifespan(app: FastAPI):
     # Demo seeding is executed via CLI: python -m app.cli seed-demo
     stop_event = asyncio.Event()
     worker_task = None
+    redis_listener_task = None
     env_mode = (settings.ENVIRONMENT or "").strip().lower()
     if settings.DISPATCH_ENABLE_BACKGROUND_WORKER and env_mode != "test" and "pytest" not in sys.modules:
         worker_task = asyncio.create_task(_dispatch_worker_loop(stop_event))
+    if settings.REDIS_URL and env_mode != "test" and "pytest" not in sys.modules:
+        redis_listener_task = asyncio.create_task(route_event_broadcaster.start_redis_listener(stop_event))
     try:
         yield
     finally:
         stop_event.set()
-        if worker_task is not None:
-            worker_task.cancel()
-            try:
-                await worker_task
-            except asyncio.CancelledError:
-                pass
+        for task in (worker_task, redis_listener_task):
+            if task is not None:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
 
 
+docs_enabled = settings.api_docs_enabled
 app = FastAPI(
     title=settings.PROJECT_NAME,
     description="Enterprise Courier & Logistics Management System API supporting multi-tenant organizations, parcel booking, QR custody, fleet management, and real-time shipment tracking.",
     version="1.0.0",
     lifespan=lifespan,
-    openapi_url=f"{settings.API_V1_STR}/openapi.json",
-    docs_url="/docs",
-    redoc_url="/redoc"
+    openapi_url=f"{settings.API_V1_STR}/openapi.json" if docs_enabled else None,
+    docs_url="/docs" if docs_enabled else None,
+    redoc_url="/redoc" if docs_enabled else None,
 )
+
+
+@app.middleware("http")
+async def structured_request_logging_middleware(request: Request, call_next):
+    request_id = request.headers.get("X-Request-Id") or uuid.uuid4().hex[:16]
+    t0 = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        dur_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        access_logger.error(
+            "Unhandled API error",
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                "path": request.url.path,
+                "status_code": 500,
+                "duration_ms": dur_ms,
+            },
+        )
+        raise
+    dur_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    response.headers["X-Request-Id"] = request_id
+    access_logger.info(
+        "%s %s -> %s (%.1f ms)",
+        request.method,
+        request.url.path,
+        response.status_code,
+        dur_ms,
+        extra={
+            "request_id": request_id,
+            "method": request.method,
+            "path": request.url.path,
+            "status_code": response.status_code,
+            "duration_ms": dur_ms,
+        },
+    )
+    return response
 
 # Rate Limiting Middleware
 app.add_middleware(
@@ -150,23 +201,58 @@ def root_status():
         "status": "online",
         "service": settings.PROJECT_NAME,
         "version": "1.0.0",
-        "docs_url": "/docs"
+        "docs_url": "/docs" if settings.api_docs_enabled else None,
     }
 
 
 @app.get("/health", tags=["Health"])
 def health_check(response: Response, db: Session = Depends(get_db)):
-    """Active deep health check validating database connectivity."""
+    """Active health check validating database connectivity without leaking secrets."""
     db_status = "connected"
     try:
         db.execute(text("SELECT 1"))
-    except Exception as e:
-        db_status = f"unhealthy: {str(e)}"
+    except Exception:
+        db_status = "unavailable"
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
 
     return {
         "status": "healthy" if db_status == "connected" else "degraded",
-        "service": settings.PROJECT_NAME,
+        "service": settings.SERVICE_NAME,
         "database": db_status,
-        "environment": settings.ENVIRONMENT
+        "environment": settings.ENVIRONMENT,
+        "workflow_mode": "manual" if settings.is_manual_mode else "auto",
+    }
+
+
+@app.get("/ready", tags=["Health"])
+def readiness_check(response: Response, db: Session = Depends(get_db)):
+    """Readiness probe verifying PostgreSQL/SQLite connectivity, migration revision, and Redis if configured."""
+    db_ok = False
+    migration_rev = None
+    redis_status = "not_configured"
+    try:
+        db.execute(text("SELECT 1"))
+        db_ok = True
+        row = db.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).first()
+        migration_rev = row[0] if row else "uninitialized"
+    except Exception:
+        db_ok = False
+
+    if settings.REDIS_URL:
+        try:
+            import redis as sync_redis
+
+            rc = sync_redis.from_url(settings.REDIS_URL, socket_timeout=1.0)
+            redis_status = "connected" if rc.ping() else "unavailable"
+        except Exception:
+            redis_status = "unavailable"
+
+    ready = db_ok and (redis_status in {"not_configured", "connected"})
+    if not ready:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return {
+        "ready": ready,
+        "database": "connected" if db_ok else "unavailable",
+        "alembic_revision": migration_rev,
+        "redis": redis_status,
     }

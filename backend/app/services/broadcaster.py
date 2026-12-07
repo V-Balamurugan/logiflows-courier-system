@@ -16,13 +16,27 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 try:
+    import redis as sync_redis
     import redis.asyncio as aioredis
 except ImportError:
+    sync_redis = None
     aioredis = None
 
 # Stream Token Expiration
 STREAM_TOKEN_TTL_SECONDS = 60
 _in_memory_stream_tokens: Dict[str, Dict[str, Any]] = {}
+_sync_redis_client: Optional[Any] = None
+
+
+def _get_sync_redis_for_tokens():
+    global _sync_redis_client
+    if _sync_redis_client is None and settings.REDIS_URL and sync_redis is not None:
+        try:
+            _sync_redis_client = sync_redis.from_url(settings.REDIS_URL, decode_responses=True, socket_timeout=1.5)
+        except Exception as e:
+            logger.debug("Redis unavailable for stream tokens: %s", e)
+            _sync_redis_client = None
+    return _sync_redis_client
 
 
 def create_stream_token(
@@ -41,6 +55,13 @@ def create_stream_token(
         "branch_id": branch_id,
         "expires_at": now + STREAM_TOKEN_TTL_SECONDS,
     }
+    rc = _get_sync_redis_for_tokens()
+    if rc:
+        try:
+            rc.set(f"logiflows:stream_token:{token}", json.dumps(payload), ex=STREAM_TOKEN_TTL_SECONDS)
+            return token
+        except Exception as e:
+            logger.debug("Falling back to in-memory stream token: %s", e)
     _in_memory_stream_tokens[token] = payload
     return token
 
@@ -50,8 +71,20 @@ def verify_and_consume_stream_token(token: str) -> Optional[Dict[str, Any]]:
     if not token or not token.startswith("st_"):
         return None
 
-    # Clean expired tokens lazily
     now = time.time()
+    rc = _get_sync_redis_for_tokens()
+    if rc:
+        try:
+            raw = rc.getdel(f"logiflows:stream_token:{token}")
+            if raw:
+                payload = json.loads(raw)
+                if payload.get("expires_at", 0) >= now:
+                    return payload
+                return None
+        except Exception:
+            pass
+
+    # Clean expired local tokens lazily
     for k in list(_in_memory_stream_tokens.keys()):
         if _in_memory_stream_tokens[k].get("expires_at", 0) < now:
             _in_memory_stream_tokens.pop(k, None)
@@ -301,6 +334,72 @@ class RouteEventBroadcaster:
                     await r.publish(f"logiflows:events:route:{route_key}", msg)
         except Exception as e:
             logger.debug("Redis publish failed: %s", e)
+
+    def _deliver_local_fleet_or_route(self, channel: str, msg_raw: str) -> None:
+        try:
+            payload = json.loads(msg_raw)
+        except Exception:
+            return
+        if channel.startswith("logiflows:events:user:"):
+            try:
+                uid = int(channel.rsplit(":", 1)[1])
+            except ValueError:
+                return
+            for q in list(self._user_subscribers.get(uid, ())):
+                try:
+                    q.put_nowait(payload)
+                except Exception:
+                    pass
+        elif channel.startswith("logiflows:events:fleet:"):
+            try:
+                oid = int(channel.rsplit(":", 1)[1])
+            except ValueError:
+                return
+            for q in list(self._fleet_subscribers.get(oid, ())):
+                try:
+                    q.put_nowait(payload)
+                except Exception:
+                    pass
+        elif channel.startswith("logiflows:events:route:"):
+            rkey = channel.rsplit(":", 1)[1].strip().upper()
+            for q in list(self._route_subscribers.get(rkey, ())):
+                try:
+                    q.put_nowait(payload)
+                except Exception:
+                    pass
+
+    async def start_redis_listener(self, stop_event: asyncio.Event) -> None:
+        """Subscribe across instances via Redis Pub/Sub so SSE feeds stay synchronized."""
+        if not settings.REDIS_URL or not aioredis:
+            return
+        while not stop_event.is_set():
+            pubsub = None
+            try:
+                r = await self.get_redis_client()
+                if not r:
+                    await asyncio.sleep(2.0)
+                    continue
+                pubsub = r.pubsub()
+                await pubsub.psubscribe(
+                    "logiflows:events:user:*",
+                    "logiflows:events:fleet:*",
+                    "logiflows:events:route:*",
+                )
+                while not stop_event.is_set():
+                    message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+                    if message and message.get("type") == "pmessage":
+                        self._deliver_local_fleet_or_route(str(message.get("channel", "")), str(message.get("data", "")))
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                logger.warning("Redis SSE listener reconnect after error: %s", e)
+                await asyncio.sleep(2.0)
+            finally:
+                if pubsub is not None:
+                    try:
+                        await pubsub.close()
+                    except Exception:
+                        pass
 
 
 route_event_broadcaster = RouteEventBroadcaster()

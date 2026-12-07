@@ -351,7 +351,8 @@ export const GpfdAgentDispatchPanel: React.FC<GpfdAgentDispatchPanelProps> = ({ 
           </div>
         </div>
 
-        {/* GPS Presence & Explicit Demonstration GPS Tool */}
+        {/* GPS Presence & Explicit Demonstration GPS Tool (hidden in strict prod builds) */}
+        {(import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_FEATURES === 'true') && (
         <form onSubmit={handleSubmitDemoCoords} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end pt-2 border-t border-[var(--color-line)] text-[11px]">
           <div className="sm:col-span-4">
             <label className="block text-[10px] font-mono uppercase text-slate-500 mb-1">
@@ -390,6 +391,7 @@ export const GpfdAgentDispatchPanel: React.FC<GpfdAgentDispatchPanelProps> = ({ 
             </button>
           </div>
         </form>
+        )}
 
         {presence?.stats && (
           <div className="flex flex-wrap gap-3 text-[11px] font-mono text-slate-600 pt-1">

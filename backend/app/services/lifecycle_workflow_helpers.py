@@ -6,7 +6,7 @@ import json
 import secrets
 from typing import Any, Dict, List, Optional, Tuple
 from fastapi import HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models.assignment import DeliveryAssignment
 from app.models.auto_dispatch import DispatchPolicy
@@ -678,7 +678,15 @@ def build_operations_center_queues(
         current_user.branch_id if current_user.role == UserRole.BRANCH_MANAGER and current_user.branch_id else None
     )
 
-    p_q = db.query(Parcel)
+    p_q = (
+        db.query(Parcel)
+        .options(selectinload(Parcel.origin_branch), selectinload(Parcel.dest_branch))
+        .filter(
+            Parcel.delivery_status.notin_(
+                [ParcelStatus.DELIVERED, ParcelStatus.CANCELLED, ParcelStatus.RETURNED_TO_SENDER]
+            )
+        )
+    )
     if eff_org is not None:
         p_q = p_q.filter(
             (Parcel.booking_organization_id == eff_org) | (Parcel.current_owner_organization_id == eff_org)
@@ -710,6 +718,7 @@ def build_operations_center_queues(
     if pids:
         for a in (
             db.query(DeliveryAssignment)
+            .options(joinedload(DeliveryAssignment.employee), joinedload(DeliveryAssignment.vehicle))
             .filter(
                 DeliveryAssignment.parcel_id.in_(pids),
                 DeliveryAssignment.status.in_([AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS]),
@@ -718,11 +727,29 @@ def build_operations_center_queues(
         ):
             active_assigns[a.parcel_id] = a
 
-    active_manifest_pids = {
-        row[0]
-        for row in db.query(LinehaulManifestItem.parcel_id).filter(LinehaulManifestItem.is_active == True).all()
+    active_manifest_pids = set()
+    if pids:
+        active_manifest_pids = {
+            row[0]
+            for row in db.query(LinehaulManifestItem.parcel_id)
+            .filter(LinehaulManifestItem.parcel_id.in_(pids), LinehaulManifestItem.is_active == True)
+            .all()
+        }
+    referenced_org_ids = {
+        oid
+        for p in parcels
+        for oid in (
+            p.current_owner_organization_id,
+            p.booking_organization_id,
+            p.origin_branch.organization_id if p.origin_branch else None,
+        )
+        if oid
     }
-    org_map = {o.id: o for o in db.query(Organization).all()}
+    org_map = (
+        {o.id: o for o in db.query(Organization).filter(Organization.id.in_(referenced_org_ids)).all()}
+        if referenced_org_ids
+        else {}
+    )
 
     def _p_card(p: Parcel, next_stage: str) -> Dict[str, Any]:
         orig_org_id = p.current_owner_organization_id or p.booking_organization_id or (
@@ -779,7 +806,15 @@ def build_operations_center_queues(
         if p.delivery_status == ParcelStatus.OUT_FOR_DELIVERY
     ]
 
-    ho_q = db.query(CustodyHandover).filter(CustodyHandover.status == "INITIATED")
+    ho_q = (
+        db.query(CustodyHandover)
+        .options(
+            joinedload(CustodyHandover.parcel),
+            joinedload(CustodyHandover.branch),
+            joinedload(CustodyHandover.initiated_by),
+        )
+        .filter(CustodyHandover.status == "INITIATED")
+    )
     if eff_org is not None:
         ho_q = ho_q.filter(CustodyHandover.organization_id == eff_org)
     if eff_branch is not None:
@@ -797,9 +832,13 @@ def build_operations_center_queues(
         for h in ho_q.order_by(CustodyHandover.initiated_at.desc()).limit(50).all()
     ]
 
-    dec_q = db.query(DeliveryAssignment).filter(
-        DeliveryAssignment.workflow_stage == "DECLINED",
-        DeliveryAssignment.declined_at.isnot(None),
+    dec_q = (
+        db.query(DeliveryAssignment)
+        .options(joinedload(DeliveryAssignment.parcel), joinedload(DeliveryAssignment.employee))
+        .filter(
+            DeliveryAssignment.workflow_stage == "DECLINED",
+            DeliveryAssignment.declined_at.isnot(None),
+        )
     )
     if pids:
         dec_q = dec_q.filter(DeliveryAssignment.parcel_id.in_(pids))
@@ -817,7 +856,13 @@ def build_operations_center_queues(
         for a in dec_q.order_by(DeliveryAssignment.declined_at.desc()).limit(30).all()
     ]
 
-    m_q = db.query(LinehaulManifest)
+    m_q = db.query(LinehaulManifest).options(
+        joinedload(LinehaulManifest.driver),
+        joinedload(LinehaulManifest.organization),
+        joinedload(LinehaulManifest.origin_branch),
+        joinedload(LinehaulManifest.dest_branch),
+        joinedload(LinehaulManifest.vehicle),
+    )
     if eff_org is not None:
         m_q = m_q.filter(LinehaulManifest.organization_id == eff_org)
     if eff_branch is not None:
@@ -846,7 +891,11 @@ def build_operations_center_queues(
     in_transit_manifests = [_m_card(m, "Track Intercity & Confirm Arrival") for m in manifests if m.status.value == "IN_TRANSIT"]
     awaiting_dest_receiving = [_m_card(m, "Confirm Destination Branch Receipt") for m in manifests if m.status.value == "ARRIVED"]
 
-    exc_q = db.query(OperationalException).filter(OperationalException.status == "OPEN")
+    exc_q = (
+        db.query(OperationalException)
+        .options(joinedload(OperationalException.parcel))
+        .filter(OperationalException.status == "OPEN")
+    )
     if eff_org is not None:
         exc_q = exc_q.filter(OperationalException.organization_id == eff_org)
     if eff_branch is not None:

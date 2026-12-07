@@ -1,8 +1,9 @@
 """Unified FastAPI routers for Tamil Nadu logistics directory, verification, clustering, routing, and simulation."""
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.database.session import get_db
 from app.dependencies.auth_deps import (
     get_current_active_user,
@@ -207,6 +208,11 @@ def simulate_tamil_nadu_dispatch(
     current_user: User = Depends(get_current_active_user),
 ):
     """Simulate vehicle allocation and non-live shipment tracking playback along a Tamil Nadu route."""
+    if not settings.simulated_gps_permitted:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Simulated dispatch playback is disabled in this environment",
+        )
     return tn_service.simulate_vehicle_dispatch(
         db=db,
         source_company_id=req.source_company_id,

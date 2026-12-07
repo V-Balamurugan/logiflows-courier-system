@@ -1,9 +1,11 @@
 from datetime import datetime, timezone, timedelta
-from typing import Optional
+import time
+from typing import Dict, List, Optional
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 import jwt
 
+from app.core.config import settings
 from app.models.user import User, CustomerProfile
 from app.models.organization import Organization
 from app.models.revoked_token import RevokedToken
@@ -22,6 +24,35 @@ from app.schemas.auth import (
     LogoutRequest,
     Token
 )
+
+
+_failed_logins: Dict[str, List[float]] = {}
+
+
+def _check_login_throttle(email_key: str) -> None:
+    if (settings.ENVIRONMENT or "").strip().lower() == "test":
+        return
+    window_s = int(settings.LOGIN_LOCKOUT_SECONDS or 300)
+    max_attempts = int(settings.LOGIN_MAX_FAILED_ATTEMPTS or 10)
+    now = time.time()
+    recent = [ts for ts in _failed_logins.get(email_key, []) if ts > now - window_s]
+    _failed_logins[email_key] = recent
+    if len(recent) >= max_attempts:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed sign-in attempts. Please wait a few minutes and try again.",
+        )
+
+
+def _record_login_failure(email_key: str) -> None:
+    if (settings.ENVIRONMENT or "").strip().lower() == "test":
+        return
+    now = time.time()
+    _failed_logins.setdefault(email_key, []).append(now)
+
+
+def _clear_login_failures(email_key: str) -> None:
+    _failed_logins.pop(email_key, None)
 
 
 class AuthService:
@@ -61,13 +92,17 @@ class AuthService:
 
     @staticmethod
     def login(db: Session, req: LoginRequest) -> Token:
-        user = db.query(User).filter(User.email == req.email.lower()).first()
+        email_key = req.email.strip().lower()
+        _check_login_throttle(email_key)
+        user = db.query(User).filter(User.email == email_key).first()
         if not user or not verify_password(req.password, user.hashed_password):
+            _record_login_failure(email_key)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Incorrect email or password",
                 headers={"WWW-Authenticate": "Bearer"}
             )
+        _clear_login_failures(email_key)
         if not user.is_active:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -109,6 +144,7 @@ class AuthService:
             user_id = int(payload.get("sub"))
             jti = payload.get("jti")
             exp = payload.get("exp")
+            token_iat = payload.get("iat")
         except HTTPException:
             raise
         except Exception:
@@ -126,6 +162,17 @@ class AuthService:
         user = db.query(User).filter(User.id == user_id).first()
         if not user or not user.is_active:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
+        if user.tokens_valid_after is not None and token_iat is not None:
+            tva = (
+                user.tokens_valid_after.replace(tzinfo=timezone.utc)
+                if user.tokens_valid_after.tzinfo is None
+                else user.tokens_valid_after
+            )
+            if float(token_iat) < tva.timestamp():
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Session was invalidated by password change or administrator action",
+                )
 
         if user.organization_id:
             org = db.query(Organization).filter(Organization.id == user.organization_id).first()
@@ -217,6 +264,7 @@ class AuthService:
         if not verify_password(req.current_password, user.hashed_password):
             raise HTTPException(status_code=400, detail="Current password is not correct")
         user.hashed_password = get_password_hash(req.new_password)
+        user.tokens_valid_after = datetime.now(timezone.utc) - timedelta(seconds=1)
 
         if current_token:
             try:

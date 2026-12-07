@@ -1,20 +1,20 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: logiflows_postgres
+    container_name: logiflows_postgres_dev
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-logiflows_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-logiflows_pass}
+      POSTGRES_USER: ${POSTGRES_USER:-logiflows_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-logiflows_dev_local_only}
       POSTGRES_DB: ${POSTGRES_DB:-logiflows_db}
     expose:
       - "5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata_dev:/var/lib/postgresql/data
     networks:
       - internal-net
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-logiflows_user} -d ${POSTGRES_DB:-logiflows_db}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-logiflows_dev} -d ${POSTGRES_DB:-logiflows_db}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -23,11 +23,12 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: logiflows_migration
+    container_name: logiflows_migration_dev
     restart: "no"
     command: ["alembic", "upgrade", "head"]
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-logiflows_user}:${POSTGRES_PASSWORD:-logiflows_pass}@postgres:5432/${POSTGRES_DB:-logiflows_db}
+      - ENVIRONMENT=development
+      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-logiflows_dev}:${POSTGRES_PASSWORD:-logiflows_dev_local_only}@postgres:5432/${POSTGRES_DB:-logiflows_db}
     depends_on:
       postgres:
         condition: service_healthy
@@ -38,21 +39,22 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: logiflows_backend
+    container_name: logiflows_backend_dev
     restart: unless-stopped
     environment:
-      - ENVIRONMENT=production
+      - ENVIRONMENT=development
       - PROJECT_NAME=LogiFlows Courier Management System
       - API_V1_STR=/api/v1
-      - SECRET_KEY=${SECRET_KEY:-logiflows-production-super-secret-key-32-chars-minimum-needed}
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-logiflows_user}:${POSTGRES_PASSWORD:-logiflows_pass}@postgres:5432/${POSTGRES_DB:-logiflows_db}
+      - SECRET_KEY=${SECRET_KEY:-dev-only-insecure-secret-key-replace-before-staging-32chars}
+      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-logiflows_dev}:${POSTGRES_PASSWORD:-logiflows_dev_local_only}@postgres:5432/${POSTGRES_DB:-logiflows_db}
       - CORS_ORIGINS=["http://localhost:5173","http://localhost:3000","http://127.0.0.1:5173","http://localhost"]
       - FIRST_SUPERADMIN_EMAIL=${FIRST_SUPERADMIN_EMAIL:-superadmin@logiflows.com}
-      - FIRST_SUPERADMIN_PASSWORD=${FIRST_SUPERADMIN_PASSWORD:-SuperAdmin@LogiFlows2026!}
+      - FIRST_SUPERADMIN_PASSWORD=${FIRST_SUPERADMIN_PASSWORD:-Logi@123}
+      - LOGISTICS_WORKFLOW_MODE=manual
     expose:
       - "8000"
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -71,11 +73,14 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: logiflows_frontend
+      args:
+        VITE_ENABLE_DEMO_CREDENTIALS: "true"
+        VITE_ENABLE_DEMO_FEATURES: "true"
+    container_name: logiflows_frontend_dev
     restart: unless-stopped
     ports:
-      - "3000:80"
-      - "5173:80"
+      - "127.0.0.1:3000:80"
+      - "127.0.0.1:5173:80"
     depends_on:
       backend:
         condition: service_healthy
@@ -83,23 +88,27 @@ services:
       - public-net
 
   n8n:
-    image: docker.n8n.io/n8nio/n8n:latest
-    container_name: logiflows_n8n
+    image: docker.n8n.io/n8nio/n8n:1.80.5
+    profiles: ["n8n"]
+    container_name: logiflows_n8n_dev
     restart: unless-stopped
     ports:
-      - "5678:5678"
+      - "127.0.0.1:5678:5678"
     environment:
-      - N8N_BASIC_AUTH_ACTIVE=true
-      - N8N_BASIC_AUTH_USER=admin
-      - N8N_BASIC_AUTH_PASSWORD=AdminPassword2026!
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:-dev-only-n8n-encryption-key-replace}
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - EXECUTIONS_DATA_PRUNE=true
+      - EXECUTIONS_DATA_MAX_AGE=168
     volumes:
-      - n8n_data:/home/node/.n8n
+      - n8n_data_dev:/home/node/.n8n
     networks:
+      - internal-net
       - public-net
 
 volumes:
-  pgdata:
-  n8n_data:
+  pgdata_dev:
+  n8n_data_dev:
 
 networks:
   internal-net:
