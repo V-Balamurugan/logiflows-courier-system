@@ -1,8 +1,19 @@
 # LogiFlows — Master Development Progress Tracker
 
-**Last Updated:** December 5, 2026  
-**Current Phase:** Phase 15.99 — Release Integration, Production Readiness, Security Hardening & Staging Readiness (`COMPLETE`)  
-**Active Branch:** `release/v1.0.0-rc.1` (from verified `feature/manual-first-courier-lifecycle` commit `3e44edaf8c7114d222c7348b37ba7a81ccdf87ed`)  
+**Last Updated:** December 7, 2026  
+**Current Phase:** Phase 16 — AI Delay Prediction, Intelligent ETA, Machine Learning & Predictive Logistics (`COMPLETE — Code/CI Verified; Experimental ML Benchmark`)  
+**Active Branch:** `phase-16/intelligent-eta-delay-prediction` (branched from verified `release/v1.0.0-rc.1`)  
+
+### Phase 16 Predictive Logistics & Intelligent ETA Verification Evidence
+- **Alembic Migration & Schema (`1a2b3c4d5e6f`):** Added 8 governed ML tables (`ml_dataset_versions`, `ml_training_runs`, `ml_model_registry` with partial unique active indexes per org/global task, `ml_shipment_predictions`, `ml_stage_predictions`, `ml_delay_risk_alerts`, `ml_monitoring_snapshots`, `ml_background_jobs`); `alembic check` clean (`No new upgrade operations detected.`).
+- **Backend Pytest (`pytest --cov=app --cov-fail-under=80 -q`):** **PASSED** (`216 passed, 8 warnings in 424.05s`, **`84.47%`** total coverage across `26,621` statements), including [test_phase16_ml_predictive_logistics.py](../backend/app/tests/test_phase16_ml_predictive_logistics.py).
+- **Frontend Unit & Build (`vitest`, `oxlint`, `tsc -b && vite build`):** **PASSED** (`15` files / **`69 passed`** in Vitest including [phase16AiIntelligence.test.tsx](../frontend/src/tests/phase16AiIntelligence.test.tsx); `oxlint` `0` errors / `91` warnings; `tsc -b && vite build` built in `2.43s`).
+- **Playwright Multi-Viewport E2E ([phase16-ai-intelligence.spec.ts](../frontend/e2e/phase16-ai-intelligence.spec.ts)):** **PASSED** (`3/3` across `Desktop Chrome`, `Mobile Chrome`, `Tablet` — model training, activation, Madurai→Coimbatore risk inspection modal, zero workspace error banner, and sanitized customer `Estimated Delivery Window`).
+- **CPU Offline Benchmark (`5,000` & `10,000` Synthetic TN Shipments — Experimental / Non-Production):**
+  - `5,000` shipments (`23,586` stage rows, `16,504`/`3,558`/`3,524` chronological split, `45` features): ETA `HistGradientBoostingRegressor` test MAE **`24.18 min`**, RMSE `35.78 min`, $R^2$ `0.9897`, 80% interval empirical coverage **`80.45%`** (vs Baseline MAE `134.17 min`); Delay `HistGradientBoostingClassifier` F1 **`0.9245`**, ROC-AUC `0.9958`, Brier `0.0113`.
+  - `10,000` shipments (`47,222` stage rows): ETA test MAE **`23.15 min`**, RMSE `35.17 min`, $R^2$ `0.9899`; Delay `LogisticRegression` F1 **`0.9516`**, ROC-AUC `0.9992`, Brier `0.0089`, single prediction latency `32.33 ms`.
+  - Real verified operational completed deliveries currently `< 50` (`2` non-demo completed, `52` demo completed, `2,238` Tamil Nadu directory records), so production calibration remains gated until verified operational POD volume accrues (`ML_SYNTHETIC_TRAINING_ALLOWED=false` enforced in staging/production).
+- **Verification & MLOps Guides:** [PHASE_16_VERIFICATION_REPORT.md](PHASE_16_VERIFICATION_REPORT.md), [ML_ARCHITECTURE.md](ML_ARCHITECTURE.md), [ML_DATASET_GUIDE.md](ML_DATASET_GUIDE.md), [FEATURE_ENGINEERING.md](FEATURE_ENGINEERING.md), [ETA_PREDICTION_GUIDE.md](ETA_PREDICTION_GUIDE.md), [DELAY_PREDICTION_GUIDE.md](DELAY_PREDICTION_GUIDE.md), [MODEL_TRAINING.md](MODEL_TRAINING.md), [MODEL_REGISTRY.md](MODEL_REGISTRY.md), [MLOPS_GUIDE.md](MLOPS_GUIDE.md), [MODEL_EVALUATION.md](MODEL_EVALUATION.md).
 
 ### Phase 15.99 Production Readiness & Release Candidate Evidence
 - **Release Integration & Ancestry Audit ([RELEASE_INTEGRATION.md](RELEASE_INTEGRATION.md)):** Verified zero missing commits from PRs #2, #3, #4, #5, #6, #7, #8, #9, #10; consolidated into `release/v1.0.0-rc.1` (`alembic check` clean at `9c4d3e0f2b55`).

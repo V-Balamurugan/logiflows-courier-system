@@ -69,6 +69,9 @@ const BillingAndIntelligencePage = lazy(() =>
     default: m.BillingAndIntelligencePage,
   })),
 );
+const AIIntelligencePage = lazy(() =>
+  import('../pages/AIIntelligencePage').then((m) => ({ default: m.AIIntelligencePage })),
+);
 const LiveTrackingPage = lazy(() =>
   import('../pages/LiveTrackingPage').then((m) => ({ default: m.LiveTrackingPage })),
 );
@@ -166,6 +169,7 @@ export const AppRoutes: React.FC = () => {
               <Route path="/branch-hubs" element={<BranchHubsPage />} />
               <Route path="/partner-network" element={<PartnerNetworkPage />} />
               <Route path="/billing-intelligence" element={<BillingAndIntelligencePage />} />
+              <Route path="/ai-intelligence" element={<AIIntelligencePage />} />
             </Route>
 
             {/* Administration routes: Super Admin & Org Admin */}

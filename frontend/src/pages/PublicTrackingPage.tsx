@@ -99,8 +99,32 @@ export const PublicTrackingPage: React.FC = () => {
                   ];
                 }
               }
+              if (payload.event === 'eta_updated') {
+                updated.predicted_delivery_at = payload.predicted_delivery_at || prev.predicted_delivery_at;
+                updated.predicted_delivery_window_start =
+                  payload.predicted_delivery_window_start || prev.predicted_delivery_window_start;
+                updated.predicted_delivery_window_end =
+                  payload.predicted_delivery_window_end || prev.predicted_delivery_window_end;
+                updated.customer_eta_message = payload.customer_message || prev.customer_eta_message;
+                updated.prediction_last_updated_at = new Date().toISOString();
+              }
               return updated;
             });
+          } else if (payload.event === 'eta_updated') {
+            setData((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    predicted_delivery_at: payload.predicted_delivery_at || prev.predicted_delivery_at,
+                    predicted_delivery_window_start:
+                      payload.predicted_delivery_window_start || prev.predicted_delivery_window_start,
+                    predicted_delivery_window_end:
+                      payload.predicted_delivery_window_end || prev.predicted_delivery_window_end,
+                    customer_eta_message: payload.customer_message || prev.customer_eta_message,
+                    prediction_last_updated_at: new Date().toISOString(),
+                  }
+                : prev,
+            );
           }
         } catch {
           // Keep-alive or non-JSON comments
@@ -209,6 +233,47 @@ export const PublicTrackingPage: React.FC = () => {
               <StatusBadge status={data.status} size="md" />
             </div>
           </div>
+
+          {/* CUSTOMER INTELLIGENT DELIVERY WINDOW (Non-guaranteed predictive estimate) */}
+          {data.status !== 'DELIVERED' && data.status !== 'CANCELLED' && (data.predicted_delivery_window_start || data.predicted_delivery_at) && (
+            <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-mono font-bold text-[#1558C9]">
+                  <Clock className="w-4 h-4 shrink-0" />
+                  <span>Estimated Delivery Window</span>
+                </div>
+                {data.prediction_last_updated_at && (
+                  <span className="text-[11px] font-mono text-slate-500">
+                    Updated: {new Date(data.prediction_last_updated_at).toLocaleString()}
+                  </span>
+                )}
+              </div>
+              <p className="text-sm font-bold text-slate-900">
+                {data.predicted_delivery_window_start && data.predicted_delivery_window_end
+                  ? `${new Date(data.predicted_delivery_window_start).toLocaleString([], {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })} – ${new Date(data.predicted_delivery_window_end).toLocaleString([], {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}`
+                  : data.predicted_delivery_at
+                    ? new Date(data.predicted_delivery_at).toLocaleString()
+                    : 'Calculating...'}
+              </p>
+              {data.customer_eta_message && (
+                <p className="text-xs text-slate-700">{data.customer_eta_message}</p>
+              )}
+              <p className="text-[11px] text-slate-500">
+                {data.eta_disclaimer ||
+                  'Estimated delivery windows are predictive estimates based on active transit stages and are not guaranteed times.'}
+              </p>
+            </div>
+          )}
 
           {/* LIVE COURIER DELIVERY HUD (When Out for Delivery) */}
           {data.status === 'OUT_FOR_DELIVERY' && (

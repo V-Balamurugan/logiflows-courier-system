@@ -913,6 +913,8 @@ export const AssignmentsPage: React.FC = () => {
                 const label = item.display_label
                   ? `${item.display_label} · ${item.branch_name || item.city || ''} · ${item.availability_status || 'AVAILABLE'} · ${item.active_workload ?? 0} active${
                       item.distance_to_sender_km != null ? ` · ${item.distance_to_sender_km}km` : ''
+                    }${item.ml_predicted_pickup_eta_min != null ? ` · ~${Math.round(item.ml_predicted_pickup_eta_min)}m ETA` : ''}${
+                      item.ml_recommendation_score != null ? ` · Match ${Math.round(item.ml_recommendation_score)}` : ''
                     }`
                   : `${item.full_name} (${item.availability_status || 'AVAILABLE'}) — ${item.email}`;
                 return (

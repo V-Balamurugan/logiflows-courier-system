@@ -97,6 +97,12 @@ services:
       SIMULATED_GPS_ALLOWED: "false"
       EXPOSE_API_DOCS: "false"
       DISPATCH_ENABLE_BACKGROUND_WORKER: "false"
+      ML_ENABLED: ${ML_ENABLED:-true}
+      ML_TRAINING_ENABLED: ${ML_TRAINING_ENABLED:-true}
+      ML_SYNTHETIC_TRAINING_ALLOWED: "false"
+      ML_ARTIFACT_DIR: /var/lib/logiflows/ml_artifacts
+    volumes:
+      - ml_artifacts_prod:/var/lib/logiflows/ml_artifacts
     expose:
       - "8000"
     depends_on:
@@ -142,6 +148,12 @@ services:
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
       REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
       LOGISTICS_WORKFLOW_MODE: ${LOGISTICS_WORKFLOW_MODE:-manual}
+      ML_ENABLED: ${ML_ENABLED:-true}
+      ML_TRAINING_ENABLED: ${ML_TRAINING_ENABLED:-true}
+      ML_SYNTHETIC_TRAINING_ALLOWED: "false"
+      ML_ARTIFACT_DIR: /var/lib/logiflows/ml_artifacts
+    volumes:
+      - ml_artifacts_prod:/var/lib/logiflows/ml_artifacts
     depends_on:
       postgres:
         condition: service_healthy
@@ -290,6 +302,7 @@ volumes:
   certbot_webroot:
   prom_data:
   grafana_data:
+  ml_artifacts_prod:
 
 networks:
   internal-net:

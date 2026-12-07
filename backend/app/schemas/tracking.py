@@ -99,6 +99,14 @@ class PublicTrackingResponse(BaseModel):
     pod_delivered_at: Optional[datetime] = None
     pod_signature_url: Optional[str] = None
     pod_photo_url: Optional[str] = None
+    predicted_delivery_at: Optional[datetime] = None
+    predicted_delivery_window_start: Optional[datetime] = None
+    predicted_delivery_window_end: Optional[datetime] = None
+    prediction_last_updated_at: Optional[datetime] = None
+    prediction_stage_label: Optional[str] = None
+    prediction_source: Optional[str] = None
+    customer_eta_message: Optional[str] = None
+    eta_disclaimer: Optional[str] = None
     milestones: List[PublicTrackingMilestone]
 
 

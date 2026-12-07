@@ -83,6 +83,16 @@ from app.models.ecosystem import (
     ExternalIntegration,
     IntegrationSyncLog,
 )
+from app.models.ml import (
+    MLDatasetVersion,
+    MLTrainingRun,
+    MLModelRegistry,
+    MLShipmentPrediction,
+    MLStagePrediction,
+    MLDelayRiskAlert,
+    MLMonitoringSnapshot,
+    MLBackgroundJob,
+)
 
 __all__ = [
     "Base",
@@ -165,5 +175,13 @@ __all__ = [
     "AIModelRegistry",
     "ExternalIntegration",
     "IntegrationSyncLog",
+    "MLDatasetVersion",
+    "MLTrainingRun",
+    "MLModelRegistry",
+    "MLShipmentPrediction",
+    "MLStagePrediction",
+    "MLDelayRiskAlert",
+    "MLMonitoringSnapshot",
+    "MLBackgroundJob",
 ]
 

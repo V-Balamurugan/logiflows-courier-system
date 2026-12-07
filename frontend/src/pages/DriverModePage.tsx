@@ -571,8 +571,13 @@ export const DriverModePage: React.FC = () => {
                 </h2>
                 <p className="font-mono text-xs text-[var(--color-ink-2)] mt-0.5">
                   Vehicle: {activeRoute.vehicle_number || 'Unassigned'} •{' '}
-                  {activeRoute.total_distance_km.toFixed(1)} km total
+                  {activeRoute.total_distance_km.toFixed(1)} km total • Est. ~{Math.round(activeRoute.estimated_duration_min)} min
                 </p>
+                {(activeRoute.eta_delay_minutes ?? 0) >= 15 && (
+                  <p className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-orange-100 text-orange-900 border border-orange-300">
+                    Delay Warning: Route running +{Math.round(activeRoute.eta_delay_minutes ?? 0)} min behind schedule
+                  </p>
+                )}
               </div>
 
               <Badge status={activeRoute.status} variant="status" />

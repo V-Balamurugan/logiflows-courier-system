@@ -10,12 +10,14 @@ on:
       - 'hardening/**'
       - 'feature/**'
       - 'release/**'
+      - 'phase-*/**'
   pull_request:
     branches:
       - main
       - 'hardening/**'
       - 'feature/**'
       - 'release/**'
+      - 'phase-*/**'
 
 jobs:
   secret-scan:
@@ -82,7 +84,7 @@ jobs:
           SECRET_KEY: test_secret_key_for_ci_pipeline_only_not_for_prod_1234567890
           DATABASE_URL: postgresql+psycopg://logiflows_user:ci_pg_ephemeral_password_123@localhost:5432/logiflows_test_db
         run: |
-          pytest -v app/tests/test_concurrency.py app/tests/test_gpfd_concurrency_and_lifecycle.py
+          pytest -v app/tests/test_concurrency.py app/tests/test_gpfd_concurrency_and_lifecycle.py app/tests/test_phase16_ml_predictive_logistics.py
 
       - name: Run Full Pytest Suite with Coverage (>= 80%)
         env:
@@ -172,8 +174,14 @@ jobs:
           alembic upgrade head
           python -m app.cli seed-demo
           nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > uvicorn.log 2>&1 &
-          sleep 3
-          curl -f http://127.0.0.1:8000/health
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat uvicorn.log
+          exit 1
 
       - name: Run Playwright Desktop, Mobile & Tablet E2E Tests
         working-directory: frontend

@@ -126,6 +126,46 @@ class TrackingService:
         )
         agent_pub = format_public_agent_label(active_assign.employee if active_assign else None)
 
+        # Sanitized customer-facing ETA window (strictly hides internal backlogs, weights & agent metrics)
+        pred_at = None
+        win_start = None
+        win_end = None
+        pred_updated = None
+        pred_stage_label = None
+        pred_source = None
+        cust_msg = None
+        try:
+            from app.core.config import settings
+            from app.ml.inference import predict_for_parcel
+            from app.models.ml import MLShipmentPrediction
+
+            if settings.ML_ENABLED and settings.INTELLIGENT_ETA_ENABLED:
+                latest_ml = (
+                    db.query(MLShipmentPrediction)
+                    .filter(MLShipmentPrediction.parcel_id == parcel.id)
+                    .order_by(MLShipmentPrediction.predicted_at.desc(), MLShipmentPrediction.id.desc())
+                    .first()
+                )
+                if latest_ml is None and parcel.delivery_status != ParcelStatus.DELIVERED:
+                    ml_dict = predict_for_parcel(db, parcel, trigger_event="PUBLIC_TRACKING_VIEW")
+                    pred_at = ml_dict.get("predicted_delivery_at")
+                    win_start = ml_dict.get("uncertainty_low_at")
+                    win_end = ml_dict.get("uncertainty_high_at")
+                    pred_updated = ml_dict.get("predicted_at")
+                    pred_stage_label = ml_dict.get("shipment_stage")
+                    pred_source = ml_dict.get("prediction_source")
+                    cust_msg = ml_dict.get("customer_message")
+                elif latest_ml is not None:
+                    pred_at = latest_ml.predicted_delivery_at
+                    win_start = latest_ml.uncertainty_low_at
+                    win_end = latest_ml.uncertainty_high_at
+                    pred_updated = latest_ml.predicted_at
+                    pred_stage_label = latest_ml.shipment_stage
+                    pred_source = latest_ml.prediction_source
+                    cust_msg = latest_ml.customer_message
+        except Exception:
+            pass
+
         return PublicTrackingResponse(
             tracking_number=parcel.tracking_number,
             status=parcel.delivery_status,
@@ -155,6 +195,14 @@ class TrackingService:
             pod_delivered_at=pod_rec.delivered_at if pod_rec else None,
             pod_signature_url=pod_rec.signature_url if pod_rec else None,
             pod_photo_url=pod_rec.photo_url if pod_rec else None,
+            predicted_delivery_at=pred_at,
+            predicted_delivery_window_start=win_start,
+            predicted_delivery_window_end=win_end,
+            prediction_last_updated_at=pred_updated,
+            prediction_stage_label=pred_stage_label,
+            prediction_source=pred_source,
+            customer_eta_message=cust_msg,
+            eta_disclaimer="Estimated delivery windows are predictive guides and may shift due to transit or courier conditions.",
             milestones=milestones
         )
 

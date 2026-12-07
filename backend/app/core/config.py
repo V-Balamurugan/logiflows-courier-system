@@ -86,6 +86,26 @@ class Settings(BaseSettings):
     QR_VERIFICATION_ENABLED: bool = True
     NOTIFICATIONS_ENABLED: bool = True
 
+    # Phase 16 — AI Delay Prediction, Intelligent ETA & MLOps Configuration
+    ML_ENABLED: bool = True
+    ML_TRAINING_ENABLED: bool = True
+    ML_SYNTHETIC_TRAINING_ALLOWED: Optional[bool] = None
+    ML_ARTIFACT_DIR: str = "./ml_artifacts"
+    ML_MODEL_SIGNATURE_SECRET: str = ""
+    ML_PREDICTION_COOLDOWN_SECONDS: int = 300
+    ML_PREDICTION_RETENTION_DAYS: int = 180
+    ML_MIN_TRAINING_RECORDS: int = 50
+    ML_FEATURE_SCHEMA_VERSION: str = "1.0.0"
+    ML_CROSS_COMPANY_TRAINING_POLICY: str = "TENANT_ISOLATED"  # "TENANT_ISOLATED" | "AUTHORIZED_FEDERATED"
+    ML_RISK_MEDIUM_THRESHOLD: float = 0.30
+    ML_RISK_HIGH_THRESHOLD: float = 0.60
+    ML_RISK_CRITICAL_THRESHOLD: float = 0.80
+    ML_SIGNIFICANT_ETA_CHANGE_MINUTES: float = 20.0
+    ML_DRIFT_PSI_THRESHOLD: float = 0.25
+    ML_MAX_MAE_DEGRADATION_SECONDS: float = 7200.0
+    ML_MONITORING_MIN_SAMPLES: int = 20
+    ML_RETRAINING_CADENCE_DAYS: int = 30
+
     @property
     def is_production(self) -> bool:
         return (self.ENVIRONMENT or "").strip().lower() == "production"
@@ -119,6 +139,14 @@ class Settings(BaseSettings):
     @property
     def is_manual_mode(self) -> bool:
         return (self.LOGISTICS_WORKFLOW_MODE or "manual").strip().lower() != "auto"
+
+    @property
+    def ml_synthetic_permitted(self) -> bool:
+        if self.is_production:
+            return False
+        if self.ML_SYNTHETIC_TRAINING_ALLOWED is not None:
+            return bool(self.ML_SYNTHETIC_TRAINING_ALLOWED)
+        return True
 
     # GPFD Intelligent Auto-Dispatch Configuration (§52)
     AUTO_DISPATCH_ENABLED: bool = False
@@ -195,6 +223,8 @@ class Settings(BaseSettings):
                 raise ValueError("DEMO_FEATURES_ENABLED must be disabled in production.")
             if self.SIMULATED_GPS_ALLOWED is True:
                 raise ValueError("SIMULATED_GPS_ALLOWED must be disabled in production.")
+            if self.ML_SYNTHETIC_TRAINING_ALLOWED is True:
+                raise ValueError("ML_SYNTHETIC_TRAINING_ALLOWED must be disabled in production by default.")
         elif env == "staging":
             if self.DATABASE_URL.startswith("sqlite"):
                 raise ValueError("Staging environment requires PostgreSQL; SQLite is not allowed.")

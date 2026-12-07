@@ -222,3 +222,15 @@ Services will be accessible at:
 - **PostgreSQL Database:** `localhost:5432`
 - **N8N Automation:** `http://localhost:5678`
 
+
+---
+
+## Phase 16 — AI Delay Prediction, Intelligent ETA, Machine Learning & Predictive Logistics
+
+Phase 16 introduces an offline-first, CPU-compatible, governed predictive logistics subsystem inside LogiFlows without altering the manual-first operational default (`LOGISTICS_WORKFLOW_MODE=manual`):
+
+- **Governed ML Architecture & Registry (`backend/app/ml/`):** Dataset extraction (`real_operational`, `demo_directory`, `synthetic_simulation`), chronological shipment-grouped splits, anti-leakage PII/target guards, deterministic stage-aware baseline (`DETERMINISTIC_BASELINE_V1`), CPU-only scikit-learn model families (`HistGradientBoosting`, `RandomForest`, `Ridge`/`LogisticRegression`), SHA-256 + HMAC-SHA256 verified serialized artifacts (stored outside Git in `ML_ARTIFACT_DIR`), and active/rollback registry controls.
+- **Database Schema (`alembic revision 1a2b3c4d5e6f`):** Added `ml_dataset_versions`, `ml_training_runs`, `ml_model_registry`, `ml_shipment_predictions`, `ml_stage_predictions`, `ml_delay_risk_alerts`, `ml_monitoring_snapshots`, and `ml_background_jobs`.
+- **Predictive APIs & Async Worker (`/api/v1/ml/*`):** Status, model registry activation/rollback, training triggers, per-shipment predictions + prediction history + stage breakdown, explainable agent/vehicle/hub recommendations (non-mutating), delay-risk alert acknowledgment, network analytics, drift monitoring sweeps, and background job execution (`ml-train`, `ml-monitor` CLI commands + in-process `MLWorker`).
+- **UI & Role-Based Workflows:** Dedicated `/ai-intelligence` predictive dashboard (overview KPIs, explainable delay-risk workbench, models & training console, drift monitoring), sanitized customer delivery window (`Estimated Delivery Window` + `eta_updated` SSE event) on `/tracking`, staff prediction insights on Parcel Detail, Driver Mode, and Assignments pages.
+- **Detailed Documentation:** See `docs/ML_ARCHITECTURE.md`, `docs/ML_DATASET_GUIDE.md`, `docs/FEATURE_ENGINEERING.md`, `docs/ETA_PREDICTION_GUIDE.md`, `docs/DELAY_PREDICTION_GUIDE.md`, `docs/MODEL_TRAINING.md`, `docs/MODEL_REGISTRY.md`, `docs/MLOPS_GUIDE.md`, `docs/MODEL_EVALUATION.md`, and `docs/PHASE_16_VERIFICATION_REPORT.md`.

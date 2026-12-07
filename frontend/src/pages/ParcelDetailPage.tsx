@@ -13,11 +13,12 @@ import {
   Compass,
   Edit3
 } from 'lucide-react';
-import { parcelApi, custodyApi, gpfdDispatchApi } from '../api';
+import { parcelApi, custodyApi, gpfdDispatchApi, mlApi } from '../api';
 import { formatApiError } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
-import { Parcel, CustodyChainVerification } from '../types';
+import { Parcel, CustodyChainVerification, MLShipmentPrediction } from '../types';
 import { StatusBadge } from '../design-system/components/StatusBadge';
+import { RiskBadge } from '../components/RiskBadge';
 import { PageHeader } from '../design-system/layouts/PageHeader';
 import { Modal } from '../components/Modal';
 import { ShipmentLifecycle } from '../components/ShipmentLifecycle';
@@ -29,6 +30,8 @@ export const ParcelDetailPage: React.FC = () => {
   const canManageDispatch = ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'].includes(user?.role || '');
   const [parcel, setParcel] = useState<Parcel | null>(null);
   const [pickupStatus, setPickupStatus] = useState<any>(null);
+  const [mlPrediction, setMlPrediction] = useState<MLShipmentPrediction | null>(null);
+  const [recalcBusy, setRecalcBusy] = useState(false);
   const [_custodyLogs, setCustodyLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -82,6 +85,12 @@ export const ParcelDetailPage: React.FC = () => {
         } catch {
           // Internal custody logs are staff-only; graceful fallback for customers
           setCustodyLogs([]);
+        }
+        if (user?.role && user.role !== 'CUSTOMER' && mlApi?.getShipmentPrediction) {
+          mlApi
+            .getShipmentPrediction(trackingNumber)
+            .then((pr) => setMlPrediction(pr))
+            .catch(() => setMlPrediction(null));
         }
       } catch (err) {
         console.error(err);
@@ -346,6 +355,61 @@ export const ParcelDetailPage: React.FC = () => {
               </span>
             </div>
           )}
+        </div>
+      )}
+
+      {mlPrediction && user?.role !== 'CUSTOMER' && (
+        <div
+          className="rounded-2xl border bg-[var(--surface)] border-[var(--border)] p-4 sm:p-5 space-y-3 text-xs"
+          style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-mono font-bold uppercase text-[#1558C9]">
+                Intelligent ETA &amp; Delay Assessment
+              </span>
+              <RiskBadge level={mlPrediction.risk_level} probability={mlPrediction.delay_probability} />
+              <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                {mlPrediction.prediction_source} ({mlPrediction.model_version})
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={recalcBusy}
+              onClick={async () => {
+                if (!trackingNumber) return;
+                setRecalcBusy(true);
+                try {
+                  setMlPrediction(await mlApi.recalculateShipmentPrediction(trackingNumber));
+                } finally {
+                  setRecalcBusy(false);
+                }
+              }}
+              className="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] hover:bg-slate-100 font-mono text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+            >
+              {recalcBusy ? 'Updating...' : 'Recalculate ETA'}
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono">
+            <div>
+              <span className="text-[10px] text-[var(--ink-muted)] uppercase block">Remaining Duration</span>
+              <strong>~{Math.round(mlPrediction.predicted_duration_minutes)} min</strong>
+            </div>
+            <div>
+              <span className="text-[10px] text-[var(--ink-muted)] uppercase block">
+                {Math.round(mlPrediction.confidence_level * 100)}% Delivery Window
+              </span>
+              <strong>
+                {mlPrediction.uncertainty_low_at
+                  ? `${new Date(mlPrediction.uncertainty_low_at).toLocaleTimeString()} – ${new Date(mlPrediction.uncertainty_high_at || mlPrediction.uncertainty_low_at).toLocaleTimeString()}`
+                  : 'Completed'}
+              </strong>
+            </div>
+            <div>
+              <span className="text-[10px] text-[var(--ink-muted)] uppercase block">Recommended Action</span>
+              <span>{mlPrediction.recommended_action || 'Monitor normal corridor progression.'}</span>
+            </div>
+          </div>
         </div>
       )}
 
