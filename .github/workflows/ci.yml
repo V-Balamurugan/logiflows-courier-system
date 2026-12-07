@@ -245,10 +245,18 @@ jobs:
             --build-arg VITE_ENABLE_DEMO_FEATURES=false \
             -t logiflows-frontend:${{ github.sha }} ./frontend
 
-      - name: Run Trivy Container Vulnerability Scan
-        uses: aquasecurity/trivy-action@0.28.0
+      - name: Run Trivy Container Vulnerability Scan (Backend)
+        uses: aquasecurity/trivy-action@0.35.0
         with:
           image-ref: logiflows-backend:${{ github.sha }}
+          format: table
+          exit-code: '0'
+          severity: CRITICAL,HIGH
+
+      - name: Run Trivy Container Vulnerability Scan (Frontend)
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: logiflows-frontend:${{ github.sha }}
           format: table
           exit-code: '0'
           severity: CRITICAL,HIGH
