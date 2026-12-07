@@ -468,6 +468,11 @@ export const DriverModePage: React.FC = () => {
           {gpsWarning}
         </div>
       )}
+      {gpsActive && (
+        <div className="px-3 py-2 rounded-xl bg-blue-50/70 border border-blue-200 text-blue-900 text-[11px]">
+          Browser GPS active: Keep this screen unlocked and in the foreground while in transit; standard mobile browsers pause geolocation when backgrounded.
+        </div>
+      )}
       {reroutingNotice && (
         <div className="p-3 rounded-xl bg-[#e6f1f6] border border-[#2f6f8f] text-[#231c14] text-xs font-semibold">
           {reroutingNotice}

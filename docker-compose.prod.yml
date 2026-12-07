@@ -1,0 +1,299 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: logiflows_postgres_prod
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+    expose:
+      - "5432"
+    volumes:
+      - pgdata_prod:/var/lib/postgresql/data
+    networks:
+      - internal-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:?POSTGRES_USER is required} -d ${POSTGRES_DB:?POSTGRES_DB is required}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: "1.0"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  redis:
+    image: redis:7-alpine
+    container_name: logiflows_redis_prod
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"]
+    expose:
+      - "6379"
+    volumes:
+      - redis_prod:/data
+    networks:
+      - internal-net
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=${REDIS_PASSWORD:?REDIS_PASSWORD is required} redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  migration:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: logiflows_migration_prod
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      ENVIRONMENT: production
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: logiflows_backend_prod
+    restart: unless-stopped
+    env_file:
+      - path: .env.production
+        required: false
+    environment:
+      ENVIRONMENT: production
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
+      LOGISTICS_WORKFLOW_MODE: ${LOGISTICS_WORKFLOW_MODE:-manual}
+      AUTO_PICKUP_ASSIGNMENT_ENABLED: ${AUTO_PICKUP_ASSIGNMENT_ENABLED:-false}
+      AUTO_LAST_MILE_ASSIGNMENT_ENABLED: ${AUTO_LAST_MILE_ASSIGNMENT_ENABLED:-false}
+      AUTO_VEHICLE_ALLOCATION_ENABLED: ${AUTO_VEHICLE_ALLOCATION_ENABLED:-false}
+      DEMO_FEATURES_ENABLED: "false"
+      EXPOSE_TEST_OTP: "false"
+      SIMULATED_GPS_ALLOWED: "false"
+      EXPOSE_API_DOCS: "false"
+      DISPATCH_ENABLE_BACKGROUND_WORKER: "false"
+    expose:
+      - "8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migration:
+        condition: service_completed_successfully
+    networks:
+      - internal-net
+      - proxy-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+          cpus: "1.5"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: logiflows_worker_prod
+    restart: unless-stopped
+    command: ["python", "-m", "app.cli", "run-dispatch-worker", "--interval", "2.0"]
+    env_file:
+      - path: .env.production
+        required: false
+    environment:
+      ENVIRONMENT: production
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
+      LOGISTICS_WORKFLOW_MODE: ${LOGISTICS_WORKFLOW_MODE:-manual}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migration:
+        condition: service_completed_successfully
+    networks:
+      - internal-net
+    stop_grace_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_ENABLE_DEMO_CREDENTIALS: "false"
+        VITE_ENABLE_DEMO_FEATURES: "false"
+    container_name: logiflows_frontend_prod
+    restart: unless-stopped
+    expose:
+      - "80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - proxy-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  reverse-proxy:
+    image: nginx:1.27-alpine
+    container_name: logiflows_proxy_prod
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/nginx/nginx.prod.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${TLS_CERT_DIR:-./deploy/certs}:/etc/nginx/certs:ro
+      - certbot_webroot:/var/www/certbot:ro
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - proxy-net
+    healthcheck:
+      test: ["CMD-SHELL", "nginx -t >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  backup:
+    image: postgres:16-alpine
+    container_name: logiflows_backup_prod
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      PGHOST: postgres
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+    volumes:
+      - ./deploy/scripts/backup_postgres.sh:/usr/local/bin/backup_postgres.sh:ro
+      - pgbackups_prod:/backups
+    entrypoint: ["/bin/sh", "-c", "while true; do /bin/sh /usr/local/bin/backup_postgres.sh; sleep 86400; done"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:1.80.5
+    profiles: ["n8n"]
+    container_name: logiflows_n8n_prod
+    restart: unless-stopped
+    expose:
+      - "5678"
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?N8N_ENCRYPTION_KEY is required when n8n profile is enabled}
+      N8N_HOST: ${N8N_HOST:-n8n.internal}
+      N8N_PROTOCOL: https
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "336"
+    volumes:
+      - n8n_prod:/home/node/.n8n
+    networks:
+      - internal-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    profiles: ["monitoring"]
+    container_name: logiflows_prometheus
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prom_data:/prometheus
+    networks:
+      - internal-net
+      - proxy-net
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    profiles: ["monitoring"]
+    container_name: logiflows_grafana
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-opsadmin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change_me_grafana_password}
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - internal-net
+
+volumes:
+  pgdata_prod:
+  redis_prod:
+  pgbackups_prod:
+  n8n_prod:
+  certbot_webroot:
+  prom_data:
+  grafana_data:
+
+networks:
+  internal-net:
+    driver: bridge
+    internal: true
+  proxy-net:
+    driver: bridge

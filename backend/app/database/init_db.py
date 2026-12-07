@@ -23,8 +23,13 @@ import secrets
 
 
 def init_db(db: Session) -> None:
-    """Initializes schema and seeds baseline organization, branches, admin accounts, and demo parcel if missing."""
-    # Create default organization
+    """Initializes baseline organization/admin and (in non-production only) demo accounts/facilities."""
+    env_lower = (settings.ENVIRONMENT or "").strip().lower()
+    if env_lower == "production":
+        init_production_db(db)
+        return
+
+    # Create default organization (dev/staging/test)
     org = db.query(Organization).first()
     if not org:
         org = Organization(
@@ -287,4 +292,41 @@ def init_db(db: Session) -> None:
 
         if DEFAULT_TN_CSV_PATH.exists():
             import_tamil_nadu_companies(db)
+
+
+def init_production_db(db: Session) -> None:
+    """
+    Production-safe minimal database initializer:
+    - Never creates demonstration branches, vehicles, parcels, or customer/agent accounts.
+    - Only provisions initial SUPER_ADMIN if explicitly configured with a strong non-demo password (>= 14 chars).
+    """
+    org = db.query(Organization).first()
+    if not org:
+        org = Organization(
+            name=settings.PROJECT_NAME or "LogiFlows Global Limited",
+            code="LOGIFLOWS-PROD",
+            contact_email=settings.FIRST_SUPERADMIN_EMAIL.lower(),
+            is_active=True,
+            is_demo=False,
+            onboarding_status="ACTIVE",
+        )
+        db.add(org)
+        db.flush()
+
+    admin = db.query(User).filter(User.role == UserRole.SUPER_ADMIN).first()
+    pw = settings.FIRST_SUPERADMIN_PASSWORD or ""
+    forbidden = {"Logi@123", "SuperAdmin@LogiFlows2026!", "admin", "password", "changeme"}
+    if not admin and pw and pw not in forbidden and "<" not in pw and len(pw) >= 14:
+        admin = User(
+            email=settings.FIRST_SUPERADMIN_EMAIL.lower(),
+            hashed_password=get_password_hash(pw),
+            full_name="Platform Super Administrator",
+            role=UserRole.SUPER_ADMIN,
+            is_active=True,
+            is_demo=False,
+            email_verified=True,
+        )
+        db.add(admin)
+
+    db.commit()
 

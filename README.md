@@ -88,17 +88,17 @@ LogiFlows Global Limited is a centralized, production-oriented Courier and Logis
 
 ---
 
-## 👥 Pre-Seeded Demo User Accounts
+## 👥 Pre-Seeded Local Development Demo Accounts (`ENVIRONMENT=development` Only)
 
-Use the quick 1-click buttons on the Login page or log in with these credentials:
+> Shared development convenience credentials are strictly blocked when `ENVIRONMENT=production` (`init-prod-admin` provisions unique operator credentials in production).
 
-| Role | Email | Password | Scope |
+| Role | Email | Development Password | Scope |
 | :--- | :--- | :--- | :--- |
-| **Super Admin** | `superadmin@logiflows.com` | `SuperAdmin@LogiFlows2026!` | Global System Control |
-| **Org Admin** | `orgadmin@logiflows.com` | `OrgAdmin@123` | LogiFlows Global Logistics |
-| **Branch Manager**| `manager.mumbai@logiflows.com` | `Manager@123` | Mumbai Sorting Hub |
-| **Delivery Agent**| `agent.rahul@logiflows.com` | `Agent@123` | Mumbai Last-Mile Fleet |
-| **Customer** | `customer@example.com` | `Customer@123` | Retail Consignments |
+| **Super Admin** | `superadmin@logiflows.com` | `Logi@123` | Global System Control |
+| **Org Admin** | `orgadmin@logiflows.com` | `Logi@123` | LogiFlows Global Logistics |
+| **Branch Manager**| `manager.mumbai@logiflows.com` | `Logi@123` | Mumbai Sorting Hub |
+| **Delivery Agent**| `agent.rahul@logiflows.com` | `Logi@123` | Mumbai Last-Mile Fleet |
+| **Customer** | `customer@example.com` | `Logi@123` | Retail Consignments |
 
 ---
 

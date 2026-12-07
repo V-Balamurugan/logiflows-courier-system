@@ -6,7 +6,7 @@ import { ParcelDetailPage } from '../pages/ParcelDetailPage';
 import { LinehaulPage } from '../pages/LinehaulPage';
 import * as AuthContext from '../contexts/AuthContext';
 import * as CompanyContext from '../contexts/CompanyContext';
-import { parcelApi, assignmentApi, linehaulApi, lifecycleApi } from '../api';
+import { parcelApi, linehaulApi, lifecycleApi } from '../api';
 
 vi.mock('../components/LeafletMap', () => ({
   LeafletMap: () => <div data-testid="mock-leaflet-map">Map</div>,

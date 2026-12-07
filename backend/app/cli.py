@@ -302,6 +302,20 @@ def main() -> None:
     )
     pw_parser.add_argument("--password", default="Logi@123", help="Target development password (default: Logi@123)")
 
+    prod_admin_parser = subparsers.add_parser(
+        "init-prod-admin",
+        help="Create or rotate initial production SUPER_ADMIN account with a unique strong password (>=14 chars)",
+    )
+    prod_admin_parser.add_argument("--email", required=True, help="Operator Super Admin email address")
+    prod_admin_parser.add_argument("--password", required=True, help="Unique strong password (>=14 chars; shared demo passwords rejected)")
+    prod_admin_parser.add_argument("--full-name", default="Platform Super Administrator")
+
+    gps_clean_parser = subparsers.add_parser(
+        "cleanup-stale-gps",
+        help="Purge historical GPS telemetry rows older than retention policy (GPS_RETENTION_DAYS)",
+    )
+    gps_clean_parser.add_argument("--days", type=int, default=None, help="Retention window in days (defaults to GPS_RETENTION_DAYS)")
+
     args = parser.parse_args()
 
     if args.command == "seed-demo":
@@ -347,6 +361,9 @@ def main() -> None:
         print(f"Phase 15 Benchmarks: {run_phase15_workload_benchmarks()}")
         sys.exit(0)
     elif args.command == "import-tn-ecosystem":
+        if (settings.ENVIRONMENT or "").strip().lower() == "production":
+            print("ERROR: Demo ecosystem import is strictly prohibited in PRODUCTION environment.", file=sys.stderr)
+            sys.exit(1)
         from app.services.branch_employee_importer import import_tn_branch_employee_dataset
         db = SessionLocal()
         try:
@@ -378,12 +395,23 @@ def main() -> None:
             finally:
                 db.close()
         else:
-            print(f"Starting durable GPFD dispatch worker (poll interval={args.interval}s)...")
+            from app.models.auto_dispatch import DispatchPolicy
+
+            print(f"Starting durable GPFD dispatch worker (poll interval={args.interval}s, mode={'manual' if settings.is_manual_mode else 'auto'})...")
             try:
                 while True:
                     db = SessionLocal()
                     try:
-                        DispatchWorker.run_once(db)
+                        should_run = (not settings.is_manual_mode) or settings.AUTO_PICKUP_ASSIGNMENT_ENABLED
+                        if not should_run:
+                            should_run = (
+                                db.query(DispatchPolicy.id)
+                                .filter(DispatchPolicy.auto_dispatch_enabled == True)
+                                .first()
+                                is not None
+                            )
+                        if should_run:
+                            DispatchWorker.run_once(db)
                     finally:
                         db.close()
                     time.sleep(max(0.2, args.interval))
@@ -410,6 +438,62 @@ def main() -> None:
             updated = db.query(User).update({User.hashed_password: new_hash}, synchronize_session=False)
             db.commit()
             print(f"Updated password hash for {updated} account(s) in {settings.ENVIRONMENT} DB.")
+            sys.exit(0)
+        finally:
+            db.close()
+    elif args.command == "init-prod-admin":
+        from app.core.security import get_password_hash
+        from app.database.init_db import init_production_db
+        from app.models.user import User
+        from app.models.enums import UserRole
+
+        pw = (args.password or "").strip()
+        if len(pw) < 14 or pw in {"Logi@123", "SuperAdmin@LogiFlows2026!", "AdminPassword2026!"}:
+            print("ERROR: Production Super Admin password must be unique and at least 14 characters.", file=sys.stderr)
+            sys.exit(1)
+        db = SessionLocal()
+        try:
+            init_production_db(db)
+            email_norm = args.email.strip().lower()
+            existing = db.query(User).filter(User.email == email_norm).first()
+            if existing:
+                existing.hashed_password = get_password_hash(pw)
+                existing.role = UserRole.SUPER_ADMIN
+                existing.is_active = True
+                existing.email_verified = True
+                existing.is_demo = False
+            else:
+                db.add(
+                    User(
+                        email=email_norm,
+                        hashed_password=get_password_hash(pw),
+                        full_name=args.full_name.strip(),
+                        role=UserRole.SUPER_ADMIN,
+                        is_active=True,
+                        email_verified=True,
+                        is_demo=False,
+                    )
+                )
+            db.commit()
+            print(f"Production SUPER_ADMIN provisioned: {email_norm}")
+            sys.exit(0)
+        finally:
+            db.close()
+    elif args.command == "cleanup-stale-gps":
+        from datetime import datetime, timedelta, timezone
+        from app.models.telemetry import DriverTelemetry
+
+        retention_days = int(args.days or settings.GPS_RETENTION_DAYS or 90)
+        cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+        db = SessionLocal()
+        try:
+            deleted = (
+                db.query(DriverTelemetry)
+                .filter(DriverTelemetry.recorded_at < cutoff)
+                .delete(synchronize_session=False)
+            )
+            db.commit()
+            print(f"Cleaned {deleted} GPS telemetry point(s) older than {retention_days} days.")
             sys.exit(0)
         finally:
             db.close()

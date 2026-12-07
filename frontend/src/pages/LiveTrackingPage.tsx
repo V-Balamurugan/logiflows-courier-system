@@ -358,6 +358,7 @@ export const LiveTrackingPage: React.FC = () => {
             {voiceEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
             {voiceEnabled ? 'Voice On' : 'Mute'}
           </button>
+          {(import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_FEATURES === 'true') && (
           <button
             type="button"
             onClick={() => setDemoMode((v) => !v)}
@@ -367,6 +368,7 @@ export const LiveTrackingPage: React.FC = () => {
           >
             {demoMode ? 'Demo Mode Active' : 'Switch to Demo Mode'}
           </button>
+          )}
         </div>
       </div>
 

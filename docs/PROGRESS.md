@@ -1,8 +1,16 @@
 # LogiFlows — Master Development Progress Tracker
 
 **Last Updated:** December 5, 2026  
-**Current Phase:** Complete Manual-First Courier Workflow & Unified `Logi@123` Development Baseline (`COMPLETE`)  
-**Active Branch:** `feature/manual-first-courier-lifecycle`  
+**Current Phase:** Phase 15.99 — Release Integration, Production Readiness, Security Hardening & Staging Readiness (`COMPLETE`)  
+**Active Branch:** `release/v1.0.0-rc.1` (from verified `feature/manual-first-courier-lifecycle` commit `3e44edaf8c7114d222c7348b37ba7a81ccdf87ed`)  
+
+### Phase 15.99 Production Readiness & Release Candidate Evidence
+- **Release Integration & Ancestry Audit ([RELEASE_INTEGRATION.md](RELEASE_INTEGRATION.md)):** Verified zero missing commits from PRs #2, #3, #4, #5, #6, #7, #8, #9, #10; consolidated into `release/v1.0.0-rc.1` (`alembic check` clean at `9c4d3e0f2b55`).
+- **Security Hardening & Credential Remediation ([SECURITY_HARDENING.md](SECURITY_HARDENING.md)):** Remediated fallback credentials across Compose/env templates/README; enforced fail-fast production guards in [config.py](../backend/app/core/config.py); enforced `tokens_valid_after` on refresh tokens; gated demo seeds, `Logi@123` reset CLI, simulation APIs, OpenAPI `/docs`, and frontend demo controls out of production; added deterministic [secret_scan.py](../backend/scripts/secret_scan.py) (`0` findings).
+- **Production Docker, Nginx HTTPS & Backups:** Added [docker-compose.prod.yml](../docker-compose.prod.yml), [docker-compose.staging.yml](../docker-compose.staging.yml), TLS Nginx reverse proxy configs (`deploy/nginx/`), Prometheus scrape config, and SHA-256 verified `pg_dump`/`pg_restore` backup scripts (`deploy/scripts/`).
+- **Load Benchmark Optimization ([PERFORMANCE_TESTING.md](PERFORMANCE_TESTING.md)):** Eliminated N+1 queries in `build_operations_center_queues` (`15–21s` -> `108–172 ms`), increasing 40-worker benchmark throughput from `3.96 req/s` to `9.84 req/s` (`0` errors across `120` concurrent requests).
+- **Multi-Viewport Playwright Verification:** Passed `6/6` across `Desktop Chrome`, `Mobile Chrome`, and `Tablet` (`manual-lifecycle.spec.ts` + `automated-lifecycle.spec.ts`), plus `67/67` Vitest component tests and production vendor chunk build.
+- **Full Documentation Suite:** [ENVIRONMENT_CONFIGURATION.md](ENVIRONMENT_CONFIGURATION.md), [PRODUCTION_DEPLOYMENT.md](PRODUCTION_DEPLOYMENT.md), [STAGING_DEPLOYMENT.md](STAGING_DEPLOYMENT.md), [BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md), [OBSERVABILITY.md](OBSERVABILITY.md), [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md), [FINAL_PROJECT_ROADMAP.md](FINAL_PROJECT_ROADMAP.md).
 
 ### Manual-First Courier Workflow & Password Alignment Verification Evidence
 - `alembic upgrade head` & `alembic check` & PG16 offline SQL (`8b3c2d9e1a44:9c4d3e0f2b55`): **PASSED** (`No new upgrade operations detected.` at head `9c4d3e0f2b55`)
