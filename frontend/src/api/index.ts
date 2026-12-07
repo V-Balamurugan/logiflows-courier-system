@@ -49,6 +49,11 @@ import {
   SimulateDispatchResponse,
   RouteETAResponse,
   RouteHistoryDetailResponse,
+  MLShipmentPrediction,
+  MLStatusResponse,
+  MLModelRegistryItem,
+  MLTrainingRun,
+  MLDelayRiskItem,
 } from '../types';
 
 export const organizationApi = {
@@ -1774,6 +1779,77 @@ export const lifecycleApi = {
       resolution_notes: resolutionNotes,
       status,
     });
+    return res.data;
+  },
+};
+
+export const mlApi = {
+  getStatus: async (): Promise<MLStatusResponse> => {
+    const res = await api.get<MLStatusResponse>('/ml/status');
+    return res.data;
+  },
+  listModels: async (params?: { task_type?: string; status?: string; page?: number; page_size?: number }): Promise<{ total: number; models: MLModelRegistryItem[] }> => {
+    const res = await api.get('/ml/models', { params });
+    return res.data;
+  },
+  listTrainingRuns: async (params?: { page?: number; page_size?: number }): Promise<{ total: number; training_runs: MLTrainingRun[] }> => {
+    const res = await api.get('/ml/training-runs', { params });
+    return res.data;
+  },
+  startTrainingRun: async (payload: {
+    task_type?: string;
+    organization_id?: number;
+    allow_synthetic_fallback?: boolean;
+    synthetic_shipment_count?: number;
+    allow_cross_company?: boolean;
+    auto_activate_if_better?: boolean;
+    run_async?: boolean;
+  }) => {
+    const res = await api.post('/ml/training-runs', payload);
+    return res.data;
+  },
+  activateModel: async (modelId: number, reason?: string): Promise<MLModelRegistryItem> => {
+    const res = await api.post<MLModelRegistryItem>(`/ml/models/${modelId}/activate`, { reason });
+    return res.data;
+  },
+  rollbackModel: async (modelId: number, reason?: string): Promise<MLModelRegistryItem> => {
+    const res = await api.post<MLModelRegistryItem>(`/ml/models/${modelId}/rollback`, { reason });
+    return res.data;
+  },
+  getShipmentPrediction: async (trackingNumber: string): Promise<MLShipmentPrediction> => {
+    const res = await api.get<MLShipmentPrediction>(`/ml/shipments/${encodeURIComponent(trackingNumber)}/prediction`);
+    return res.data;
+  },
+  recalculateShipmentPrediction: async (trackingNumber: string): Promise<MLShipmentPrediction> => {
+    const res = await api.post<MLShipmentPrediction>(`/ml/shipments/${encodeURIComponent(trackingNumber)}/recalculate`);
+    return res.data;
+  },
+  getPredictionHistory: async (trackingNumber: string): Promise<{ tracking_number: string; count: number; history: MLShipmentPrediction[] }> => {
+    const res = await api.get(`/ml/shipments/${encodeURIComponent(trackingNumber)}/prediction-history`);
+    return res.data;
+  },
+  getShipmentRecommendations: async (trackingNumber: string) => {
+    const res = await api.get(`/ml/shipments/${encodeURIComponent(trackingNumber)}/recommendations`);
+    return res.data;
+  },
+  listDelayRisks: async (params?: Record<string, any>): Promise<{ total: number; page: number; page_size: number; risk_items: MLDelayRiskItem[]; recent_alerts: any[] }> => {
+    const res = await api.get('/ml/delay-risks', { params });
+    return res.data;
+  },
+  acknowledgeAlert: async (alertId: number) => {
+    const res = await api.post(`/ml/delay-risks/${alertId}/acknowledge`);
+    return res.data;
+  },
+  getAnalytics: async () => {
+    const res = await api.get('/ml/analytics');
+    return res.data;
+  },
+  getMonitoring: async (windowHours = 168) => {
+    const res = await api.get('/ml/monitoring', { params: { window_hours: windowHours } });
+    return res.data;
+  },
+  triggerMonitoringSweep: async () => {
+    const res = await api.post('/ml/monitoring/sweep');
     return res.data;
   },
 };

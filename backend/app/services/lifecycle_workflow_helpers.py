@@ -670,6 +670,7 @@ def build_operations_center_queues(
     """Return role- and tenant-scoped manual operations queues with real company, branch, and employee details."""
     from app.models.lifecycle import DeliveryConfirmationSession
     from app.models.linehaul import LinehaulManifest, LinehaulManifestItem
+    from app.models.ml import MLShipmentPrediction
     from app.models.organization import Organization
     from app.services.identity_enrichment import format_employee_identity
 
@@ -751,6 +752,17 @@ def build_operations_center_queues(
         else {}
     )
 
+    latest_preds: Dict[int, MLShipmentPrediction] = {}
+    if pids:
+        for pr in (
+            db.query(MLShipmentPrediction)
+            .filter(MLShipmentPrediction.parcel_id.in_(pids))
+            .order_by(MLShipmentPrediction.predicted_at.desc(), MLShipmentPrediction.id.desc())
+            .all()
+        ):
+            if pr.parcel_id not in latest_preds:
+                latest_preds[pr.parcel_id] = pr
+
     def _p_card(p: Parcel, next_stage: str) -> Dict[str, Any]:
         orig_org_id = p.current_owner_organization_id or p.booking_organization_id or (
             p.origin_branch.organization_id if p.origin_branch else None
@@ -758,6 +770,7 @@ def build_operations_center_queues(
         org = org_map.get(orig_org_id) if orig_org_id else None
         assign = active_assigns.get(p.id)
         emp_ident = format_employee_identity(assign.employee if assign else None)
+        pred = latest_preds.get(p.id)
         return {
             "parcel_id": p.id,
             "tracking_number": p.tracking_number,
@@ -774,6 +787,10 @@ def build_operations_center_queues(
             "vehicle_number": assign.vehicle.vehicle_number if (assign and assign.vehicle) else None,
             "next_permitted_action": next_stage,
             "booking_date": p.booking_date.isoformat() if p.booking_date else None,
+            "predicted_delivery_at": pred.predicted_delivery_at.isoformat() if (pred and pred.predicted_delivery_at) else None,
+            "delay_risk_level": pred.risk_level if pred else None,
+            "delay_probability": round(float(pred.delay_probability), 4) if (pred and pred.delay_probability is not None) else None,
+            "prediction_source": pred.prediction_source if pred else None,
         }
 
     pending_review = [

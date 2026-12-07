@@ -18,6 +18,7 @@ docker compose -f docker-compose.prod.yml -f docker-compose.staging.yml up -d ba
 
 curl -sf https://staging.your-domain.example/health
 curl -sf https://staging.your-domain.example/ready
+docker compose -f docker-compose.prod.yml -f docker-compose.staging.yml exec backend python -m app.cli ml-monitor
 ```
 
 ---

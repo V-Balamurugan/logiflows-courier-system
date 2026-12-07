@@ -498,6 +498,14 @@ export interface PublicTrackingResponse {
   pod_delivered_at?: string;
   pod_signature_url?: string;
   pod_photo_url?: string;
+  predicted_delivery_at?: string | null;
+  predicted_delivery_window_start?: string | null;
+  predicted_delivery_window_end?: string | null;
+  prediction_last_updated_at?: string | null;
+  prediction_stage_label?: string | null;
+  prediction_source?: string | null;
+  customer_eta_message?: string | null;
+  eta_disclaimer?: string | null;
   milestones: {
     status: ParcelStatus;
     location?: string;
@@ -759,6 +767,7 @@ export interface DeliveryRoute {
   distance_saved_km: number;
   distance_saved_pct: number;
   estimated_duration_min: number;
+  eta_delay_minutes?: number;
   total_weight_kg: number;
   utilization_pct?: number;
   total_stops: number;
@@ -1256,6 +1265,10 @@ export interface EligibleAgentOption {
   vehicle_type?: string;
   distance_to_sender_km?: number;
   est_duration_min?: number;
+  ml_predicted_pickup_eta_min?: number;
+  ml_predicted_service_duration_min?: number;
+  ml_recommendation_score?: number;
+  recommendation_reasons?: string[];
 }
 
 export interface OperationsCenterResponse {
@@ -1274,4 +1287,139 @@ export interface OperationsCenterResponse {
     open_exceptions: number;
   };
   queues: Record<string, any[]>;
+}
+
+export type MLRiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' | 'NO_SLA';
+
+export interface MLStageEstimate {
+  stage_name: string;
+  stage_order: number;
+  is_completed: boolean;
+  is_skipped: boolean;
+  predicted_duration_seconds: number;
+  predicted_duration_minutes: number;
+  model_version: string;
+  prediction_source: string;
+  notes?: string | null;
+}
+
+export interface MLExplanationFactor {
+  factor: string;
+  label: string;
+  impact_direction: string;
+  magnitude: number;
+  detail: string;
+}
+
+export interface MLShipmentPrediction {
+  id?: number;
+  tracking_number: string;
+  parcel_id: number;
+  organization_id: number;
+  shipment_stage: string;
+  predicted_duration_seconds: number;
+  predicted_duration_minutes: number;
+  predicted_delivery_at?: string | null;
+  uncertainty_low_at?: string | null;
+  uncertainty_high_at?: string | null;
+  uncertainty_method: string;
+  confidence_level: number;
+  delay_probability?: number | null;
+  risk_level: MLRiskLevel;
+  has_promised_deadline: boolean;
+  model_version: string;
+  prediction_source: string;
+  is_fallback: boolean;
+  fallback_reason?: string | null;
+  trigger_event: string;
+  customer_message: string;
+  explanation_factors: MLExplanationFactor[];
+  recommended_action?: string | null;
+  global_feature_importance?: Array<{ feature: string; importance_mae_seconds?: number; importance_score?: number }>;
+  disclaimer: string;
+  inference_latency_ms: number;
+  predicted_at: string;
+  actual_delivery_at?: string | null;
+  actual_duration_seconds?: number | null;
+  absolute_error_seconds?: number | null;
+  was_delayed_actual?: boolean | null;
+  stages: MLStageEstimate[];
+}
+
+export interface MLModelRegistryItem {
+  id: number;
+  model_name: string;
+  model_version: string;
+  task_type: string;
+  scope_organization_id?: number | null;
+  algorithm: string;
+  data_source: string;
+  is_synthetic: boolean;
+  training_record_count: number;
+  feature_schema_version: string;
+  evaluation_metrics: Record<string, any>;
+  baseline_comparison: Record<string, any>;
+  residual_quantiles?: Record<string, number> | null;
+  global_importance: Array<Record<string, any>>;
+  artifact_checksum_sha256?: string | null;
+  status: string;
+  is_active: boolean;
+  beats_baseline: boolean;
+  activation_timestamp?: string | null;
+  deactivation_reason?: string | null;
+  created_at?: string | null;
+}
+
+export interface MLTrainingRun {
+  id: number;
+  run_code: string;
+  organization_id?: number | null;
+  task_type: string;
+  status: string;
+  data_source: string;
+  is_synthetic: boolean;
+  random_seed: number;
+  train_count: number;
+  val_count: number;
+  test_count: number;
+  algorithms_compared: Record<string, any>;
+  comparison_summary: Record<string, any>;
+  selected_model_id?: number | null;
+  error_message?: string | null;
+  duration_seconds?: number | null;
+  completed_at?: string | null;
+  created_at?: string | null;
+}
+
+export interface MLDelayRiskItem {
+  parcel_id: number;
+  tracking_number: string;
+  delivery_status: string;
+  shipment_stage: string;
+  service_type: string;
+  sender_city: string;
+  receiver_city: string;
+  sender_district?: string | null;
+  receiver_district?: string | null;
+  origin_branch_name?: string | null;
+  dest_branch_name?: string | null;
+  predicted_delivery_at?: string | null;
+  predicted_duration_minutes: number;
+  delay_probability?: number | null;
+  risk_level: MLRiskLevel;
+  prediction_source: string;
+  explanation_factors: MLExplanationFactor[];
+  recommended_action?: string | null;
+}
+
+export interface MLStatusResponse {
+  ml_enabled: boolean;
+  training_enabled: boolean;
+  synthetic_training_allowed: boolean;
+  manual_workflow_mode: boolean;
+  feature_schema_version: string;
+  active_models: Record<string, MLModelRegistryItem | null>;
+  dataset_inventory: Record<string, any>;
+  recent_monitoring?: Record<string, any> | null;
+  risk_thresholds: Record<string, number>;
 }

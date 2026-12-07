@@ -391,6 +391,9 @@ class ShipmentStateMachine:
                 remarks=remarks or rule.description,
                 timestamp=now,
             )
+            from app.ml.lifecycle_hooks import safe_handle_parcel_ml_event
+
+            safe_handle_parcel_ml_event(db, parcel, trigger_event=f"STATUS_{to_status.value}", force_recalculate=True)
         else:
             db.flush()
             db.refresh(parcel)

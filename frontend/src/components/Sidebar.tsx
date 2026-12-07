@@ -25,6 +25,7 @@ import {
   ChevronDown,
   Landmark,
   UserCircle,
+  Cpu,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { Badge } from './Badge';
@@ -183,6 +184,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
           label: 'Reports and Analytics',
           path: '/route-history',
           icon: BarChart3,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+        },
+        {
+          label: 'AI & Delay Intelligence',
+          path: '/ai-intelligence',
+          icon: Cpu,
           roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
         },
       ],

@@ -316,6 +316,17 @@ def main() -> None:
     )
     gps_clean_parser.add_argument("--days", type=int, default=None, help="Retention window in days (defaults to GPS_RETENTION_DAYS)")
 
+    ml_train_parser = subparsers.add_parser(
+        "ml-train",
+        help="Execute governed Phase 16 ETA & delay model training and evaluation against deterministic baseline",
+    )
+    ml_train_parser.add_argument("--synthetic", action="store_true", help="Permit synthetic Tamil Nadu scenario dataset when real history is insufficient")
+    ml_train_parser.add_argument("--shipments", type=int, default=5000, help="Synthetic shipment count (default: 5000)")
+    ml_train_parser.add_argument("--seed", type=int, default=42, help="Deterministic random seed")
+    ml_train_parser.add_argument("--activate", action="store_true", help="Activate winner if it outperforms baseline")
+
+    subparsers.add_parser("ml-monitor", help="Compute and store a Phase 16 MLOps monitoring snapshot")
+
     args = parser.parse_args()
 
     if args.command == "seed-demo":
@@ -412,6 +423,10 @@ def main() -> None:
                             )
                         if should_run:
                             DispatchWorker.run_once(db)
+                        if settings.ML_ENABLED:
+                            from app.ml.worker import MLWorker
+
+                            MLWorker.run_once(db, max_jobs=2)
                     finally:
                         db.close()
                     time.sleep(max(0.2, args.interval))
@@ -494,6 +509,55 @@ def main() -> None:
             )
             db.commit()
             print(f"Cleaned {deleted} GPS telemetry point(s) older than {retention_days} days.")
+            sys.exit(0)
+        finally:
+            db.close()
+    elif args.command == "ml-train":
+        import json
+        import secrets
+        from app.ml.training import execute_training_run
+        from app.models.ml import MLTrainingRun
+
+        if args.synthetic and not settings.ml_synthetic_permitted:
+            print("ERROR: Synthetic training is strictly disabled in production.", file=sys.stderr)
+            sys.exit(1)
+        db = SessionLocal()
+        try:
+            admin_user = db.query(User).filter(User.role == UserRole.SUPER_ADMIN).first()
+            run = MLTrainingRun(
+                run_code=f"MLCLI-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(2).upper()}",
+                organization_id=None,
+                task_type="FULL_SUITE",
+                status="QUEUED",
+                data_source="PENDING",
+                is_synthetic=bool(args.synthetic),
+                random_seed=args.seed,
+                triggered_by_id=admin_user.id if admin_user else None,
+            )
+            db.add(run)
+            db.commit()
+            db.refresh(run)
+            done = execute_training_run(
+                db,
+                training_run_id=run.id,
+                actor=admin_user if args.activate else None,
+                allow_synthetic_fallback=bool(args.synthetic),
+                synthetic_shipment_count=args.shipments,
+                allow_cross_company=True,
+                auto_activate_if_better=bool(args.activate),
+            )
+            print(json.dumps({"run_code": done.run_code, "status": done.status, "summary": json.loads(done.comparison_summary_json or "{}"), "error": done.error_message}, indent=2))
+            sys.exit(0 if done.status == "COMPLETED" else 1)
+        finally:
+            db.close()
+    elif args.command == "ml-monitor":
+        import json
+        from app.ml.monitoring import compute_and_record_monitoring_snapshot
+
+        db = SessionLocal()
+        try:
+            snap = compute_and_record_monitoring_snapshot(db, persist=True)
+            print(json.dumps(snap, indent=2))
             sys.exit(0)
         finally:
             db.close()

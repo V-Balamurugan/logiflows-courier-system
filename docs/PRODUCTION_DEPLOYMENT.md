@@ -41,6 +41,11 @@ git clone https://github.com/V-Balamurugan/logiflows-courier-system.git /opt/log
 cd /opt/logiflows
 git checkout release/v1.0.0-rc.1
 
+# Ensure Phase 16 ML persistent artifact storage is enabled (docker-compose.prod.yml mounts ml_artifacts_prod):
+# ML_ENABLED=true
+# ML_SYNTHETIC_TRAINING_ALLOWED=false
+# ML_ARTIFACT_DIR=/var/lib/logiflows/ml_artifacts
+
 cp .env.production.example .env.production
 # Generate secrets (>= 48 chars):
 openssl rand -hex 32
@@ -83,6 +88,11 @@ curl -f https://your-domain.example/ready
 
 ```powershell
 git checkout release/v1.0.0-rc.1
+
+# Ensure Phase 16 ML persistent artifact storage is enabled (docker-compose.prod.yml mounts ml_artifacts_prod):
+# ML_ENABLED=true
+# ML_SYNTHETIC_TRAINING_ALLOWED=false
+# ML_ARTIFACT_DIR=/var/lib/logiflows/ml_artifacts
 copy .env.development.example .env
 cd backend
 .\venv\Scripts\python.exe -m alembic upgrade head

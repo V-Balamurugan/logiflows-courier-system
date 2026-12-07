@@ -590,6 +590,9 @@ class DeliveryConfirmationService:
         )
         db.commit()
         db.refresh(pod)
+        from app.ml.lifecycle_hooks import safe_handle_parcel_ml_event
+
+        safe_handle_parcel_ml_event(db, parcel, trigger_event="DELIVERED_OTP_POD", force_recalculate=True)
 
         route_event_broadcaster.broadcast(
             f"parcel:{parcel.tracking_number}",

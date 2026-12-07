@@ -545,7 +545,11 @@ class RouteService:
                     verification_status=v_stat,
                     normalized_address=norm_addr,
                     stop_priority=getattr(item, "priority", StopPriority.NORMAL) or (StopPriority.HIGH if parcel.service_type in PRIORITY_SERVICES else StopPriority.NORMAL),
-                    service_minutes=float(getattr(item, "service_minutes", 5.0) or 5.0),
+                    service_minutes=(
+                        float(item.service_minutes)
+                        if getattr(item, "service_minutes", None) not in (None, 5.0)
+                        else __import__("app.ml.recommendations", fromlist=["estimate_predicted_stop_service_minutes"]).estimate_predicted_stop_service_minutes(parcel, base_minutes=5.0)
+                    ),
                     time_window_start=getattr(item, "time_window_start", None),
                     time_window_end=getattr(item, "time_window_end", None),
                 )

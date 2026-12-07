@@ -248,6 +248,9 @@ class CustodyService:
                     DispatchService.enqueue_last_mile_dispatch_for_parcel(db, parcel, commit=True)
                 except Exception:
                     pass
+            from app.ml.lifecycle_hooks import safe_handle_parcel_ml_event
+
+            safe_handle_parcel_ml_event(db, parcel, trigger_event=f"CUSTODY_{req.scan_type.value}", force_recalculate=True)
         else:
             db.flush()
 

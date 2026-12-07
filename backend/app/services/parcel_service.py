@@ -259,6 +259,9 @@ class ParcelService:
         db.refresh(parcel)
         if auto_enabled:
             DispatchService.publish_pending_outbox(db)
+        from app.ml.lifecycle_hooks import safe_handle_parcel_ml_event
+
+        safe_handle_parcel_ml_event(db, parcel, trigger_event="BOOKING_CREATED", force_recalculate=True)
         return parcel
 
     @staticmethod

@@ -1091,5 +1091,13 @@ class AssignmentService:
                 }
             )
 
-        items.sort(key=lambda x: (x["active_workload"], x["distance_to_sender_km"] if x["distance_to_sender_km"] is not None else 9999.0, x["employee_id"]))
+        if parcel is not None and items:
+            try:
+                from app.ml.recommendations import rank_eligible_agents_with_ml
+
+                items = rank_eligible_agents_with_ml(parcel, items)
+            except Exception:
+                items.sort(key=lambda x: (x["active_workload"], x["distance_to_sender_km"] if x["distance_to_sender_km"] is not None else 9999.0, x["employee_id"]))
+        else:
+            items.sort(key=lambda x: (x["active_workload"], x["distance_to_sender_km"] if x["distance_to_sender_km"] is not None else 9999.0, x["employee_id"]))
         return {"count": len(items), "agents": items}

@@ -44,6 +44,7 @@ from app.routers import (
     notifications,
     delivery_confirmation,
     lifecycle,
+    ml,
 )
 
 
@@ -66,6 +67,10 @@ async def _dispatch_worker_loop(stop_event: asyncio.Event):
                 )
             if should_run:
                 DispatchWorker.run_once(db, max_jobs=20)
+            if settings.ML_ENABLED:
+                from app.ml.worker import MLWorker
+
+                MLWorker.run_once(db, max_jobs=2)
         except Exception:
             pass
         finally:
@@ -193,6 +198,7 @@ app.include_router(centralized.router, prefix=settings.API_V1_STR)
 app.include_router(dispatch.router, prefix=settings.API_V1_STR)
 app.include_router(delivery_confirmation.router, prefix=settings.API_V1_STR)
 app.include_router(lifecycle.router, prefix=settings.API_V1_STR)
+app.include_router(ml.router, prefix=settings.API_V1_STR)
 
 
 @app.get("/", tags=["Health"])
