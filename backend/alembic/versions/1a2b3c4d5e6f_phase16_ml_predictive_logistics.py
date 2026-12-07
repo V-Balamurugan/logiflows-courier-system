@@ -43,7 +43,6 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["created_by_id"], ["users.id"], ondelete="SET NULL"),
         sa.ForeignKeyConstraint(["organization_id"], ["organizations.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("dataset_version"),
     )
     op.create_index("ix_ml_dataset_versions_id", "ml_dataset_versions", ["id"], unique=False)
     op.create_index("ix_ml_dataset_versions_dataset_version", "ml_dataset_versions", ["dataset_version"], unique=True)
@@ -80,7 +79,6 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["organization_id"], ["organizations.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["triggered_by_id"], ["users.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("run_code"),
     )
     op.create_index("ix_ml_training_runs_id", "ml_training_runs", ["id"], unique=False)
     op.create_index("ix_ml_training_runs_run_code", "ml_training_runs", ["run_code"], unique=True)
@@ -259,7 +257,6 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["parcel_id"], ["parcels.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["shipment_prediction_id"], ["ml_shipment_predictions.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("dedup_key"),
     )
     op.create_index("ix_ml_delay_risk_alerts_id", "ml_delay_risk_alerts", ["id"], unique=False)
     op.create_index("ix_ml_delay_risk_alerts_parcel_id", "ml_delay_risk_alerts", ["parcel_id"], unique=False)

@@ -89,12 +89,6 @@ services:
       REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
       CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
       LOGISTICS_WORKFLOW_MODE: ${LOGISTICS_WORKFLOW_MODE:-manual}
-      ML_ENABLED: ${ML_ENABLED:-true}
-      ML_TRAINING_ENABLED: ${ML_TRAINING_ENABLED:-true}
-      ML_SYNTHETIC_TRAINING_ALLOWED: "false"
-      ML_ARTIFACT_DIR: /var/lib/logiflows/ml_artifacts
-    volumes:
-      - ml_artifacts_prod:/var/lib/logiflows/ml_artifacts
       AUTO_PICKUP_ASSIGNMENT_ENABLED: ${AUTO_PICKUP_ASSIGNMENT_ENABLED:-false}
       AUTO_LAST_MILE_ASSIGNMENT_ENABLED: ${AUTO_LAST_MILE_ASSIGNMENT_ENABLED:-false}
       AUTO_VEHICLE_ALLOCATION_ENABLED: ${AUTO_VEHICLE_ALLOCATION_ENABLED:-false}
