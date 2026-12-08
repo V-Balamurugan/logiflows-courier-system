@@ -223,19 +223,31 @@ class NotificationChannel(str, Enum):
     WHATSAPP = "WHATSAPP"
     EMAIL = "EMAIL"
     IN_APP = "IN_APP"
+    WEB_PUSH = "WEB_PUSH"
+    N8N_WEBHOOK = "N8N_WEBHOOK"
 
 
 class NotificationStatus(str, Enum):
     PENDING = "PENDING"
+    QUEUED = "QUEUED"
+    PROCESSING = "PROCESSING"
     SENT = "SENT"
+    DELIVERED = "DELIVERED"
     FAILED = "FAILED"
+    RETRY_SCHEDULED = "RETRY_SCHEDULED"
+    DEAD_LETTERED = "DEAD_LETTERED"
+    CANCELLED = "CANCELLED"
 
 
 class NotificationProvider(str, Enum):
     CONSOLE = "CONSOLE"
+    SMTP = "SMTP"
     MSG91 = "MSG91"
     GUPSHUP = "GUPSHUP"
     TWILIO = "TWILIO"
+    WEB_PUSH = "WEB_PUSH"
+    N8N = "N8N"
+    MOCK = "MOCK"
 
 
 

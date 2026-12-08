@@ -1,0 +1,124 @@
+# LogiFlows Global Limited - Phase 17 Multi-Instance Scalability Overlay
+# Run together with production base:
+#   docker compose -f docker-compose.prod.yml -f docker-compose.multi.yml up -d --build
+#
+# Architecture:
+#   - 2 stateless FastAPI backend instances (`backend` + `backend-2`) behind Nginx `least_conn`
+#   - Cross-instance SSE via Redis Pub/Sub + PostgreSQL outbox replay (`Last-Event-ID`)
+#   - 2 independent platform workers (`worker` + `worker-2`) running `run-platform-worker`
+#     with PostgreSQL `SKIP LOCKED` + lease recovery (zero duplicate dispatch/outbox processing)
+
+services:
+  backend:
+    container_name: logiflows_backend_prod_1
+
+  backend-2:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: logiflows_backend_prod_2
+    restart: unless-stopped
+    env_file:
+      - path: .env.production
+        required: false
+    environment:
+      ENVIRONMENT: production
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
+      LOGISTICS_WORKFLOW_MODE: ${LOGISTICS_WORKFLOW_MODE:-manual}
+      AUTO_PICKUP_ASSIGNMENT_ENABLED: ${AUTO_PICKUP_ASSIGNMENT_ENABLED:-false}
+      AUTO_LAST_MILE_ASSIGNMENT_ENABLED: ${AUTO_LAST_MILE_ASSIGNMENT_ENABLED:-false}
+      AUTO_VEHICLE_ALLOCATION_ENABLED: ${AUTO_VEHICLE_ALLOCATION_ENABLED:-false}
+      DEMO_FEATURES_ENABLED: "false"
+      EXPOSE_TEST_OTP: "false"
+      SIMULATED_GPS_ALLOWED: "false"
+      EXPOSE_API_DOCS: "false"
+      DISPATCH_ENABLE_BACKGROUND_WORKER: "false"
+      ML_ENABLED: ${ML_ENABLED:-true}
+      ML_TRAINING_ENABLED: ${ML_TRAINING_ENABLED:-true}
+      ML_SYNTHETIC_TRAINING_ALLOWED: "false"
+      ML_ARTIFACT_DIR: /var/lib/logiflows/ml_artifacts
+    volumes:
+      - ml_artifacts_prod:/var/lib/logiflows/ml_artifacts
+    expose:
+      - "8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migration:
+        condition: service_completed_successfully
+    networks:
+      - internal-net
+      - proxy-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+          cpus: "1.5"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  worker:
+    container_name: logiflows_worker_prod_1
+    command: ["python", "-m", "app.cli", "run-platform-worker", "--interval", "2.0"]
+
+  worker-2:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: logiflows_worker_prod_2
+    restart: unless-stopped
+    command: ["python", "-m", "app.cli", "run-platform-worker", "--interval", "2.0"]
+    env_file:
+      - path: .env.production
+        required: false
+    environment:
+      ENVIRONMENT: production
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
+      LOGISTICS_WORKFLOW_MODE: ${LOGISTICS_WORKFLOW_MODE:-manual}
+      ML_ENABLED: ${ML_ENABLED:-true}
+      ML_TRAINING_ENABLED: ${ML_TRAINING_ENABLED:-true}
+      ML_SYNTHETIC_TRAINING_ALLOWED: "false"
+      ML_ARTIFACT_DIR: /var/lib/logiflows/ml_artifacts
+    volumes:
+      - ml_artifacts_prod:/var/lib/logiflows/ml_artifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migration:
+        condition: service_completed_successfully
+    networks:
+      - internal-net
+    stop_grace_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  reverse-proxy:
+    volumes:
+      - ./deploy/nginx/nginx.multi.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${TLS_CERT_DIR:-./deploy/certs}:/etc/nginx/certs:ro
+      - certbot_webroot:/var/www/certbot:ro
+    depends_on:
+      - frontend
+      - backend
+      - backend-2

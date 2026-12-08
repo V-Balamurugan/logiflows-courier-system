@@ -1,5 +1,6 @@
 from typing import Any, Dict, List, Optional
-from sqlalchemy.orm import Session
+from sqlalchemy import func
+from sqlalchemy.orm import Session, joinedload
 from fastapi import HTTPException, status
 
 from app.models.organization import Organization
@@ -42,34 +43,71 @@ def _validate_tn_coords_if_applicable(state: str, lat: Optional[float], lng: Opt
             )
 
 
-def serialize_branch(db: Session, branch: Branch) -> BranchResponse:
-    """Attach computed hierarchy, manager, employee, vehicle, and shipment counts to a BranchResponse."""
-    emp_count = (
-        db.query(User)
-        .filter(User.branch_id == branch.id, User.role != UserRole.CUSTOMER, User.is_active == True)
-        .count()
-    )
-    veh_count = db.query(Vehicle).filter(Vehicle.branch_id == branch.id, Vehicle.is_active == True).count()
-    active_shipments = (
-        db.query(Parcel)
+def serialize_branches_batch(db: Session, branches: List[Branch]) -> List[BranchResponse]:
+    """Batch-serialize BranchResponse list using grouped aggregate counts instead of per-branch N+1 queries."""
+    if not branches:
+        return []
+    bids = [b.id for b in branches]
+    emp_counts = {
+        int(bid): int(cnt)
+        for bid, cnt in db.query(User.branch_id, func.count(User.id))
+        .filter(User.branch_id.in_(bids), User.role != UserRole.CUSTOMER, User.is_active == True)  # noqa: E712
+        .group_by(User.branch_id)
+        .all()
+        if bid is not None
+    }
+    veh_counts = {
+        int(bid): int(cnt)
+        for bid, cnt in db.query(Vehicle.branch_id, func.count(Vehicle.id))
+        .filter(Vehicle.branch_id.in_(bids), Vehicle.is_active == True)  # noqa: E712
+        .group_by(Vehicle.branch_id)
+        .all()
+        if bid is not None
+    }
+    orig_ship = {
+        int(bid): int(cnt)
+        for bid, cnt in db.query(Parcel.origin_branch_id, func.count(Parcel.id))
+        .filter(Parcel.origin_branch_id.in_(bids), ~Parcel.delivery_status.in_(TERMINAL_PARCEL_STATUSES))
+        .group_by(Parcel.origin_branch_id)
+        .all()
+        if bid is not None
+    }
+    dest_ship = {
+        int(bid): int(cnt)
+        for bid, cnt in db.query(Parcel.dest_branch_id, func.count(Parcel.id))
         .filter(
-            (Parcel.origin_branch_id == branch.id) | (Parcel.dest_branch_id == branch.id),
+            Parcel.dest_branch_id.in_(bids),
+            Parcel.dest_branch_id != Parcel.origin_branch_id,
             ~Parcel.delivery_status.in_(TERMINAL_PARCEL_STATUSES),
         )
-        .count()
-    )
-    connected_branches_count = (
-        db.query(Branch).filter(Branch.parent_hub_id == branch.id, Branch.is_active == True).count()
-    )
+        .group_by(Parcel.dest_branch_id)
+        .all()
+        if bid is not None
+    }
+    hub_conn = {
+        int(hid): int(cnt)
+        for hid, cnt in db.query(Branch.parent_hub_id, func.count(Branch.id))
+        .filter(Branch.parent_hub_id.in_(bids), Branch.is_active == True)  # noqa: E712
+        .group_by(Branch.parent_hub_id)
+        .all()
+        if hid is not None
+    }
+    out: List[BranchResponse] = []
+    for branch in branches:
+        resp = BranchResponse.model_validate(branch)
+        resp.parent_hub_name = branch.parent_hub.branch_name if branch.parent_hub else None
+        resp.manager_name = branch.manager.full_name if branch.manager else None
+        resp.employee_count = emp_counts.get(branch.id, 0)
+        resp.vehicle_count = veh_counts.get(branch.id, 0)
+        resp.active_shipment_count = orig_ship.get(branch.id, 0) + dest_ship.get(branch.id, 0)
+        resp.connected_branches_count = hub_conn.get(branch.id, 0)
+        out.append(resp)
+    return out
 
-    resp = BranchResponse.model_validate(branch)
-    resp.parent_hub_name = branch.parent_hub.branch_name if branch.parent_hub else None
-    resp.manager_name = branch.manager.full_name if branch.manager else None
-    resp.employee_count = emp_count
-    resp.vehicle_count = veh_count
-    resp.active_shipment_count = active_shipments
-    resp.connected_branches_count = connected_branches_count
-    return resp
+
+def serialize_branch(db: Session, branch: Branch) -> BranchResponse:
+    """Attach computed hierarchy, manager, employee, vehicle, and shipment counts to a single BranchResponse."""
+    return serialize_branches_batch(db, [branch])[0]
 
 
 class BranchService:
@@ -209,8 +247,10 @@ class BranchService:
         is_active: Optional[bool] = None,
         is_hub: Optional[bool] = None,
         scoped_org_id: Optional[int] = None,
+        skip: int = 0,
+        limit: int = 50,
     ) -> List[Branch]:
-        query = db.query(Branch)
+        query = db.query(Branch).options(joinedload(Branch.parent_hub), joinedload(Branch.manager))
 
         if current_user and current_user.role == UserRole.BRANCH_MANAGER:
             if current_user.branch_id:
@@ -236,7 +276,9 @@ class BranchService:
         if is_active is not None:
             query = query.filter(Branch.is_active == is_active)
 
-        return query.order_by(Branch.is_hub.desc(), Branch.branch_name.asc()).limit(100).all()
+        safe_limit = max(1, min(int(limit), 200))
+        safe_skip = max(0, int(skip))
+        return query.order_by(Branch.is_hub.desc(), Branch.branch_name.asc()).offset(safe_skip).limit(safe_limit).all()
 
     @staticmethod
     def get_branch_by_id(db: Session, branch_id: int, current_user: Optional[User] = None) -> Branch:

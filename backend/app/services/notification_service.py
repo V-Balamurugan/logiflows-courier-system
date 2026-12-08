@@ -168,9 +168,18 @@ class NotificationService:
         current_user: User,
         unread_only: bool = False,
         category: Optional[str] = None,
-        limit: int = 50,
+        severity: Optional[str] = None,
+        status_filter: Optional[str] = None,
+        search: Optional[str] = None,
+        company_id: Optional[int] = None,
+        branch_id: Optional[int] = None,
+        date_from: Optional[datetime] = None,
+        date_to: Optional[datetime] = None,
+        page: int = 1,
+        page_size: int = 20,
+        limit: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """Return notifications visible to the signed-in user without cross-tenant or OTP leakage."""
+        """Return server-paginated, tenant-scoped notifications without cross-company or OTP leakage."""
         q = db.query(NotificationRecord)
         if current_user.role == UserRole.CUSTOMER:
             q = q.filter(NotificationRecord.target_user_id == current_user.id)
@@ -206,7 +215,6 @@ class NotificationService:
                 ),
             )
         else:
-            # SUPER_ADMIN sees directly targeted notifications and org-wide operational notifications (never DELIVERY_OTP secrets)
             q = q.filter(
                 NotificationRecord.category != "DELIVERY_OTP",
                 or_(
@@ -214,21 +222,51 @@ class NotificationService:
                     NotificationRecord.target_user_id.is_(None),
                 ),
             )
+            if company_id is not None:
+                q = q.filter(NotificationRecord.organization_id == company_id)
 
+        if branch_id is not None and current_user.role in {UserRole.SUPER_ADMIN, UserRole.ORG_ADMIN}:
+            q = q.filter(NotificationRecord.branch_id == branch_id)
         if category:
             q = q.filter(NotificationRecord.category == category.strip().upper())
+        if severity:
+            q = q.filter(NotificationRecord.severity == severity.strip().upper())
+        if status_filter:
+            try:
+                q = q.filter(NotificationRecord.status == NotificationStatus(status_filter.strip().upper()))
+            except ValueError:
+                pass
+        if date_from:
+            q = q.filter(NotificationRecord.created_at >= date_from)
+        if date_to:
+            q = q.filter(NotificationRecord.created_at <= date_to)
+        if search and search.strip():
+            sp = f"%{search.strip()}%"
+            q = q.filter(
+                or_(
+                    NotificationRecord.title.ilike(sp),
+                    NotificationRecord.message_body.ilike(sp),
+                )
+            )
 
         unread_count = q.filter(NotificationRecord.is_read == False).count()  # noqa: E712
         if unread_only:
             q = q.filter(NotificationRecord.is_read == False)  # noqa: E712
 
+        total = q.count()
+        eff_size = max(1, min(int(limit or page_size), 100))
+        eff_page = max(1, int(page))
         rows: List[NotificationRecord] = (
             q.order_by(NotificationRecord.created_at.desc(), NotificationRecord.id.desc())
-            .limit(max(1, min(limit, 100)))
+            .offset((eff_page - 1) * eff_size)
+            .limit(eff_size)
             .all()
         )
         return {
             "unread_count": unread_count,
+            "total": total,
+            "page": eff_page,
+            "page_size": eff_size,
             "count": len(rows),
             "notifications": [
                 {
@@ -236,18 +274,24 @@ class NotificationService:
                     "organization_id": n.organization_id,
                     "branch_id": n.branch_id,
                     "parcel_id": n.parcel_id,
+                    "related_assignment_id": getattr(n, "related_assignment_id", None),
                     "target_user_id": n.target_user_id,
                     "channel": n.channel.value if n.channel else "IN_APP",
                     "category": n.category,
                     "severity": n.severity,
+                    "language": getattr(n, "language", "en") or "en",
                     "title": n.title,
                     "template_id": n.template_id,
+                    "template_version": getattr(n, "template_version", 1) or 1,
                     "message_body": n.message_body,
                     "action_url": n.action_url,
                     "is_read": bool(n.is_read),
                     "read_at": n.read_at.isoformat() if n.read_at else None,
                     "status": n.status.value if n.status else "SENT",
                     "provider": n.provider.value if n.provider else "CONSOLE",
+                    "provider_message_id": getattr(n, "provider_message_id", None),
+                    "attempt_count": getattr(n, "attempt_count", 0) or 0,
+                    "delivered_at": n.delivered_at.isoformat() if getattr(n, "delivered_at", None) else None,
                     "created_at": n.created_at.isoformat() if n.created_at else None,
                 }
                 for n in rows

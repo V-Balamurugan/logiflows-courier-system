@@ -338,30 +338,44 @@ class OSRMAdapter(BaseRoutingProvider):
     def compute_distance_duration_matrix(
         self, points: Sequence[Tuple[float, float]]
     ) -> Optional[Tuple[List[List[float]], List[List[float]]]]:
-        """Query OSRM /table/v1/driving for asymmetric road distance (m) and duration (s) matrices."""
+        """Query OSRM /table/v1/driving with bounded TTL caching and single-flight request deduplication."""
         if len(points) < 2 or len(points) > 25 or not self.circuit_breaker.can_execute():
             return None
         coord_str = ";".join(f"{lng},{lat}" for lat, lng in points)
-        url = f"{self.base_url}/table/v1/driving/{coord_str}"
-        try:
-            with httpx.Client(timeout=self.timeout_seconds, transport=self.transport) as client:
-                resp = _request_with_retry(
-                    client,
-                    "GET",
-                    url,
-                    max_retries=self.max_retries,
-                    sleep_fn=self.sleep_fn,
-                    params={"annotations": "distance,duration"},
-                )
-                data = resp.json()
-                distances = data.get("distances")
-                durations = data.get("durations")
-                if not distances or not durations:
-                    return None
-                return distances, durations
-        except Exception as exc:
-            logger.debug("OSRM /table matrix unavailable: %s", exc)
+
+        def _fetch_matrix():
+            url = f"{self.base_url}/table/v1/driving/{coord_str}"
+            try:
+                with httpx.Client(timeout=self.timeout_seconds, transport=self.transport) as client:
+                    resp = _request_with_retry(
+                        client,
+                        "GET",
+                        url,
+                        max_retries=self.max_retries,
+                        sleep_fn=self.sleep_fn,
+                        params={"annotations": "distance,duration"},
+                    )
+                    data = resp.json()
+                    distances = data.get("distances")
+                    durations = data.get("durations")
+                    if not distances or not durations:
+                        return None
+                    return distances, durations
+            except Exception as exc:
+                logger.debug("OSRM /table matrix unavailable: %s", exc)
+                return None
+
+        if self.transport is not None:
+            return _fetch_matrix()
+
+        import hashlib
+        from app.services.cache_service import cache_service
+
+        mhash = hashlib.sha256(f"{self.base_url}:{coord_str}".encode("utf-8")).hexdigest()[:24]
+        cached = cache_service.get_or_load(f"osrm:matrix:{mhash}", _fetch_matrix, ttl_seconds=300)
+        if not cached:
             return None
+        return cached[0], cached[1]
 
     def match_gps_trace(
         self,

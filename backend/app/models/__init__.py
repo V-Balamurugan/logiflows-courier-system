@@ -93,6 +93,17 @@ from app.models.ml import (
     MLMonitoringSnapshot,
     MLBackgroundJob,
 )
+from app.models.reliability import (
+    DomainOutboxEvent,
+    PlatformBackgroundJob,
+    WorkerHeartbeat,
+    IdempotencyRecord,
+    NotificationPreference,
+    NotificationTemplate,
+    NotificationDeliveryAttempt,
+    NotificationProviderHealth,
+    WebhookReplayNonce,
+)
 
 __all__ = [
     "Base",
@@ -183,5 +194,14 @@ __all__ = [
     "MLDelayRiskAlert",
     "MLMonitoringSnapshot",
     "MLBackgroundJob",
+    "DomainOutboxEvent",
+    "PlatformBackgroundJob",
+    "WorkerHeartbeat",
+    "IdempotencyRecord",
+    "NotificationPreference",
+    "NotificationTemplate",
+    "NotificationDeliveryAttempt",
+    "NotificationProviderHealth",
+    "WebhookReplayNonce",
 ]
 

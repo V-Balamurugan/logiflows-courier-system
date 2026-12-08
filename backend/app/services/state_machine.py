@@ -379,9 +379,53 @@ class ShipmentStateMachine:
                 if active_assign.vehicle:
                     active_assign.vehicle.status = VehicleStatus.AVAILABLE
 
+        # 9. Transactional Domain Outbox Event (atomically committed/rolled back with state update)
+        from app.services.domain_events import STATE_TO_DOMAIN_EVENT
+        from app.services.outbox_service import OutboxService
+
+        dom_event_type = STATE_TO_DOMAIN_EVENT.get(to_status, f"PARCEL_{to_status.value}")
+        OutboxService.enqueue(
+            db,
+            event_type=dom_event_type,
+            aggregate_type="PARCEL",
+            aggregate_id=parcel.id,
+            organization_id=parcel.current_owner_organization_id or parcel.booking_organization_id,
+            branch_id=effective_branch_id,
+            target_user_id=parcel.customer_id,
+            tracking_number=parcel.tracking_number,
+            actor_user_id=current_user.id if current_user is not None else None,
+            idempotency_key=f"parcel:{parcel.id}:v{curr_version}:{to_status.value}",
+            payload={
+                "tracking_number": parcel.tracking_number,
+                "from_status": from_status.value,
+                "status": to_status.value,
+                "location": loc_desc,
+                "latitude": latitude,
+                "longitude": longitude,
+                "remarks": remarks or rule.description,
+            },
+            enqueue_notification_job=(to_status in {
+                ParcelStatus.PICKUP_SCHEDULED,
+                ParcelStatus.PICKED_UP,
+                ParcelStatus.AT_ORIGIN_BRANCH,
+                ParcelStatus.SORTED,
+                ParcelStatus.AT_ORIGIN_HUB,
+                ParcelStatus.IN_TRANSIT,
+                ParcelStatus.AT_DESTINATION_HUB,
+                ParcelStatus.AT_DESTINATION_BRANCH,
+                ParcelStatus.OUT_FOR_DELIVERY,
+                ParcelStatus.DELIVERED,
+                ParcelStatus.DELIVERY_FAILED,
+                ParcelStatus.PICKUP_FAILED,
+                ParcelStatus.RETURN_TO_ORIGIN,
+            }),
+            enqueue_webhook_job=True,
+        )
+
         if commit:
             db.commit()
             db.refresh(parcel)
+            OutboxService.claim_and_publish_batch(db, worker_id="api-inline", batch_size=25, now_utc=now)
             ShipmentStateMachine.broadcast_milestone(
                 tracking_number=parcel.tracking_number,
                 to_status=to_status,

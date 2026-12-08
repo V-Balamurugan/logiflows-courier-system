@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
@@ -19,6 +19,7 @@ from app.services.parcel_service import ParcelService
 from app.services.pricing_service import PricingEngine
 from app.services.payment_service import PaymentService
 from app.services.identity_enrichment import build_parcel_enriched_payload
+from app.services.idempotency_service import IdempotencyService
 from app.dependencies.auth_deps import get_current_user, resolve_scoped_org_id
 
 router = APIRouter(prefix="/parcels", tags=["Parcels"])
@@ -39,12 +40,38 @@ def calculate_quote(req: ParcelQuoteRequest):
 @router.post("", response_model=ParcelResponse, status_code=status.HTTP_201_CREATED)
 def book_parcel(
     data: ParcelCreate,
+    response: Response,
+    idempotency_key_header: Optional[str] = Header(None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
-    """Books a new shipment and generates a unique tracking number with QR code."""
+    """Books a new shipment and generates a unique tracking number with QR code (idempotency-protected)."""
+    eff_key = idempotency_key_header or data.idempotency_key
+    req_dump = data.model_dump(mode="json")
+    if eff_key:
+        cached = IdempotencyService.check_existing(
+            db,
+            actor_user_id=current_user.id,
+            scope="POST:/parcels",
+            idempotency_key=eff_key,
+            payload=req_dump,
+        )
+        if cached is not None:
+            response.status_code = status.HTTP_200_OK
+            return cached
     parcel = ParcelService.create_parcel(db, current_user, data)
-    return build_parcel_enriched_payload(db, parcel)
+    res = build_parcel_enriched_payload(db, parcel)
+    if eff_key:
+        IdempotencyService.store_result(
+            db,
+            actor_user_id=current_user.id,
+            scope="POST:/parcels",
+            idempotency_key=eff_key,
+            payload=req_dump,
+            response_body=ParcelResponse.model_validate(res).model_dump(mode="json"),
+            response_status=201,
+        )
+    return res
 
 
 @router.get("", response_model=List[ParcelResponse])

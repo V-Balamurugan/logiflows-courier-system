@@ -60,6 +60,13 @@ class DispatchPolicy(Base):
     allow_cross_branch = Column(Boolean, default=False, server_default=text("false"), nullable=False)
     allow_cross_company = Column(Boolean, default=False, server_default=text("false"), nullable=False)
     allow_direct_delivery = Column(Boolean, default=False, server_default=text("false"), nullable=False)
+    workflow_mode_override = Column(String(32), default="MANUAL_FIRST", server_default="MANUAL_FIRST", nullable=False)
+    operating_hours_start = Column(String(8), default="06:00", server_default="06:00", nullable=False)
+    operating_hours_end = Column(String(8), default="22:00", server_default="22:00", nullable=False)
+    escalation_notify_roles_json = Column(Text, nullable=True)
+    customer_eta_visibility = Column(Boolean, default=True, server_default=text("true"), nullable=False)
+    linehaul_auto_recommend = Column(Boolean, default=True, server_default=text("true"), nullable=False)
+    notification_channels_json = Column(Text, nullable=True)
     updated_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(

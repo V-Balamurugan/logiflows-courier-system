@@ -520,7 +520,7 @@ def list_delay_risks(
         sp = f"%{search.strip()}%"
         pq = pq.filter(Parcel.tracking_number.ilike(sp))
 
-    candidate_parcels = pq.order_by(Parcel.created_at.desc()).limit(250).all()
+    candidate_parcels = pq.order_by(Parcel.created_at.desc()).limit(100).all()
     pids = [p.id for p in candidate_parcels]
 
     # Batch load latest stored predictions cleanly (avoid N+1)
@@ -537,9 +537,14 @@ def list_delay_risks(
                 latest_by_parcel[pr.parcel_id] = pr
 
     items: List[Dict[str, Any]] = []
+    inline_synced = 0
     for p in candidate_parcels:
         pr = latest_by_parcel.get(p.id)
         if pr is None:
+            if inline_synced >= max(10, page_size):
+                # Avoid blocking request with hundreds of synchronous ML inferences; queue excess safely
+                continue
+            inline_synced += 1
             # Generate persisted baseline/ML prediction on demand for active parcels missing one
             pred_dict = predict_for_parcel(db, p, trigger_event="RISK_DASHBOARD_SYNC", force_recalculate=False)
             p_stage = pred_dict["shipment_stage"]

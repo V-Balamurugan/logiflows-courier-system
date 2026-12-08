@@ -1,11 +1,10 @@
 import asyncio
-import json
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, Request, HTTPException, status
+from fastapi import APIRouter, Depends, Header, Request, HTTPException, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.database.session import get_db
+from app.database.session import SessionLocal, get_db
 from app.schemas.tracking import (
     PublicTrackingResponse,
     TrackingUpdateRequest,
@@ -15,7 +14,7 @@ from app.schemas.tracking import (
 from app.models.user import User
 from app.models.parcel import Parcel
 from app.services.tracking_service import TrackingService
-from app.services.broadcaster import milestone_broadcaster
+from app.services.broadcaster import format_sse_frame, milestone_broadcaster, replay_outbox_events_since
 from app.dependencies.auth_deps import require_staff, get_current_user
 
 router = APIRouter(prefix="/tracking", tags=["Tracking"])
@@ -34,28 +33,43 @@ def get_public_tracking(
 async def stream_live_milestones(
     tracking_number: str,
     request: Request,
-    db: Session = Depends(get_db)
+    last_event_id: str | None = Header(None, alias="Last-Event-ID"),
+    db: Session = Depends(get_db),
 ):
     """
-    Server-Sent Events (SSE) streaming endpoint for real-time milestone updates.
-    Yields event data immediately upon any shipment status mutation or custody scan.
+    Sanitized cross-instance Server-Sent Events (SSE) endpoint for real-time shipment updates.
+    Closes DB session immediately after initial lookup and replays missed events via Last-Event-ID.
     """
     clean_tn = tracking_number.strip().upper()
-    parcel = db.query(Parcel).filter(Parcel.tracking_number == clean_tn).first()
-    if not parcel:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment tracking number not found")
+    try:
+        parcel = db.query(Parcel).filter(Parcel.tracking_number == clean_tn).first()
+        if not parcel:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment tracking number not found")
+        tn_exact = parcel.tracking_number
+        deliv_status = parcel.delivery_status.value
+        curr_loc = parcel.current_location
+        replay = replay_outbox_events_since(last_event_id, tracking_number=clean_tn, db=db, limit=50)
+    finally:
+        db.close()
 
     queue = milestone_broadcaster.subscribe(clean_tn)
 
     async def event_generator():
+        seen_ids: set[str] = set()
         initial_data = {
             "type": "INITIAL_STATE",
-            "tracking_number": parcel.tracking_number,
-            "status": parcel.delivery_status.value,
-            "current_location": parcel.current_location,
-            "timestamp": datetime.now(timezone.utc).isoformat()
+            "tracking_number": tn_exact,
+            "status": deliv_status,
+            "current_location": curr_loc,
+            "resync_required": replay["resync_required"],
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
-        yield f"data: {json.dumps(initial_data)}\n\n"
+        yield format_sse_frame(initial_data)
+        for evt in replay["events"]:
+            eid = str(evt.get("event_id") or "")
+            if eid:
+                seen_ids.add(eid)
+            yield format_sse_frame(evt)
 
         try:
             while True:
@@ -63,7 +77,14 @@ async def stream_live_milestones(
                     break
                 try:
                     event_data = await asyncio.wait_for(queue.get(), timeout=15.0)
-                    yield f"data: {json.dumps(event_data)}\n\n"
+                    eid = str(event_data.get("event_id") or "")
+                    if eid and eid in seen_ids:
+                        continue
+                    if eid:
+                        if len(seen_ids) > 500:
+                            seen_ids.clear()
+                        seen_ids.add(eid)
+                    yield format_sse_frame(event_data)
                 except asyncio.TimeoutError:
                     yield ": keep-alive\n\n"
         finally:
@@ -75,8 +96,8 @@ async def stream_live_milestones(
         headers={
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
-            "X-Accel-Buffering": "no"
-        }
+            "X-Accel-Buffering": "no",
+        },
     )
 
 

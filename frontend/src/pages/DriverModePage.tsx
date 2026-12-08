@@ -26,9 +26,11 @@ import { Badge } from '../components/Badge';
 import { RapidoPickupPanel } from '../components/RapidoPickupPanel';
 import { GpfdAgentDispatchPanel } from '../components/GpfdAgentDispatchPanel';
 import { StageNextActionWorkspace } from '../components/StageNextActionWorkspace';
+import { useNetworkResilience } from '../utils/offlineQueue';
 
 export const DriverModePage: React.FC = () => {
   const { user } = useAuth();
+  const { isOnline, pendingOps, syncing, flushQueue } = useNetworkResilience();
   const [activeRoute, setActiveRoute] = useState<DeliveryRoute | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -513,9 +515,29 @@ export const DriverModePage: React.FC = () => {
             : null
         }
         gpsWarning={gpsWarning}
-        isOffline={isOffline}
+        isOffline={isOffline || !isOnline}
         onTaskUpdated={loadDriverRoute}
       />
+
+      {(!isOnline || pendingOps.length > 0) && (
+        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+          <span>
+            {!isOnline
+              ? 'Weak/Offline Network: Custody & POD actions require server confirmation before finalization.'
+              : `${pendingOps.length} pending field operation(s) queued with idempotency protection.`}
+          </span>
+          {isOnline && pendingOps.length > 0 && (
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={() => flushQueue()}
+              className="px-3 py-1.5 rounded-lg bg-[#030407] text-[#D4FF24] font-semibold cursor-pointer"
+            >
+              {syncing ? 'Reconciling...' : 'Reconcile Pending Ops'}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* GPFD Real-Time Auto-Dispatch Availability & Incoming Offer Queue */}
       <GpfdAgentDispatchPanel

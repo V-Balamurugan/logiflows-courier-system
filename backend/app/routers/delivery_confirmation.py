@@ -1,6 +1,6 @@
 """Receiver-side Delivery Confirmation Portal & OTP Verification API endpoints."""
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -55,9 +55,23 @@ def resend_receiver_otp(
 def verify_and_complete_delivery_public(
     session_token: str,
     payload: ReceiverConfirmSubmitRequest,
+    idempotency_key_header: Optional[str] = Header(None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
 ):
-    """Receiver submits 6-digit OTP and digital signature to atomically finalize delivery."""
+    """Receiver submits 6-digit OTP and digital signature to atomically finalize delivery (idempotency-protected)."""
+    from app.services.idempotency_service import IdempotencyService
+
+    req_dump = {"session_token": session_token, **payload.model_dump(mode="json")}
+    if idempotency_key_header:
+        cached = IdempotencyService.check_existing(
+            db,
+            actor_user_id=None,
+            scope=f"POST:/confirm-delivery/{session_token}",
+            idempotency_key=idempotency_key_header,
+            payload=req_dump,
+        )
+        if cached is not None:
+            return cached
     session = (
         db.query(DeliveryConfirmationSession)
         .filter(DeliveryConfirmationSession.session_token == session_token)
@@ -65,7 +79,7 @@ def verify_and_complete_delivery_public(
     )
     if not session:
         raise HTTPException(status_code=404, detail="Confirmation session not found")
-    return DeliveryConfirmationService.verify_and_complete_delivery(
+    res = DeliveryConfirmationService.verify_and_complete_delivery(
         db,
         session=session,
         otp_code=payload.otp_code,
@@ -76,6 +90,17 @@ def verify_and_complete_delivery_public(
         latitude=payload.latitude,
         longitude=payload.longitude,
     )
+    if idempotency_key_header:
+        IdempotencyService.store_result(
+            db,
+            actor_user_id=None,
+            scope=f"POST:/confirm-delivery/{session_token}",
+            idempotency_key=idempotency_key_header,
+            payload=req_dump,
+            response_body=res,
+            response_status=200,
+        )
+    return res
 
 
 @router.post("/pickups/parcels/{tracking_number}/complete-delivery-with-otp", response_model=Dict[str, Any])

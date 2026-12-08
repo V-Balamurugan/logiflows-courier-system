@@ -1,0 +1,50 @@
+{
+  "name": "LogiFlows - Failed Notification & Dead-Letter Incident Alert",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "minutes", "minutesInterval": 10 }]
+        }
+      },
+      "id": "poll-interval",
+      "name": "Every 10 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [220, 240]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{$env.LOGIFLOWS_API_URL}}/api/v1/system/health-metrics",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer {{$env.LOGIFLOWS_OPS_TOKEN}}" }
+          ]
+        }
+      },
+      "id": "check-queues",
+      "name": "Inspect Dead-Letter & Worker State",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [460, 240]
+    },
+    {
+      "parameters": {
+        "jsCode": "const m = $input.first().json;\nconst dlq = Number(m.queues?.outbox_dead_lettered || 0);\nconst deadNotifs = Number(m.notifications?.failed_or_dead_lettered || 0);\nconst alive = Number(m.workers?.alive_last_60s || 0);\nconst openBreakers = (m.providers || []).filter((p) => p.circuit_state === 'OPEN').map((p) => p.provider_name);\nif (dlq === 0 && deadNotifs === 0 && alive > 0 && openBreakers.length === 0) {\n  return [];\n}\nreturn [{ json: { alert: 'LOGIFLOWS_RELIABILITY_DEGRADATION', outbox_dead_lettered: dlq, failed_notifications: deadNotifs, workers_alive: alive, open_circuits: openBreakers } }];"
+      },
+      "id": "filter-incidents",
+      "name": "Emit Only On Degradation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 240]
+    }
+  ],
+  "connections": {
+    "Every 10 Minutes": { "main": [[{ "node": "Inspect Dead-Letter & Worker State", "type": "main", "index": 0 }]] },
+    "Inspect Dead-Letter & Worker State": { "main": [[{ "node": "Emit Only On Degradation", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "timezone": "Asia/Kolkata", "executionOrder": "v1" },
+  "meta": { "logiflowsVersion": "phase-17" }
+}

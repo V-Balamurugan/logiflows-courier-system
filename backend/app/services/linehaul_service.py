@@ -1711,3 +1711,101 @@ class LinehaulService:
             ShipmentStateMachine.broadcast_milestone(**broadcast_args)
         db.refresh(disc)
         return LinehaulService.to_discrepancy_response(disc)
+
+    @staticmethod
+    def recommend_consolidation_plan(
+        db: Session,
+        current_user: User,
+        *,
+        origin_branch_id: Optional[int] = None,
+        organization_id: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """
+        Read-only intercity consolidation recommendations grouped by origin -> destination hub.
+        Never mutates vehicle or manifest allocations without explicit manager approval & QR loading.
+        """
+        from app.models.enums import VehicleStatus
+        from app.models.vehicle import Vehicle
+        from app.services.routing.local import estimate_road_distance_km
+
+        eff_org = organization_id if current_user.role == UserRole.SUPER_ADMIN else current_user.organization_id
+        pq = db.query(Parcel).filter(Parcel.delivery_status.in_([ParcelStatus.AT_ORIGIN_BRANCH, ParcelStatus.SORTED]))
+        if eff_org is not None:
+            pq = pq.filter(
+                (Parcel.current_owner_organization_id == eff_org) | (Parcel.booking_organization_id == eff_org)
+            )
+        if origin_branch_id is not None:
+            pq = pq.filter(Parcel.origin_branch_id == origin_branch_id)
+        elif current_user.role == UserRole.BRANCH_MANAGER and current_user.branch_id:
+            pq = pq.filter(Parcel.origin_branch_id == current_user.branch_id)
+
+        parcels = pq.filter(Parcel.origin_branch_id != Parcel.dest_branch_id).order_by(Parcel.created_at.asc()).limit(200).all()
+        corridors: Dict[tuple, List[Parcel]] = {}
+        for p in parcels:
+            corridors.setdefault((p.origin_branch_id, p.dest_branch_id), []).append(p)
+
+        branch_ids = {b for pair in corridors.keys() for b in pair if b}
+        branches_by_id = {b.id: b for b in db.query(Branch).filter(Branch.id.in_(branch_ids)).all()} if branch_ids else {}
+
+        vq = db.query(Vehicle).filter(Vehicle.is_active == True, Vehicle.status == VehicleStatus.AVAILABLE)  # noqa: E712
+        if eff_org is not None:
+            vq = vq.filter(Vehicle.organization_id == eff_org)
+        avail_vehicles = vq.limit(25).all()
+
+        dq = db.query(User).filter(User.role == UserRole.DELIVERY_AGENT, User.is_active == True)  # noqa: E712
+        if eff_org is not None:
+            dq = dq.filter(User.organization_id == eff_org)
+        avail_drivers = dq.limit(25).all()
+
+        recommendations: List[Dict[str, Any]] = []
+        for (orig_id, dest_id), group in corridors.items():
+            ob = branches_by_id.get(orig_id)
+            db_branch = branches_by_id.get(dest_id)
+            total_weight = round(sum(float(p.weight_kg or 1.0) for p in group), 2)
+            dist_km = 120.0
+            if ob and db_branch and ob.latitude and db_branch.latitude:
+                dist_km = round(
+                    estimate_road_distance_km(ob.latitude, ob.longitude, db_branch.latitude, db_branch.longitude), 1
+                )
+            exp_min = round((dist_km / 48.0) * 60.0 + 30.0, 1)
+
+            veh_options = []
+            for v in avail_vehicles[:3]:
+                cap = float(v.max_weight_kg or 500.0)
+                util = min(100.0, round((total_weight / max(1.0, cap)) * 100.0, 1))
+                veh_options.append(
+                    {
+                        "vehicle_id": v.id,
+                        "vehicle_number": v.vehicle_number,
+                        "vehicle_type": v.vehicle_type.value if v.vehicle_type else "VAN",
+                        "max_weight_kg": cap,
+                        "utilization_pct": util,
+                        "fits_load": total_weight <= cap,
+                    }
+                )
+
+            recommendations.append(
+                {
+                    "origin_branch_id": orig_id,
+                    "origin_branch_name": ob.branch_name if ob else f"Branch #{orig_id}",
+                    "dest_branch_id": dest_id,
+                    "dest_branch_name": db_branch.branch_name if db_branch else f"Branch #{dest_id}",
+                    "ready_parcel_count": len(group),
+                    "tracking_numbers": [p.tracking_number for p in group[:15]],
+                    "total_weight_kg": total_weight,
+                    "estimated_distance_km": dist_km,
+                    "expected_duration_minutes": exp_min,
+                    "recommended_vehicles": veh_options,
+                    "eligible_drivers": [
+                        {
+                            "driver_id": d.id,
+                            "full_name": d.full_name,
+                            "employee_code": d.employee_code,
+                        }
+                        for d in avail_drivers[:3]
+                    ],
+                    "requires_human_approval": True,
+                }
+            )
+
+        return {"corridor_count": len(recommendations), "recommendations": recommendations}

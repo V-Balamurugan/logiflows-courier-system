@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, status, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, status, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
@@ -14,6 +14,7 @@ from app.models.custody import CustodyScan
 from app.models.parcel import Parcel
 from app.models.enums import UserRole
 from app.services.custody_service import CustodyService
+from app.services.idempotency_service import IdempotencyService
 from app.dependencies.auth_deps import require_staff, require_org_admin, resolve_scoped_org_id, get_current_user
 
 router = APIRouter(prefix="/custody", tags=["QR Custody"])
@@ -22,11 +23,35 @@ router = APIRouter(prefix="/custody", tags=["QR Custody"])
 @router.post("/scan", response_model=CustodyScanResponse, status_code=status.HTTP_201_CREATED)
 def process_qr_scan(
     req: CustodyScanRequest,
+    idempotency_key_header: Optional[str] = Header(None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_staff)
 ):
     """Processes employee QR scan, validates transition eligibility, and records chain-of-custody transfer."""
-    return CustodyService.process_scan(db, current_user, req)
+    req_dump = req.model_dump(mode="json")
+    if idempotency_key_header:
+        cached = IdempotencyService.check_existing(
+            db,
+            actor_user_id=current_user.id,
+            scope="POST:/custody/scan",
+            idempotency_key=idempotency_key_header,
+            payload=req_dump,
+        )
+        if cached is not None:
+            return cached
+    res = CustodyService.process_scan(db, current_user, req)
+    if idempotency_key_header:
+        payload_out = res.model_dump(mode="json") if hasattr(res, "model_dump") else res
+        IdempotencyService.store_result(
+            db,
+            actor_user_id=current_user.id,
+            scope="POST:/custody/scan",
+            idempotency_key=idempotency_key_header,
+            payload=req_dump,
+            response_body=payload_out,
+            response_status=201,
+        )
+    return res
 
 
 @router.get("/{tracking_number}/verify-chain", response_model=CustodyChainVerificationResponse)

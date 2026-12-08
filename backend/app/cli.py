@@ -327,6 +327,14 @@ def main() -> None:
 
     subparsers.add_parser("ml-monitor", help="Compute and store a Phase 16 MLOps monitoring snapshot")
 
+    pw_worker = subparsers.add_parser("run-platform-worker", help="Run unified Phase 17 reliable background worker")
+    pw_worker.add_argument("--once", action="store_true", help="Execute one worker sweep and exit")
+    pw_worker.add_argument("--interval", type=float, default=1.0, help="Polling interval in seconds")
+
+    ret_parser = subparsers.add_parser("cleanup-retention", help="Inspect or apply Phase 17 retention cleanup safely")
+    ret_parser.add_argument("--apply", action="store_true", help="Actually delete expired rows (default is dry-run)")
+    ret_parser.add_argument("--outbox-days", type=int, default=None)
+
     args = parser.parse_args()
 
     if args.command == "seed-demo":
@@ -558,6 +566,43 @@ def main() -> None:
         try:
             snap = compute_and_record_monitoring_snapshot(db, persist=True)
             print(json.dumps(snap, indent=2))
+            sys.exit(0)
+        finally:
+            db.close()
+    elif args.command == "run-platform-worker":
+        import json
+        from app.services.platform_worker import PlatformWorker
+
+        if args.once:
+            db = SessionLocal()
+            try:
+                res = PlatformWorker.run_once(db, max_jobs=50)
+                print(json.dumps(res, indent=2))
+                sys.exit(0)
+            finally:
+                db.close()
+        else:
+            try:
+                while True:
+                    db = SessionLocal()
+                    try:
+                        PlatformWorker.run_once(db, max_jobs=25)
+                    finally:
+                        db.close()
+                    time.sleep(max(0.5, args.interval))
+            except KeyboardInterrupt:
+                sys.exit(0)
+    elif args.command == "cleanup-retention":
+        import json
+        from datetime import datetime, timedelta, timezone
+        from app.models.reliability import PlatformBackgroundJob, WebhookReplayNonce
+        from app.services.outbox_service import OutboxService
+
+        db = SessionLocal()
+        try:
+            dry_run = not args.apply
+            ob = OutboxService.cleanup_processed(db, older_than_days=args.outbox_days or settings.RETENTION_OUTBOX_DAYS, dry_run=dry_run)
+            print(json.dumps({"dry_run": dry_run, "outbox": ob}, indent=2))
             sys.exit(0)
         finally:
             db.close()

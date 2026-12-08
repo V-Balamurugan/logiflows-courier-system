@@ -22,6 +22,16 @@ class AnalyticsService:
     ) -> DashboardStatsResponse:
         role = current_user.role
         effective_org_id = scoped_org_id if role == UserRole.SUPER_ADMIN else current_user.organization_id
+        from app.services.cache_service import cache_service
+
+        cache_key = (
+            f"tenant:{effective_org_id or 'global'}:role:{role.value}:"
+            f"branch:{branch_id or getattr(current_user, 'branch_id', 0) or 0}:dashboard_stats"
+        )
+        if role in {UserRole.SUPER_ADMIN, UserRole.ORG_ADMIN, UserRole.BRANCH_MANAGER}:
+            cached = cache_service.get(cache_key)
+            if cached is not None:
+                return DashboardStatsResponse(**cached)
 
         parcel_q = db.query(Parcel)
         emp_q = db.query(User).filter(User.role.in_([UserRole.ORG_ADMIN, UserRole.DELIVERY_AGENT, UserRole.BRANCH_MANAGER]))
@@ -74,51 +84,52 @@ class AnalyticsService:
             veh_q = veh_q.filter(Vehicle.branch_id == branch_id)
             route_q = route_q.filter(DeliveryRoute.branch_id == branch_id)
 
-        all_parcels = parcel_q.all()
-        total_parcels = len(all_parcels)
-        delivered_count = sum(1 for p in all_parcels if p.delivery_status == ParcelStatus.DELIVERED)
-        failed_count = sum(1 for p in all_parcels if p.delivery_status == ParcelStatus.DELIVERY_FAILED)
+        # SQL GROUP BY status aggregation instead of loading all Parcel ORM rows into Python memory
+        status_rows = (
+            parcel_q.with_entities(Parcel.delivery_status, func.count(Parcel.id))
+            .group_by(Parcel.delivery_status)
+            .all()
+        )
+        counts_dict: Dict[str, int] = {
+            st.value if hasattr(st, "value") else str(st): int(cnt) for st, cnt in status_rows
+        }
+        total_parcels = sum(counts_dict.values())
+        delivered_count = counts_dict.get(ParcelStatus.DELIVERED.value, 0)
+        failed_count = counts_dict.get(ParcelStatus.DELIVERY_FAILED.value, 0)
         pending_count = total_parcels - delivered_count - failed_count
 
         active_employees = emp_q.filter(User.is_active == True).count()
-        total_vehicles = veh_q.filter(Vehicle.is_active == True).count()
-        available_vehicles = veh_q.filter(Vehicle.status == VehicleStatus.AVAILABLE).count()
-        total_branches = branch_q.filter(Branch.is_hub.is_(False)).count()
-        total_hubs = branch_q.filter(Branch.is_hub.is_(True)).count()
+        veh_rows = veh_q.filter(Vehicle.is_active == True).with_entities(Vehicle.status, func.count(Vehicle.id)).group_by(Vehicle.status).all()
+        total_vehicles = sum(int(c) for _, c in veh_rows)
+        available_vehicles = sum(int(c) for st, c in veh_rows if st == VehicleStatus.AVAILABLE)
+        br_rows = branch_q.with_entities(Branch.is_hub, func.count(Branch.id)).group_by(Branch.is_hub).all()
+        total_branches = sum(int(c) for is_h, c in br_rows if not is_h)
+        total_hubs = sum(int(c) for is_h, c in br_rows if is_h)
         active_routes = route_q.count()
 
         success_rate = round((delivered_count / total_parcels * 100), 1) if total_parcels > 0 else 100.0
-
-        # Status breakdown
-        counts_dict: Dict[str, int] = {}
-        for p in all_parcels:
-            s_val = p.delivery_status.value
-            counts_dict[s_val] = counts_dict.get(s_val, 0) + 1
-
-        status_breakdown = [
-            StatusCount(status=k, count=v) for k, v in counts_dict.items()
-        ]
+        status_breakdown = [StatusCount(status=k, count=v) for k, v in counts_dict.items()]
 
         # Branch performance (single GROUP BY batch instead of N+1 loop across 2,292+ branches)
         branch_metrics = []
         if role in [UserRole.SUPER_ADMIN, UserRole.ORG_ADMIN]:
             orig_counts: Dict[int, int] = {
                 bid: int(cnt)
-                for bid, cnt in db.query(Parcel.origin_branch_id, func.count(Parcel.id))
+                for bid, cnt in parcel_q.with_entities(Parcel.origin_branch_id, func.count(Parcel.id))
                 .group_by(Parcel.origin_branch_id)
                 .all()
                 if bid is not None
             }
             dest_counts: Dict[int, int] = {
                 bid: int(cnt)
-                for bid, cnt in db.query(Parcel.dest_branch_id, func.count(Parcel.id))
+                for bid, cnt in parcel_q.with_entities(Parcel.dest_branch_id, func.count(Parcel.id))
                 .group_by(Parcel.dest_branch_id)
                 .all()
                 if bid is not None
             }
             deliv_counts: Dict[int, int] = {
                 bid: int(cnt)
-                for bid, cnt in db.query(Parcel.dest_branch_id, func.count(Parcel.id))
+                for bid, cnt in parcel_q.with_entities(Parcel.dest_branch_id, func.count(Parcel.id))
                 .filter(Parcel.delivery_status == ParcelStatus.DELIVERED)
                 .group_by(Parcel.dest_branch_id)
                 .all()
@@ -147,7 +158,7 @@ class AnalyticsService:
                     )
                 )
 
-        return DashboardStatsResponse(
+        resp = DashboardStatsResponse(
             role=role.value,
             organization_id=effective_org_id,
             total_parcels=total_parcels,
@@ -164,4 +175,7 @@ class AnalyticsService:
             status_breakdown=status_breakdown,
             branch_performance=branch_metrics
         )
+        if role in {UserRole.SUPER_ADMIN, UserRole.ORG_ADMIN, UserRole.BRANCH_MANAGER}:
+            cache_service.set(cache_key, resp.model_dump(mode="json"), ttl_seconds=15)
+        return resp
 

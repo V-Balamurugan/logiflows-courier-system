@@ -366,7 +366,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     await expect(page).toHaveURL(/.*dashboard/);
 
     // Centralized platform removes mandatory company switching on Navbar
-    await expect(page.locator('text=LogiFlows Global Limited')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('text=LogiFlows Global Limited').first()).toBeVisible({ timeout: 10000 });
     await expect(page.getByLabel('Authorized company selector')).toHaveCount(0);
 
     // Visit Branch Hubs & Sorting Network (both Network and Map views)
@@ -490,7 +490,7 @@ test.describe('LogiFlows Courier System E2E Suite', () => {
     await expect(page).toHaveURL(/.*dashboard/);
 
     // Central administrator must NOT be forced to switch company dashboards
-    await expect(page.getByRole('heading', { name: 'Operations Overview' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { level: 1, name: 'Operations Overview' })).toBeVisible({ timeout: 15000 });
     await expect(page.locator('.leaflet-container')).toBeVisible({ timeout: 25000 });
     await page.waitForLoadState('networkidle');
     await expect(page.getByLabel('Authorized company selector')).toHaveCount(0);

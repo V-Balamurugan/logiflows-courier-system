@@ -42,6 +42,7 @@ export function useEventStream(
   const attemptsRef = useRef<number>(0);
   const unmountedRef = useRef<boolean>(false);
   const connectEpochRef = useRef<number>(0);
+  const seenEventIdsRef = useRef<Set<string>>(new Set());
   const connectRef = useRef<() => Promise<void>>(async () => {});
 
   const onMessageRef = useRef(onMessage);
@@ -131,6 +132,12 @@ export function useEventStream(
         if (!event.data || event.data === ': keep-alive' || event.data === 'ping') return;
         try {
           const parsed = JSON.parse(event.data);
+          const eid = String(event.lastEventId || parsed?.event_id || '');
+          if (eid) {
+            if (seenEventIdsRef.current.has(eid)) return;
+            if (seenEventIdsRef.current.size > 500) seenEventIdsRef.current.clear();
+            seenEventIdsRef.current.add(eid);
+          }
           setLastEvent(parsed);
           onMessageRef.current?.(parsed);
         } catch (parseErr) {

@@ -96,6 +96,15 @@ const BranchOrganizationsPage = lazy(() =>
 const CustomersPage = lazy(() =>
   import('../pages/CustomersPage').then((m) => ({ default: m.CustomersPage })),
 );
+const NotificationsPage = lazy(() =>
+  import('../pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
+);
+const ExceptionsPage = lazy(() =>
+  import('../pages/ExceptionsPage').then((m) => ({ default: m.ExceptionsPage })),
+);
+const SystemHealthPage = lazy(() =>
+  import('../pages/SystemHealthPage').then((m) => ({ default: m.SystemHealthPage })),
+);
 
 const RouteFallback: React.FC = () => (
   <div className="min-h-[50vh] flex items-center justify-center">
@@ -125,6 +134,7 @@ export const AppRoutes: React.FC = () => {
           <Route element={<DashboardLayout />}>
             {/* Universal authenticated routes */}
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/parcels" element={<ParcelsPage />} />
             <Route path="/parcels/:trackingNumber" element={<ParcelDetailPage />} />
@@ -170,12 +180,14 @@ export const AppRoutes: React.FC = () => {
               <Route path="/partner-network" element={<PartnerNetworkPage />} />
               <Route path="/billing-intelligence" element={<BillingAndIntelligencePage />} />
               <Route path="/ai-intelligence" element={<AIIntelligencePage />} />
+              <Route path="/exceptions" element={<ExceptionsPage />} />
             </Route>
 
             {/* Administration routes: Super Admin & Org Admin */}
             <Route element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ORG_ADMIN']} />}>
               <Route path="/users-access" element={<UsersAccessPage />} />
               <Route path="/audit-logs" element={<AuditLogsPage />} />
+              <Route path="/system-health" element={<SystemHealthPage />} />
             </Route>
           </Route>
         </Route>
