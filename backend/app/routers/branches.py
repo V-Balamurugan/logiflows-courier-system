@@ -15,7 +15,7 @@ from app.schemas.branch import (
 )
 from app.models.dispatch_network import ServiceArea
 from app.models.user import User
-from app.services.branch_service import BranchService, serialize_branch
+from app.services.branch_service import BranchService, serialize_branch, serialize_branches_batch
 from app.services.service_area_service import ServiceAreaService
 from app.dependencies.auth_deps import require_branch_manager_or_higher, require_org_admin, get_current_user, resolve_scoped_org_id
 
@@ -28,6 +28,8 @@ def list_branches(
     city: Optional[str] = Query(None, description="Filter by city"),
     is_active: Optional[bool] = Query(None, description="Filter by active status"),
     is_hub: Optional[bool] = Query(None, description="Filter to regional hubs only or local branches only"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
@@ -41,13 +43,17 @@ def list_branches(
         is_active=is_active,
         is_hub=is_hub,
         scoped_org_id=scoped_org_id,
+        skip=skip,
+        limit=limit,
     )
-    return [serialize_branch(db, b) for b in rows]
+    return serialize_branches_batch(db, rows)
 
 
 @router.get("/hubs", response_model=List[BranchResponse])
 def list_branch_hubs(
     search: Optional[str] = Query(None, description="Search hubs by name, code, or city"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
@@ -59,8 +65,10 @@ def list_branch_hubs(
         search=search,
         is_hub=True,
         scoped_org_id=scoped_org_id,
+        skip=skip,
+        limit=limit,
     )
-    return [serialize_branch(db, h) for h in rows]
+    return serialize_branches_batch(db, rows)
 
 
 @router.post("", response_model=BranchResponse, status_code=status.HTTP_201_CREATED)

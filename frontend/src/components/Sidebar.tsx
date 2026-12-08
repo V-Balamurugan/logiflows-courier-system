@@ -26,6 +26,9 @@ import {
   Landmark,
   UserCircle,
   Cpu,
+  Bell,
+  AlertTriangle,
+  Activity,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { Badge } from './Badge';
@@ -89,6 +92,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
           path: '/live-tracking',
           icon: Radio,
           roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT'],
+        },
+        {
+          label: 'Notifications',
+          path: '/notifications',
+          icon: Bell,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT', 'CUSTOMER'],
         },
       ],
     },
@@ -192,6 +201,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
           icon: Cpu,
           roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
         },
+        {
+          label: 'Exceptions',
+          path: '/exceptions',
+          icon: AlertTriangle,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+        },
       ],
     },
     {
@@ -208,6 +223,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
           label: 'Audit Logs',
           path: '/audit-logs',
           icon: FileText,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN'],
+        },
+        {
+          label: 'System Health',
+          path: '/system-health',
+          icon: Activity,
           roles: ['SUPER_ADMIN', 'ORG_ADMIN'],
         },
         {

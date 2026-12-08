@@ -1,6 +1,6 @@
 """Driver location breadcrumb history and dynamic route alerts."""
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, Column, DateTime, Enum as SQLEnum, Float, ForeignKey, Integer, String, Text, text
+from sqlalchemy import Boolean, Column, DateTime, Enum as SQLEnum, Float, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import relationship
 
 from app.database.session import Base
@@ -9,6 +9,10 @@ from app.models.enums import AlertSeverity, RouteAlertType
 
 class DriverLocation(Base):
     __tablename__ = "driver_locations"
+    __table_args__ = (
+        Index("ix_driver_locations_driver_recorded", "driver_id", "recorded_at"),
+        Index("ix_driver_locations_route_recorded", "route_id", "recorded_at"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     organization_id = Column(

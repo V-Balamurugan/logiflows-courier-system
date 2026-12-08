@@ -1536,7 +1536,18 @@ export const gpfdDispatchApi = {
 };
 
 export const notificationsApi = {
-  list: async (params?: { unread_only?: boolean; category?: string; limit?: number }) => {
+  list: async (params?: {
+    unread_only?: boolean;
+    category?: string;
+    severity?: string;
+    status?: string;
+    search?: string;
+    company_id?: number;
+    branch_id?: number;
+    page?: number;
+    page_size?: number;
+    limit?: number;
+  }) => {
     const res = await api.get('/notifications', { params });
     return res.data;
   },
@@ -1546,6 +1557,65 @@ export const notificationsApi = {
   },
   markAllRead: async () => {
     const res = await api.post('/notifications/read-all');
+    return res.data;
+  },
+  getPreferences: async () => {
+    const res = await api.get('/notifications/preferences');
+    return res.data;
+  },
+  updatePreferences: async (payload: Record<string, any>) => {
+    const res = await api.put('/notifications/preferences', payload);
+    return res.data;
+  },
+  getProvidersHealth: async () => {
+    const res = await api.get('/notifications/providers/health');
+    return res.data;
+  },
+};
+
+export const systemReliabilityApi = {
+  getHealthMetrics: async () => {
+    const res = await api.get('/system/health-metrics');
+    return res.data;
+  },
+  listOutbox: async (params?: Record<string, any>) => {
+    const res = await api.get('/system/outbox', { params });
+    return res.data;
+  },
+  replayOutbox: async (outboxId: number) => {
+    const res = await api.post(`/system/outbox/${outboxId}/replay`);
+    return res.data;
+  },
+  listJobs: async (params?: Record<string, any>) => {
+    const res = await api.get('/system/jobs', { params });
+    return res.data;
+  },
+  retryJob: async (jobId: number) => {
+    const res = await api.post(`/system/jobs/${jobId}/retry`);
+    return res.data;
+  },
+  runWorkerOnce: async () => {
+    const res = await api.post('/system/workers/run-once');
+    return res.data;
+  },
+  runRetentionCleanup: async (payload: { dry_run?: boolean; outbox_days?: number; jobs_days?: number }) => {
+    const res = await api.post('/system/retention/cleanup', payload);
+    return res.data;
+  },
+  listExceptions: async (params?: Record<string, any>) => {
+    const res = await api.get('/system/exceptions', { params });
+    return res.data;
+  },
+  sweepExceptions: async () => {
+    const res = await api.post('/system/exceptions/sweep');
+    return res.data;
+  },
+  resolveException: async (exceptionId: number, payload: { resolution_notes: string; status: string }) => {
+    const res = await api.post(`/system/exceptions/${exceptionId}/resolve`, payload);
+    return res.data;
+  },
+  listLinehaulRecommendations: async (params?: Record<string, any>) => {
+    const res = await api.get('/linehaul/recommendations', { params });
     return res.data;
   },
 };

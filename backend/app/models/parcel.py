@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, Column, Integer, String, Float, DateTime, ForeignKey, Enum as SQLEnum, Text, text
+from sqlalchemy import Boolean, Column, Index, Integer, String, Float, DateTime, ForeignKey, Enum as SQLEnum, Text, text
 from sqlalchemy.orm import relationship
 from app.database.session import Base
 from app.models.enums import (
@@ -13,6 +13,10 @@ from app.models.enums import (
 
 class Parcel(Base):
     __tablename__ = "parcels"
+    __table_args__ = (
+        Index("ix_parcels_booking_org_created", "booking_organization_id", "created_at"),
+        Index("ix_parcels_owner_org_status_created", "current_owner_organization_id", "delivery_status", "created_at"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     tracking_number = Column(String(50), unique=True, index=True, nullable=False)

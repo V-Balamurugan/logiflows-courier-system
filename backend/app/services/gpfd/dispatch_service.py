@@ -189,6 +189,13 @@ class DispatchService:
             "allow_cross_branch": bool(pol.allow_cross_branch),
             "allow_cross_company": bool(pol.allow_cross_company),
             "allow_direct_delivery": bool(getattr(pol, "allow_direct_delivery", False)),
+            "workflow_mode_override": getattr(pol, "workflow_mode_override", "MANUAL_FIRST") or "MANUAL_FIRST",
+            "operating_hours_start": getattr(pol, "operating_hours_start", "06:00") or "06:00",
+            "operating_hours_end": getattr(pol, "operating_hours_end", "22:00") or "22:00",
+            "escalation_notify_roles_json": getattr(pol, "escalation_notify_roles_json", None),
+            "customer_eta_visibility": bool(getattr(pol, "customer_eta_visibility", True)),
+            "linehaul_auto_recommend": bool(getattr(pol, "linehaul_auto_recommend", True)),
+            "notification_channels_json": getattr(pol, "notification_channels_json", None),
             "updated_at": ensure_utc(pol.updated_at).isoformat() if pol.updated_at else None,
         }
 
@@ -299,6 +306,14 @@ class DispatchService:
             "scheduled_pickup_lead_minutes",
             "allow_cross_branch",
             "allow_cross_company",
+            "allow_direct_delivery",
+            "workflow_mode_override",
+            "operating_hours_start",
+            "operating_hours_end",
+            "escalation_notify_roles_json",
+            "customer_eta_visibility",
+            "linehaul_auto_recommend",
+            "notification_channels_json",
         }
         for key, val in updates.items():
             if key in allowed_fields and val is not None:

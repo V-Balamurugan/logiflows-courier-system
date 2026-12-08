@@ -3,11 +3,11 @@ import asyncio
 from datetime import datetime, timezone
 import json
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.database.session import get_db
+from app.database.session import SessionLocal, get_db
 from app.dependencies.auth_deps import require_branch_manager_or_higher, require_staff, get_current_user, resolve_scoped_org_id
 from app.models.enums import RouteStatus, UserRole, VehicleType
 from app.models.user import User
@@ -291,41 +291,55 @@ def get_stream_token(
 async def stream_live_fleet(
     request: Request,
     token: Optional[str] = Query(None),
-    db: Session = Depends(get_db),
+    last_event_id: Optional[str] = Header(None, alias="Last-Event-ID"),
+    auth_db: Session = Depends(get_db),
 ):
     """
     Server-Sent Events (SSE) streaming endpoint for tenant-wide live fleet tracking.
-    Authenticates via either session header or short-lived single-use stream token (?token=st_...).
+    Releases DB session immediately after initial auth lookup and supports Last-Event-ID replay.
     """
+    from app.services.broadcaster import format_sse_frame, replay_outbox_events_since
+
     org_id: Optional[int] = None
-    if token:
-        payload = verify_and_consume_stream_token(token)
-        if not payload:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired stream token")
-        org_id = payload.get("organization_id")
-    else:
-        auth_header = request.headers.get("Authorization")
-        if not auth_header:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
-        # Validate through dependency equivalent
-        from app.dependencies.auth_deps import get_current_user_from_token
-        user = await get_current_user_from_token(auth_header, db)
-        if user.role not in (UserRole.SUPER_ADMIN, UserRole.ORG_ADMIN, UserRole.BRANCH_MANAGER):
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient privileges for fleet live stream")
-        org_id = user.organization_id
+    try:
+        if token and token.startswith("st_"):
+            payload = verify_and_consume_stream_token(token)
+            if not payload:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired stream token")
+            org_id = payload.get("organization_id")
+        else:
+            auth_header = request.headers.get("Authorization") or (f"Bearer {token}" if token else "")
+            if not auth_header:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
+            from app.dependencies.auth_deps import get_current_user_from_token
 
-    if not org_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tenant organization context required")
+            user = await get_current_user_from_token(auth_header, auth_db)
+            if user.role not in (UserRole.SUPER_ADMIN, UserRole.ORG_ADMIN, UserRole.BRANCH_MANAGER):
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient privileges for fleet live stream")
+            org_id = user.organization_id
 
+        if not org_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tenant organization context required")
+
+        replay = replay_outbox_events_since(last_event_id, organization_id=int(org_id), db=auth_db, limit=50)
+    finally:
+        auth_db.close()
     queue = route_event_broadcaster.subscribe_fleet(org_id)
 
     async def event_generator():
+        seen_ids: set[str] = set()
         initial_data = {
             "type": "FLEET_STREAM_CONNECTED",
             "organization_id": org_id,
+            "resync_required": replay["resync_required"],
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
-        yield f"data: {json.dumps(initial_data)}\n\n"
+        yield format_sse_frame(initial_data)
+        for evt in replay["events"]:
+            eid = str(evt.get("event_id") or "")
+            if eid:
+                seen_ids.add(eid)
+            yield format_sse_frame(evt)
 
         try:
             while True:
@@ -333,7 +347,14 @@ async def stream_live_fleet(
                     break
                 try:
                     event_data = await asyncio.wait_for(queue.get(), timeout=15.0)
-                    yield f"data: {json.dumps(event_data)}\n\n"
+                    eid = str(event_data.get("event_id") or "")
+                    if eid and eid in seen_ids:
+                        continue
+                    if eid:
+                        if len(seen_ids) > 500:
+                            seen_ids.clear()
+                        seen_ids.add(eid)
+                    yield format_sse_frame(event_data)
                 except asyncio.TimeoutError:
                     yield ": keep-alive\n\n"
         finally:
@@ -708,18 +729,23 @@ def get_route_alerts(
 async def stream_route_events(
     route_id: int,
     request: Request,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    token: Optional[str] = Query(None),
+    auth_db: Session = Depends(get_db),
 ):
     """
     Server-Sent Events (SSE) streaming endpoint for real-time route lifecycle and telemetry events.
-    Yields events post-commit: ROUTE_DISPATCHED, DRIVER_ASSIGNED, ROUTE_STARTED, STOP_COMPLETED,
-    DELIVERY_FAILED, ETA_CHANGED, ROUTE_DELAYED, ROUTE_REOPTIMIZED.
+    Closes DB session immediately after verifying authorization.
     """
-    route = RouteService._get_route_scoped(db, current_user, route_id)
-    queue = route_event_broadcaster.subscribe(str(route.id))
+    from app.services.broadcaster import format_sse_frame
+    from app.dependencies.auth_deps import get_current_user_from_token
 
-    async def event_generator():
+    auth_header = request.headers.get("Authorization") or (f"Bearer {token}" if token else "")
+    try:
+        if not auth_header:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
+
+        current_user = await get_current_user_from_token(auth_header, auth_db)
+        route = RouteService._get_route_scoped(auth_db, current_user, route_id)
         initial_data = {
             "type": "INITIAL_STATE",
             "route_id": route.id,
@@ -729,7 +755,14 @@ async def stream_route_events(
             "vehicle_id": route.vehicle_id,
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
-        yield f"data: {json.dumps(initial_data)}\n\n"
+        r_key = str(route.id)
+    finally:
+        auth_db.close()
+
+    queue = route_event_broadcaster.subscribe(r_key)
+
+    async def event_generator():
+        yield format_sse_frame(initial_data)
 
         try:
             while True:
@@ -737,11 +770,11 @@ async def stream_route_events(
                     break
                 try:
                     event_data = await asyncio.wait_for(queue.get(), timeout=15.0)
-                    yield f"data: {json.dumps(event_data)}\n\n"
+                    yield format_sse_frame(event_data)
                 except asyncio.TimeoutError:
                     yield ": keep-alive\n\n"
         finally:
-            route_event_broadcaster.unsubscribe(str(route.id), queue)
+            route_event_broadcaster.unsubscribe(r_key, queue)
 
     return StreamingResponse(
         event_generator(),

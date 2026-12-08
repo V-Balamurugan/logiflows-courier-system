@@ -5,7 +5,7 @@ import asyncio
 from datetime import datetime, timezone
 import json
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func
@@ -111,6 +111,13 @@ class PolicyUpdateRequest(BaseModel):
     allow_cross_branch: Optional[bool] = None
     allow_cross_company: Optional[bool] = None
     allow_direct_delivery: Optional[bool] = None
+    workflow_mode_override: Optional[str] = Field(None, pattern="^(MANUAL_FIRST|ASSISTED_MANUAL|AUTO_DISPATCH)$")
+    operating_hours_start: Optional[str] = Field(None, max_length=8)
+    operating_hours_end: Optional[str] = Field(None, max_length=8)
+    escalation_notify_roles_json: Optional[str] = None
+    customer_eta_visibility: Optional[bool] = None
+    linehaul_auto_recommend: Optional[bool] = None
+    notification_channels_json: Optional[str] = None
 
 
 # --- AGENT PRESENCE & REAL-TIME SSE STREAM ---
@@ -186,48 +193,67 @@ def submit_my_location(
 async def stream_my_dispatch_events(
     request: Request,
     token: Optional[str] = Query(None),
+    last_event_id: Optional[str] = Header(None, alias="Last-Event-ID"),
+    auth_db: Session = Depends(get_db),
 ):
     """
     Authenticated Server-Sent Events (SSE) stream for agent pickup offers & confirmation notifications.
-    Reconciles seamlessly via GET /api/v1/dispatch/offers/me after reconnect.
-    Note: Does NOT keep a SQLAlchemy session checked out across the long-lived SSE stream.
+    Reconciles seamlessly via GET /api/v1/dispatch/offers/me and Last-Event-ID replay after reconnect.
+    Closes DB session immediately after initial auth lookup and outbox replay before streaming.
     """
+    from app.services.broadcaster import format_sse_frame, replay_outbox_events_since
+
     user_id: Optional[int] = None
-    if token and token.startswith("st_"):
-        payload = verify_and_consume_stream_token(token)
-        if not payload:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired stream token")
-        user_id = int(payload["user_id"])
-    else:
-        raw_jwt = token
-        if not raw_jwt:
-            auth_header = request.headers.get("Authorization") or ""
-            if not auth_header.lower().startswith("bearer "):
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
-            raw_jwt = auth_header.split(" ", 1)[1].strip()
-        auth_db = SessionLocal()
-        try:
+    try:
+        if token and token.startswith("st_"):
+            payload = verify_and_consume_stream_token(token)
+            if not payload:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired stream token")
+            user_id = int(payload["user_id"])
+        else:
+            raw_jwt = token
+            if not raw_jwt:
+                auth_header = request.headers.get("Authorization") or ""
+                if not auth_header.lower().startswith("bearer "):
+                    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
+                raw_jwt = auth_header.split(" ", 1)[1].strip()
             user = get_current_user(token=raw_jwt, db=auth_db)
             user_id = user.id
-        finally:
-            auth_db.close()
+
+        replay = replay_outbox_events_since(last_event_id, target_user_id=user_id, db=auth_db, limit=50)
+    finally:
+        auth_db.close()
 
     queue = route_event_broadcaster.subscribe_user(user_id)
 
     async def event_generator():
+        seen_ids: set[str] = set()
         initial_data = {
             "type": "DISPATCH_STREAM_CONNECTED",
             "user_id": user_id,
+            "resync_required": replay["resync_required"],
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
-        yield f"data: {json.dumps(initial_data)}\n\n"
+        yield format_sse_frame(initial_data)
+        for evt in replay["events"]:
+            eid = str(evt.get("event_id") or "")
+            if eid:
+                seen_ids.add(eid)
+            yield format_sse_frame(evt)
         try:
             while True:
                 if await request.is_disconnected():
                     break
                 try:
                     evt = await asyncio.wait_for(queue.get(), timeout=15.0)
-                    yield f"data: {json.dumps(evt)}\n\n"
+                    eid = str(evt.get("event_id") or "")
+                    if eid and eid in seen_ids:
+                        continue
+                    if eid:
+                        if len(seen_ids) > 500:
+                            seen_ids.clear()
+                        seen_ids.add(eid)
+                    yield format_sse_frame(evt)
                 except asyncio.TimeoutError:
                     yield ": keep-alive\n\n"
         finally:

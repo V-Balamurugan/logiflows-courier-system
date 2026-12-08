@@ -103,6 +103,19 @@ def get_current_active_user(
     return current_user
 
 
+async def get_current_user_from_token(raw_token: str, db: Session) -> User:
+    """Resolve and validate an active User from a raw token or Authorization Bearer header."""
+    clean = (raw_token or "").strip()
+    if clean.lower().startswith("bearer "):
+        clean = clean.split(" ", 1)[1].strip()
+    if not clean:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
+    user = get_current_user(token=clean, db=db)
+    if not user.is_active:
+        raise HTTPException(status_code=400, detail="Inactive user")
+    return user
+
+
 class RoleChecker:
     def __init__(self, allowed_roles: List[UserRole]):
         self.allowed_roles = allowed_roles

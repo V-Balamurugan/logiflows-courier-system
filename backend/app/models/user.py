@@ -36,6 +36,7 @@ class User(Base):
     source_type = Column(String(40), default="VERIFIED_OPERATIONAL", server_default="VERIFIED_OPERATIONAL", nullable=False)
     source_reference = Column(String(255), nullable=True)
     verification_status = Column(String(32), default="VERIFIED", server_default="VERIFIED", nullable=False)
+    preferred_language = Column(String(8), default="en", server_default="en", nullable=False)
     is_demo = Column(Boolean, default=False, server_default=text("false"), nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))

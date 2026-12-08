@@ -255,6 +255,28 @@ class ParcelService:
                     dedup_key=f"bk_rev:{parcel.id}:{m.id}",
                 )
 
+        from app.services.outbox_service import OutboxService
+
+        OutboxService.enqueue(
+            db,
+            event_type="PARCEL_BOOKED",
+            aggregate_type="PARCEL",
+            aggregate_id=str(parcel.id),
+            organization_id=origin_branch.organization_id,
+            branch_id=origin_branch.id,
+            tracking_number=parcel.tracking_number,
+            actor_user_id=current_user.id,
+            idempotency_key=f"parcel_booked:{parcel.id}",
+            payload={
+                "tracking_number": parcel.tracking_number,
+                "sender_city": parcel.sender_city,
+                "receiver_city": parcel.receiver_city,
+                "service_type": parcel.service_type.value,
+                "eta_at": parcel.expected_delivery_date.isoformat() if parcel.expected_delivery_date else None,
+            },
+            enqueue_notification_job=True,
+        )
+
         db.commit()
         db.refresh(parcel)
         if auto_enabled:

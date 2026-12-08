@@ -45,32 +45,18 @@ from app.routers import (
     delivery_confirmation,
     lifecycle,
     ml,
+    reliability,
 )
 
 
 async def _dispatch_worker_loop(stop_event: asyncio.Event):
-    from app.models.auto_dispatch import DispatchPolicy
-    from app.services.gpfd.worker import DispatchWorker
+    from app.services.platform_worker import PlatformWorker
 
     poll_s = max(0.5, float(settings.DISPATCH_WORKER_POLL_SECONDS or 1.0))
     while not stop_event.is_set():
         db = SessionLocal()
         try:
-            # In manual-first mode, skip background auto-dispatch unless an org opted in
-            should_run = (not settings.is_manual_mode) or settings.AUTO_PICKUP_ASSIGNMENT_ENABLED
-            if not should_run:
-                should_run = (
-                    db.query(DispatchPolicy.id)
-                    .filter(DispatchPolicy.auto_dispatch_enabled == True)
-                    .first()
-                    is not None
-                )
-            if should_run:
-                DispatchWorker.run_once(db, max_jobs=20)
-            if settings.ML_ENABLED:
-                from app.ml.worker import MLWorker
-
-                MLWorker.run_once(db, max_jobs=2)
+            PlatformWorker.run_once(db, max_jobs=20)
         except Exception:
             pass
         finally:
@@ -199,6 +185,7 @@ app.include_router(dispatch.router, prefix=settings.API_V1_STR)
 app.include_router(delivery_confirmation.router, prefix=settings.API_V1_STR)
 app.include_router(lifecycle.router, prefix=settings.API_V1_STR)
 app.include_router(ml.router, prefix=settings.API_V1_STR)
+app.include_router(reliability.router, prefix=settings.API_V1_STR)
 
 
 @app.get("/", tags=["Health"])

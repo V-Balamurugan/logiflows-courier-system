@@ -4,6 +4,7 @@ import { Bell, Building2, Menu, Search } from 'lucide-react';
 import { notificationsApi } from '../api';
 import { useAuth } from '../contexts/AuthContext';
 import { useCompany } from '../contexts/CompanyContext';
+import { useEventStream } from '../hooks/useEventStream';
 
 interface NavbarProps {
   onMenuClick?: () => void;
@@ -31,6 +32,9 @@ const ROUTE_TITLES: Record<string, string> = {
   '/profile': 'Settings',
   '/book-parcel': 'Book Shipment',
   '/qr-scanner': 'QR Custody Scanner',
+  '/notifications': 'Notification Center',
+  '/exceptions': 'Operational Exceptions',
+  '/system-health': 'System Health & Reliability',
 };
 
 export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
@@ -54,6 +58,20 @@ export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
       })
       .catch(() => {});
   }, [user]);
+
+  useEventStream('/notifications/stream', {
+    enabled: Boolean(user && typeof EventSource !== 'undefined'),
+    useStreamToken: true,
+    onMessage: (evt) => {
+      if (evt.type === 'NOTIFICATION_CREATED' && evt.data?.id) {
+        setNotifications((prev) => {
+          if (prev.some((x) => x.id === evt.data.id)) return prev;
+          setUnreadCount((c) => c + 1);
+          return [{ ...evt.data, is_read: false }, ...prev].slice(0, 20);
+        });
+      }
+    },
+  });
 
   if (!user) return null;
 
@@ -189,6 +207,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
                   Notifications {unreadCount > 0 ? `(${unreadCount} unread)` : ''}
                 </span>
                 <div className="flex items-center gap-2">
+                  <Link
+                    to="/notifications"
+                    onClick={() => setNotifOpen(false)}
+                    className="text-[11px] font-semibold text-slate-700 hover:text-[#1558C9] hover:underline"
+                  >
+                    View all
+                  </Link>
                   {unreadCount > 0 && (
                     <button
                       type="button"

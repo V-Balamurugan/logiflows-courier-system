@@ -2218,26 +2218,39 @@ class RouteService:
 
             remaining_duration_min = round(cum_minutes, 1)
 
-        # Evaluate polyline progress, noise-tolerant deviation, and automatic rerouting
-        geom_points = RouteService._parse_geometry(route.route_geometry)
-        if not geom_points or len(geom_points) < 2:
-            hub_pt = [float(route.branch.latitude), float(route.branch.longitude)] if route.branch and route.branch.latitude else None
-            stop_pts = [[float(s.latitude), float(s.longitude)] for s in route.stops if s.latitude is not None and s.longitude is not None]
-            geom_points = ([hub_pt] if hub_pt else []) + stop_pts
+        # Evaluate polyline progress, noise-tolerant deviation, and cooldown-throttled rerouting
+        skip_heavy_recalc = False
+        if not telemetry.auto_reroute and route.current_latitude is not None and route.current_longitude is not None and route.eta_calculated_at:
+            from app.core.config import settings
+            moved_m = estimate_road_distance_km(
+                route.current_latitude, route.current_longitude, telemetry.latitude, telemetry.longitude
+            ) * 1000.0
+            eta_ts = route.eta_calculated_at.replace(tzinfo=timezone.utc) if route.eta_calculated_at.tzinfo is None else route.eta_calculated_at
+            elapsed_s = (now - eta_ts).total_seconds()
+            if moved_m < float(settings.GPS_RECALC_MIN_DISTANCE_METERS or 150.0) and elapsed_s < float(settings.GPS_RECALC_COOLDOWN_SECONDS or 45):
+                skip_heavy_recalc = True
 
-        dev_outcome = route_deviation_service.evaluate_deviation_and_maybe_reroute(
-            db=db,
-            route=route,
-            lat=telemetry.latitude,
-            lng=telemetry.longitude,
-            accuracy_m=telemetry.accuracy_m,
-            polyline=geom_points or [],
-            speed_kmh=telemetry.speed_kmh,
-            auto_reroute=bool(telemetry.auto_reroute),
-        )
-        if dev_outcome.get("reroute_triggered"):
-            remaining_dist_km = float(route.remaining_distance_km or remaining_dist_km)
-            remaining_duration_min = float(route.remaining_duration_min or remaining_duration_min)
+        dev_outcome: Dict[str, Any] = {"reroute_triggered": False}
+        if not skip_heavy_recalc:
+            geom_points = RouteService._parse_geometry(route.route_geometry)
+            if not geom_points or len(geom_points) < 2:
+                hub_pt = [float(route.branch.latitude), float(route.branch.longitude)] if route.branch and route.branch.latitude else None
+                stop_pts = [[float(s.latitude), float(s.longitude)] for s in route.stops if s.latitude is not None and s.longitude is not None]
+                geom_points = ([hub_pt] if hub_pt else []) + stop_pts
+
+            dev_outcome = route_deviation_service.evaluate_deviation_and_maybe_reroute(
+                db=db,
+                route=route,
+                lat=telemetry.latitude,
+                lng=telemetry.longitude,
+                accuracy_m=telemetry.accuracy_m,
+                polyline=geom_points or [],
+                speed_kmh=telemetry.speed_kmh,
+                auto_reroute=bool(telemetry.auto_reroute),
+            )
+            if dev_outcome.get("reroute_triggered"):
+                remaining_dist_km = float(route.remaining_distance_km or remaining_dist_km)
+                remaining_duration_min = float(route.remaining_duration_min or remaining_duration_min)
 
         # Check for late alert (> 15 minutes delayed)
         if remaining_duration_min > (float(route.estimated_duration_min or 0.0) + 15.0):

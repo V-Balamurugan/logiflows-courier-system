@@ -309,3 +309,19 @@ def resolve_discrepancy(
     """Updates or resolves an open transfer discrepancy."""
     return LinehaulService.resolve_discrepancy(db, current_user, discrepancy_id, req)
 
+
+@router.get("/recommendations")
+def get_linehaul_consolidation_recommendations(
+    origin_branch_id: Optional[int] = Query(None),
+    organization_id: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_branch_manager_or_higher),
+):
+    """Advisory intercity consolidation & vehicle recommendations preserving manual approval and QR loading."""
+    return LinehaulService.recommend_consolidation_plan(
+        db,
+        current_user,
+        origin_branch_id=origin_branch_id,
+        organization_id=organization_id,
+    )
+

@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
@@ -13,6 +13,7 @@ from app.schemas.assignment import (
 from app.models.user import User
 from app.models.enums import AssignmentStatus
 from app.services.assignment_service import AssignmentService
+from app.services.idempotency_service import IdempotencyService
 from app.dependencies.auth_deps import require_branch_manager_or_higher, require_staff, resolve_scoped_org_id
 
 router = APIRouter(prefix="/assignments", tags=["Delivery Assignments"])
@@ -41,13 +42,38 @@ def _serialize_assignment(assignment) -> AssignmentResponse:
 @router.post("", response_model=AssignmentResponse, status_code=status.HTTP_201_CREATED)
 def create_assignment(
     data: AssignmentCreate,
+    response: Response,
+    idempotency_key_header: Optional[str] = Header(None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_branch_manager_or_higher),
     scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
 ):
-    """Assigns a parcel to a delivery agent and optional vehicle."""
+    """Assigns a parcel to a delivery agent and optional vehicle (idempotency-protected)."""
+    req_dump = data.model_dump(mode="json")
+    if idempotency_key_header:
+        cached = IdempotencyService.check_existing(
+            db,
+            actor_user_id=current_user.id,
+            scope="POST:/assignments",
+            idempotency_key=idempotency_key_header,
+            payload=req_dump,
+        )
+        if cached is not None:
+            response.status_code = status.HTTP_200_OK
+            return cached
     assignment = AssignmentService.create_assignment(db, current_user, data, scoped_org_id=scoped_org_id)
-    return AssignmentService.serialize_assignment(db, assignment)
+    res = AssignmentService.serialize_assignment(db, assignment)
+    if idempotency_key_header:
+        IdempotencyService.store_result(
+            db,
+            actor_user_id=current_user.id,
+            scope="POST:/assignments",
+            idempotency_key=idempotency_key_header,
+            payload=req_dump,
+            response_body=res,
+            response_status=201,
+        )
+    return res
 
 
 @router.get("/eligible-agents")

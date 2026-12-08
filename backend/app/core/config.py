@@ -174,6 +174,35 @@ class Settings(BaseSettings):
     DISPATCH_WORKER_POLL_SECONDS: float = 1.0
     DISPATCH_WORKER_LEASE_SECONDS: int = 30
     DISPATCH_ENABLE_BACKGROUND_WORKER: bool = True
+
+    # Phase 17 — External Notification Providers, n8n, Caching, GPS Cooldowns & Retention Policies
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = "noreply@logiflows.example"
+    SMTP_USE_TLS: bool = True
+    SMS_WEBHOOK_URL: str = ""
+    WEB_PUSH_WEBHOOK_URL: str = ""
+    N8N_WEBHOOK_URL: str = ""
+    N8N_WEBHOOK_SECRET: str = ""
+    NOTIFICATION_PROVIDER_TIMEOUT_SECONDS: float = 5.0
+    NOTIFICATION_CIRCUIT_BREAKER_THRESHOLD: int = 3
+    NOTIFICATION_CIRCUIT_COOLDOWN_SECONDS: int = 60
+    NOTIFICATION_MOCK_IN_NONPROD: bool = True
+
+    CACHE_DEFAULT_TTL_SECONDS: int = 60
+    GPS_AVAILABLE_INTERVAL_SECONDS: int = 20
+    GPS_ACTIVE_NAV_INTERVAL_SECONDS: int = 5
+    GPS_STATIONARY_INTERVAL_SECONDS: int = 60
+    GPS_RECALC_COOLDOWN_SECONDS: int = 45
+    GPS_RECALC_MIN_DISTANCE_METERS: float = 150.0
+
+    RETENTION_GPS_DAYS: int = 90
+    RETENTION_OUTBOX_DAYS: int = 30
+    RETENTION_JOBS_DAYS: int = 30
+    RETENTION_NOTIF_ATTEMPTS_DAYS: int = 60
+    RETENTION_WEBHOOK_DAYS: int = 60
     
     model_config = SettingsConfigDict(
         env_file=".env",
