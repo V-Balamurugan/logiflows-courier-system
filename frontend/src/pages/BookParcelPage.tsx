@@ -16,6 +16,7 @@ import {
   bookingApi,
   branchApi,
   ecosystemApi,
+  financeApi,
   geographyApi,
   locationApi,
   parcelApi,
@@ -33,6 +34,7 @@ export const BookParcelPage: React.FC = () => {
   const [boundaryGeoJson, setBoundaryGeoJson] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [quote, setQuote] = useState<any>(null);
+  const [persistentQuotation, setPersistentQuotation] = useState<any>(null);
   const [error, setError] = useState('');
 
   // Doorstep Map Pin & Nearest Branch Auto-Select state
@@ -75,6 +77,9 @@ export const BookParcelPage: React.FC = () => {
     width_cm: '20',
     height_cm: '15',
     service_type: 'EXPRESS',
+    payment_method_preference: 'UPI',
+    is_cod: false,
+    cod_amount: '0',
     pickup_window_start: '',
     pickup_window_end: '',
     notes: '',
@@ -362,6 +367,10 @@ export const BookParcelPage: React.FC = () => {
         width_cm: parseFloat(formData.width_cm),
         height_cm: parseFloat(formData.height_cm),
         service_type: formData.service_type,
+        quotation_id: persistentQuotation?.id,
+        payment_method_preference: formData.payment_method_preference,
+        is_cod: formData.is_cod || ['COD', 'CASH_ON_DELIVERY'].includes(formData.payment_method_preference),
+        cod_amount: formData.is_cod || ['COD', 'CASH_ON_DELIVERY'].includes(formData.payment_method_preference) ? parseFloat(formData.cod_amount || '0') : 0,
         pickup_window_start: formData.pickup_window_start ? new Date(formData.pickup_window_start).toISOString() : undefined,
         pickup_window_end: formData.pickup_window_end ? new Date(formData.pickup_window_end).toISOString() : undefined,
         special_instructions: formData.notes || undefined,
@@ -888,7 +897,38 @@ export const BookParcelPage: React.FC = () => {
             </h3>
           </div>
 
-          {quote ? (
+          {persistentQuotation ? (
+            <div className="space-y-2 text-xs font-mono">
+              <div className="p-2.5 rounded-xl bg-[#030407] text-white flex justify-between items-center">
+                <span>Quote #{persistentQuotation.quotation_number}</span>
+                <span className="text-[#D4FF24]">{persistentQuotation.distance_km} km ({persistentQuotation.distance_provider})</span>
+              </div>
+              <div className="flex justify-between text-[var(--ink-muted)]">
+                <span>Chargeable Weight:</span>
+                <span className="font-bold text-[var(--accent)]">{persistentQuotation.chargeable_weight_kg} kg</span>
+              </div>
+              <div className="flex justify-between text-[var(--ink-muted)]">
+                <span>Base + Distance + Weight:</span>
+                <span className="text-[var(--ink)]">
+                  ₹{(Number(persistentQuotation.base_charge) + Number(persistentQuotation.distance_charge) + Number(persistentQuotation.weight_charge)).toFixed(2)}
+                </span>
+              </div>
+              <div className="flex justify-between text-[var(--ink-muted)]">
+                <span>CGST + SGST / IGST:</span>
+                <span className="text-[var(--ink)]">₹{persistentQuotation.tax_amount}</span>
+              </div>
+              {Number(persistentQuotation.cod_fee) > 0 && (
+                <div className="flex justify-between text-[var(--ink-muted)]">
+                  <span>COD Service Fee:</span>
+                  <span className="text-[var(--ink)]">₹{persistentQuotation.cod_fee}</span>
+                </div>
+              )}
+              <div className="pt-2 border-t border-[var(--border)] flex justify-between items-center text-sm">
+                <span className="font-bold text-[var(--ink)]">Shipping Total:</span>
+                <span className="text-2xl font-mono font-black text-[var(--accent)]">₹{persistentQuotation.total_amount}</span>
+              </div>
+            </div>
+          ) : quote ? (
             <div className="space-y-2.5 text-xs font-mono">
               <div className="flex justify-between text-[var(--ink-muted)]">
                 <span>Chargeable Weight:</span>
@@ -910,6 +950,79 @@ export const BookParcelPage: React.FC = () => {
           ) : (
             <p className="text-xs text-stone-400 py-4 text-center font-mono">Enter parcel metrics to calculate quote.</p>
           )}
+
+          <div className="space-y-2 pt-2 border-t border-[var(--border)] text-xs">
+            <label className="block font-bold uppercase text-[10px]">Payment Method</label>
+            <select
+              aria-label="Payment Method"
+              value={formData.payment_method_preference}
+              onChange={(e) => {
+                const val = e.target.value;
+                setFormData({
+                  ...formData,
+                  payment_method_preference: val,
+                  is_cod: ['COD', 'CASH_ON_DELIVERY'].includes(val),
+                });
+              }}
+              className="w-full px-3 py-2 border rounded-xl text-xs"
+            >
+              <option value="UPI">UPI (Online Prepaid)</option>
+              <option value="CARD">Debit / Credit Card</option>
+              <option value="ONLINE">Net Banking / Online</option>
+              <option value="CASH_ON_PICKUP">Cash at Pickup</option>
+              <option value="COD">Cash on Delivery (Merchant COD)</option>
+              <option value="CORPORATE_CREDIT">Corporate Credit Account</option>
+            </select>
+            {(['COD', 'CASH_ON_DELIVERY'].includes(formData.payment_method_preference) || formData.is_cod) && (
+              <div>
+                <label className="block font-bold uppercase text-[10px] mb-1">Merchant COD Amount (INR)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={formData.cod_amount}
+                  onChange={(e) => setFormData({ ...formData, cod_amount: e.target.value })}
+                  className="w-full px-3 py-2 border rounded-xl text-xs"
+                />
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const qt = await financeApi.calculateQuotation({
+                    organization_id: selectedRecOrgId || selectedOrigin?.organization_id,
+                    origin_branch_id: formData.origin_branch_id ? parseInt(formData.origin_branch_id) : undefined,
+                    dest_branch_id: formData.dest_branch_id ? parseInt(formData.dest_branch_id) : undefined,
+                    service_type: formData.service_type,
+                    sender_city: formData.sender_city,
+                    sender_district: formData.sender_district,
+                    sender_state: formData.sender_state,
+                    receiver_city: formData.receiver_city,
+                    receiver_district: formData.receiver_district,
+                    receiver_state: formData.receiver_state,
+                    origin_latitude: pickupCoords?.lat,
+                    origin_longitude: pickupCoords?.lng,
+                    dest_latitude: dropCoords?.lat,
+                    dest_longitude: dropCoords?.lng,
+                    weight_kg: Number(formData.weight_kg || 1),
+                    length_cm: Number(formData.length_cm || 20),
+                    width_cm: Number(formData.width_cm || 15),
+                    height_cm: Number(formData.height_cm || 10),
+                    is_cod: formData.is_cod || ['COD', 'CASH_ON_DELIVERY'].includes(formData.payment_method_preference),
+                    cod_amount: Number(formData.cod_amount || 0),
+                    payment_method_preference: formData.payment_method_preference,
+                  });
+                  setPersistentQuotation(qt);
+                } catch (err: any) {
+                  setError(err?.response?.data?.detail || 'Failed to generate verified quotation.');
+                }
+              }}
+              className="w-full py-2 px-3 rounded-xl border border-[#1558C9] text-[#1558C9] font-semibold hover:bg-blue-50 cursor-pointer"
+            >
+              Lock Official Tax Quotation
+            </button>
+          </div>
 
           <button
             type="submit"

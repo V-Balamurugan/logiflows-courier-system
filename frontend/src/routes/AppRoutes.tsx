@@ -138,6 +138,8 @@ export const AppRoutes: React.FC = () => {
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/parcels" element={<ParcelsPage />} />
             <Route path="/parcels/:trackingNumber" element={<ParcelDetailPage />} />
+            <Route path="/billing-intelligence" element={<BillingAndIntelligencePage />} />
+            <Route path="/finance" element={<BillingAndIntelligencePage />} />
 
             {/* Booking routes: Admins, Branch Managers, Customers */}
             <Route
@@ -178,7 +180,6 @@ export const AppRoutes: React.FC = () => {
               <Route path="/branches" element={<BranchesPage />} />
               <Route path="/branch-hubs" element={<BranchHubsPage />} />
               <Route path="/partner-network" element={<PartnerNetworkPage />} />
-              <Route path="/billing-intelligence" element={<BillingAndIntelligencePage />} />
               <Route path="/ai-intelligence" element={<AIIntelligencePage />} />
               <Route path="/exceptions" element={<ExceptionsPage />} />
             </Route>

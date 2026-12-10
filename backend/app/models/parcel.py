@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, Column, Index, Integer, String, Float, DateTime, ForeignKey, Enum as SQLEnum, Text, text
+from decimal import Decimal
+from sqlalchemy import Boolean, Column, Index, Integer, Numeric, String, Float, DateTime, ForeignKey, Enum as SQLEnum, Text, text
 from sqlalchemy.orm import relationship
 from app.database.session import Base
 from app.models.enums import (
@@ -88,6 +89,21 @@ class Parcel(Base):
     payment_method = Column(String(50), nullable=True)
     transaction_reference = Column(String(100), nullable=True)
     paid_at = Column(DateTime, nullable=True)
+    quotation_id = Column(
+        Integer, ForeignKey("quotations.id", ondelete="SET NULL", use_alter=True, name="fk_parcels_quotation"), nullable=True, index=True
+    )
+    tariff_version_id = Column(
+        Integer, ForeignKey("tariff_versions.id", ondelete="SET NULL", use_alter=True, name="fk_parcels_tariff_version"), nullable=True
+    )
+    payment_method_preference = Column(String(40), default="ONLINE", server_default="ONLINE", nullable=False)
+    is_cod = Column(Boolean, default=False, server_default=text("false"), nullable=False)
+    cod_amount = Column(Numeric(12, 2), default=Decimal("0.00"), server_default="0.00", nullable=False)
+    cod_service_fee = Column(Numeric(12, 2), default=Decimal("0.00"), server_default="0.00", nullable=False)
+    discount_amount = Column(Numeric(12, 2), default=Decimal("0.00"), server_default="0.00", nullable=False)
+    cgst_amount = Column(Numeric(12, 2), default=Decimal("0.00"), server_default="0.00", nullable=False)
+    sgst_amount = Column(Numeric(12, 2), default=Decimal("0.00"), server_default="0.00", nullable=False)
+    igst_amount = Column(Numeric(12, 2), default=Decimal("0.00"), server_default="0.00", nullable=False)
+    dispatch_held_for_payment = Column(Boolean, default=False, server_default=text("false"), nullable=False)
 
     # Current Status & Tracking
     delivery_status = Column(SQLEnum(ParcelStatus), default=ParcelStatus.BOOKED, nullable=False, index=True)

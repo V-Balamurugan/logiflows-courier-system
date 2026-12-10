@@ -26,6 +26,7 @@ import { Badge } from '../components/Badge';
 import { RapidoPickupPanel } from '../components/RapidoPickupPanel';
 import { GpfdAgentDispatchPanel } from '../components/GpfdAgentDispatchPanel';
 import { StageNextActionWorkspace } from '../components/StageNextActionWorkspace';
+import { AgentCashCodPanel } from '../components/AgentCashCodPanel';
 import { useNetworkResilience } from '../utils/offlineQueue';
 
 export const DriverModePage: React.FC = () => {
@@ -816,6 +817,8 @@ export const DriverModePage: React.FC = () => {
       )}
 
       {/* PROOF OF DELIVERY (POD) MODAL */}
+      <AgentCashCodPanel />
+
       <Modal
         isOpen={podModalOpen}
         onClose={() => setPodModalOpen(false)}

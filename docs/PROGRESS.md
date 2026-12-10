@@ -1,8 +1,16 @@
 # LogiFlows — Master Development Progress Tracker
 
-**Last Updated:** December 7, 2026  
-**Current Phase:** Phase 16 — AI Delay Prediction, Intelligent ETA, Machine Learning & Predictive Logistics (`COMPLETE — Code/CI Verified; Experimental ML Benchmark`)  
-**Active Branch:** `phase-16/intelligent-eta-delay-prediction` (branched from verified `release/v1.0.0-rc.1`)  
+**Last Updated:** December 10, 2026  
+**Current Phase:** Phase 18 — Intelligent Billing, Dynamic Pricing, Digital Payments & Multi-Company Financial Management (`COMPLETE — Backend, Frontend, Security & E2E Verified`)  
+**Active Branch:** `phase-18/intelligent-billing-financial-management` (branched from verified `phase-17/reliable-scalable-logistics-automation`)  
+
+### Phase 18 Intelligent Billing, Payments & Financial Management Evidence
+- **Alembic Migration & Schema (`3c4d5e6f7a8b`):** Added 22 financial tables (`tax_configurations`, `tariff_policies`, `tariff_versions`, `quotations`, `quotation_line_items`, `payments`, `payment_attempts`, `payment_provider_events`, `payment_provider_health`, `cash_remittances`, `cash_collections`, `cod_collections`, `ledger_accounts`, `journal_entries`, `journal_lines`, `invoice_line_items`, `credit_notes`, `refunds`, `expenses`, `company_settlements`, `company_settlement_lines`, `reconciliation_records`) and extended `invoices` and `parcels` cleanly; `alembic check` clean (`No new upgrade operations detected.`), reversible to `2b3c4d5e6f7a`, PG16 offline SQL (`690` lines) validated.
+- **Backend Pytest (`pytest --cov=app --cov-fail-under=80 -q`):** **PASSED** (`230 passed, 8 warnings in 605.78s`, **`83.28%`** total coverage across `32,058` statements), including [test_phase18_finance_billing.py](../backend/app/tests/test_phase18_finance_billing.py) covering Scenarios A–D, concurrent duplicate signed webhooks, double-entry ledger balance checks, COD liability isolation (`2300`), maker-checker refunds & settlements, and production sandbox blocking.
+- **Frontend Unit, Lint & Build (`oxlint`, `tsc -b`, `vitest`, `vite build`):** **PASSED** (`oxlint` `0` errors, `17` Vitest files / **`77 passed`** including [phase18FinanceUi.test.tsx](../frontend/src/tests/phase18FinanceUi.test.tsx), `2,251` modules built in `3.09s`).
+- **Playwright Multi-Viewport E2E ([phase18-finance-ui.spec.ts](../frontend/e2e/phase18-finance-ui.spec.ts)):** **PASSED** across `1440px`, `768px`, and `390px` viewports (`0` horizontal overflow, `0` 5xx responses, verified Finance Workspace tabs, persistent Booking quotation lock, and Driver COD/Remittance console).
+- **Security & Benchmark Checks:** `secret_scan.py` (`0` findings), `pip-audit` (`0` vulnerabilities), `npm audit --audit-level=high` (`0` vulnerabilities), `docker compose config -q` clean; `/api/v1/finance/overview` median improved from `68.74 ms` (uncached SQL aggregation) to `45.22 ms` (cached) with indexed `payments`, `quotations`, and `invoices` queries (`artifacts/phase18_benchmark.json`).
+- **Documentation Suite:** [PHASE_18_ARCHITECTURE.md](PHASE_18_ARCHITECTURE.md), [PRICING_AND_PAYMENT_GUIDE.md](PRICING_AND_PAYMENT_GUIDE.md), [FINANCIAL_LEDGER_AND_COD_GUIDE.md](FINANCIAL_LEDGER_AND_COD_GUIDE.md), [PHASE_18_VERIFICATION_REPORT.md](PHASE_18_VERIFICATION_REPORT.md).
 
 ### Phase 16 Predictive Logistics & Intelligent ETA Verification Evidence
 - **Alembic Migration & Schema (`1a2b3c4d5e6f`):** Added 8 governed ML tables (`ml_dataset_versions`, `ml_training_runs`, `ml_model_registry` with partial unique active indexes per org/global task, `ml_shipment_predictions`, `ml_stage_predictions`, `ml_delay_risk_alerts`, `ml_monitoring_snapshots`, `ml_background_jobs`); `alembic check` clean (`No new upgrade operations detected.`).

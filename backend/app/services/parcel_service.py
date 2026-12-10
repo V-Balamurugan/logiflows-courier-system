@@ -85,14 +85,69 @@ class ParcelService:
                 )
                 raise HTTPException(status_code=400, detail="Branches do not belong to your organization")
 
-        # Calculate pricing
-        quote = PricingEngine.calculate_quote(
-            weight_kg=data.weight_kg,
-            length_cm=data.length_cm,
-            width_cm=data.width_cm,
-            height_cm=data.height_cm,
-            service_type=data.service_type
-        )
+        # Calculate pricing or lock server-authoritative persistent quotation
+        locked_quotation = None
+        if getattr(data, "quotation_id", None):
+            from app.services.finance.pricing_engine import IntelligentPricingEngine
+
+            locked_quotation = IntelligentPricingEngine.lock_quotation_for_booking(
+                db, int(data.quotation_id), origin_branch.organization_id
+            )
+
+        if locked_quotation is not None:
+            volumetric_weight_kg = float(locked_quotation.volumetric_weight_kg)
+            base_charge = float(locked_quotation.base_charge)
+            weight_charge = float(locked_quotation.weight_charge)
+            service_charge = float(
+                locked_quotation.distance_charge
+                + locked_quotation.service_surcharge
+                + locked_quotation.handling_surcharge
+                + locked_quotation.cod_fee
+            )
+            tax_amount = float(locked_quotation.tax_amount)
+            total_charge = float(locked_quotation.total_amount)
+            estimated_days = int(locked_quotation.estimated_delivery_days)
+            payment_pref = getattr(data, "payment_method_preference", None) or locked_quotation.payment_method_preference
+            is_cod = bool(getattr(data, "is_cod", False) or locked_quotation.is_cod or payment_pref in {"COD", "CASH_ON_DELIVERY"})
+            cod_amount = float(locked_quotation.cod_amount) if is_cod else 0.0
+            cod_service_fee = float(locked_quotation.cod_fee)
+            discount_amount = float(locked_quotation.discount_amount)
+            cgst_amount = float(locked_quotation.cgst_amount)
+            sgst_amount = float(locked_quotation.sgst_amount)
+            igst_amount = float(locked_quotation.igst_amount)
+            tariff_version_id = locked_quotation.tariff_version_id
+            dispatch_held_for_payment = payment_pref in {"ONLINE", "UPI", "CARD"}
+        else:
+            quote = PricingEngine.calculate_quote(
+                weight_kg=data.weight_kg,
+                length_cm=data.length_cm,
+                width_cm=data.width_cm,
+                height_cm=data.height_cm,
+                service_type=data.service_type
+            )
+            volumetric_weight_kg = quote.volumetric_weight_kg
+            base_charge = quote.base_charge
+            weight_charge = quote.weight_charge
+            service_charge = quote.service_charge
+            tax_amount = quote.tax_amount
+            total_charge = quote.total_charge
+            estimated_days = quote.estimated_delivery_days
+            payment_pref = getattr(data, "payment_method_preference", "ONLINE") or "ONLINE"
+            is_cod = bool(getattr(data, "is_cod", False) or payment_pref in {"COD", "CASH_ON_DELIVERY"})
+            cod_amount = float(getattr(data, "cod_amount", 0.0) or 0.0) if is_cod else 0.0
+            cod_service_fee = 0.0
+            discount_amount = 0.0
+            same_state = (data.sender_state or "").strip().lower() == (data.receiver_state or "").strip().lower()
+            if same_state:
+                cgst_amount = round(tax_amount / 2.0, 2)
+                sgst_amount = round(tax_amount - cgst_amount, 2)
+                igst_amount = 0.0
+            else:
+                cgst_amount = 0.0
+                sgst_amount = 0.0
+                igst_amount = tax_amount
+            tariff_version_id = None
+            dispatch_held_for_payment = False
 
         tracking_number = ParcelService.generate_tracking_number(db)
         _, qr_code_data = generate_secure_qr_code(tracking_number)
@@ -133,7 +188,7 @@ class ParcelService:
                 direct_reason = f"Authorized direct delivery via {data.service_type.value} plan"
 
         now = datetime.now(timezone.utc)
-        expected_delivery = now + timedelta(days=quote.estimated_delivery_days)
+        expected_delivery = now + timedelta(days=estimated_days)
 
         customer_id = current_user.id if current_user.role == UserRole.CUSTOMER else None
 
@@ -171,13 +226,24 @@ class ParcelService:
             length_cm=data.length_cm,
             width_cm=data.width_cm,
             height_cm=data.height_cm,
-            volumetric_weight_kg=quote.volumetric_weight_kg,
+            volumetric_weight_kg=volumetric_weight_kg,
             service_type=data.service_type,
-            base_charge=quote.base_charge,
-            weight_charge=quote.weight_charge,
-            service_charge=quote.service_charge,
-            tax_amount=quote.tax_amount,
-            total_charge=quote.total_charge,
+            base_charge=base_charge,
+            weight_charge=weight_charge,
+            service_charge=service_charge,
+            tax_amount=tax_amount,
+            total_charge=total_charge,
+            quotation_id=locked_quotation.id if locked_quotation else None,
+            tariff_version_id=tariff_version_id,
+            payment_method_preference=payment_pref,
+            is_cod=is_cod,
+            cod_amount=cod_amount,
+            cod_service_fee=cod_service_fee,
+            discount_amount=discount_amount,
+            cgst_amount=cgst_amount,
+            sgst_amount=sgst_amount,
+            igst_amount=igst_amount,
+            dispatch_held_for_payment=dispatch_held_for_payment,
             payment_status=PaymentStatus.PENDING,
             delivery_status=ParcelStatus.BOOKED,
             review_status="PENDING_REVIEW",
@@ -190,6 +256,11 @@ class ParcelService:
         )
         db.add(parcel)
         db.flush()
+
+        if locked_quotation is not None:
+            locked_quotation.status = "ACCEPTED"
+            locked_quotation.accepted_at = now
+            locked_quotation.parcel_id = parcel.id
 
         # Add initial tracking history record
         tracking_event = TrackingHistory(
@@ -213,7 +284,7 @@ class ParcelService:
         auto_enabled = bool(pol and pol.auto_dispatch_enabled) or (
             not settings.is_manual_mode and settings.AUTO_PICKUP_ASSIGNMENT_ENABLED
         )
-        if auto_enabled:
+        if auto_enabled and not parcel.dispatch_held_for_payment:
             DispatchService.enqueue_for_parcel(
                 db=db,
                 parcel=parcel,
@@ -279,7 +350,7 @@ class ParcelService:
 
         db.commit()
         db.refresh(parcel)
-        if auto_enabled:
+        if auto_enabled and not parcel.dispatch_held_for_payment:
             DispatchService.publish_pending_outbox(db)
         from app.ml.lifecycle_hooks import safe_handle_parcel_ml_event
 

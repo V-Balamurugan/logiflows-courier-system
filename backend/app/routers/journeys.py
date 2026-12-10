@@ -69,6 +69,13 @@ class DoorstepBookingRequest(BaseModel):
     special_instructions: Optional[str] = None
     location_confirmed: bool = True
     auto_dispatch_pickup: bool = True
+    quotation_id: Optional[int] = None
+    payment_method_preference: str = Field(
+        "ONLINE",
+        pattern="^(ONLINE|UPI|CARD|CASH_ON_PICKUP|CASH_ON_DELIVERY|COD|CORPORATE_CREDIT)$",
+    )
+    is_cod: bool = False
+    cod_amount: float = Field(0.0, ge=0.0, le=200000.0)
     idempotency_key: Optional[str] = None
 
 
@@ -214,6 +221,10 @@ def create_doorstep_booking(
         width_cm=payload.width_cm,
         height_cm=payload.height_cm,
         service_type=payload.service_type,
+        quotation_id=payload.quotation_id,
+        payment_method_preference=payload.payment_method_preference,
+        is_cod=payload.is_cod,
+        cod_amount=payload.cod_amount,
         notes=payload.special_instructions,
         idempotency_key=payload.idempotency_key,
     )
@@ -237,15 +248,19 @@ def create_doorstep_booking(
 
     from app.services.gpfd.dispatch_service import DispatchService
     gpfd_policy = DispatchService.get_effective_policy(db, org_id)
-    gpfd_req = DispatchService.enqueue_for_parcel(
-        db=db,
-        parcel=parcel,
-        idempotency_key=payload.idempotency_key,
-        commit=True,
+    gpfd_req = (
+        None
+        if parcel.dispatch_held_for_payment
+        else DispatchService.enqueue_for_parcel(
+            db=db,
+            parcel=parcel,
+            idempotency_key=payload.idempotency_key,
+            commit=True,
+        )
     )
 
     pickup_result = None
-    if payload.auto_dispatch_pickup and not gpfd_policy.auto_dispatch_enabled:
+    if payload.auto_dispatch_pickup and not gpfd_policy.auto_dispatch_enabled and not parcel.dispatch_held_for_payment:
         pickup_result = PickupAssignmentService.create_and_dispatch_pickup(
             db=db,
             parcel=parcel,
