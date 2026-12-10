@@ -297,6 +297,17 @@ export interface Parcel {
   tax_amount: number;
   total_charge: number;
   payment_status: PaymentStatus;
+  payment_method?: string;
+  payment_method_preference?: string;
+  quotation_id?: number;
+  is_cod?: boolean;
+  cod_amount?: number;
+  cod_service_fee?: number;
+  discount_amount?: number;
+  cgst_amount?: number;
+  sgst_amount?: number;
+  igst_amount?: number;
+  dispatch_held_for_payment?: boolean;
   delivery_status: ParcelStatus;
   review_status?: string;
   reviewed_by_name?: string;

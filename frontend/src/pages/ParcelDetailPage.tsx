@@ -13,7 +13,7 @@ import {
   Compass,
   Edit3
 } from 'lucide-react';
-import { parcelApi, custodyApi, gpfdDispatchApi, mlApi } from '../api';
+import { parcelApi, custodyApi, financeApi, gpfdDispatchApi, mlApi } from '../api';
 import { formatApiError } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 import { Parcel, CustodyChainVerification, MLShipmentPrediction } from '../types';
@@ -32,6 +32,8 @@ export const ParcelDetailPage: React.FC = () => {
   const [pickupStatus, setPickupStatus] = useState<any>(null);
   const [mlPrediction, setMlPrediction] = useState<MLShipmentPrediction | null>(null);
   const [recalcBusy, setRecalcBusy] = useState(false);
+  const [financeMsg, setFinanceMsg] = useState<string | null>(null);
+  const [financeBusy, setFinanceBusy] = useState(false);
   const [_custodyLogs, setCustodyLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -442,14 +444,103 @@ export const ParcelDetailPage: React.FC = () => {
             </p>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-[var(--border)] space-y-1.5 text-xs font-mono">
+          <div className="mt-4 pt-3 border-t border-[var(--border)] space-y-2 text-xs font-mono">
             <div className="flex justify-between">
               <span className="text-[var(--ink-muted)]">Total Fee:</span>
               <span className="font-bold text-[var(--accent-2)]">₹{parcel.total_charge}</span>
             </div>
             <div className="flex justify-between">
+              <span className="text-[var(--ink-muted)]">GST (CGST+SGST/IGST):</span>
+              <span>₹{parcel.tax_amount}</span>
+            </div>
+            {parcel.is_cod && Number(parcel.cod_amount || 0) > 0 && (
+              <div className="flex justify-between text-amber-800">
+                <span>Merchant COD Due:</span>
+                <span className="font-bold">₹{parcel.cod_amount}</span>
+              </div>
+            )}
+            <div className="flex justify-between">
               <span className="text-[var(--ink-muted)]">Payment:</span>
-              <span className="font-semibold text-[var(--ink)]">{parcel.payment_status}</span>
+              <span className="font-semibold text-[var(--ink)]">
+                {parcel.payment_status} ({parcel.payment_method || parcel.payment_method_preference || 'ONLINE'})
+              </span>
+            </div>
+            {financeMsg && (
+              <div className="p-2 rounded-lg bg-blue-50 text-blue-900 text-[11px]">{financeMsg}</div>
+            )}
+            <div className="pt-1 flex flex-wrap gap-1.5">
+              {parcel.payment_status !== 'PAID' && parcel.payment_status !== 'REFUNDED' && (
+                <button
+                  type="button"
+                  disabled={financeBusy}
+                  onClick={async () => {
+                    setFinanceBusy(true);
+                    setFinanceMsg(null);
+                    try {
+                      const ord = await financeApi.createPaymentOrder({
+                        parcel_id: parcel.id,
+                        quotation_id: parcel.quotation_id,
+                        payment_method: parcel.payment_method_preference || 'UPI',
+                      });
+                      const cap = await financeApi.verifyPayment(ord.id, { simulate_outcome: 'CAPTURED' });
+                      setFinanceMsg(`Payment ${cap.payment_ref} captured.`);
+                      setParcel(await parcelApi.get(parcel.tracking_number));
+                    } catch (err: any) {
+                      setFinanceMsg(formatApiError(err, 'Sandbox payment verification failed.'));
+                    } finally {
+                      setFinanceBusy(false);
+                    }
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-[#1558C9] text-white font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  Pay Now (Sandbox)
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={financeBusy}
+                onClick={async () => {
+                  setFinanceBusy(true);
+                  try {
+                    const inv = await financeApi.ensureInvoiceForParcel(parcel.id);
+                    await financeApi.downloadInvoicePdf(inv.id, inv.invoice_number);
+                    setFinanceMsg(`Downloaded ${inv.invoice_number}.pdf`);
+                  } catch (err: any) {
+                    setFinanceMsg(formatApiError(err, 'Failed to download GST invoice PDF.'));
+                  } finally {
+                    setFinanceBusy(false);
+                  }
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-[#030407] text-[#D4FF24] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                <Download className="w-3 h-3" />
+                Invoice PDF
+              </button>
+              {parcel.payment_status === 'PAID' && (
+                <button
+                  type="button"
+                  disabled={financeBusy}
+                  onClick={async () => {
+                    setFinanceBusy(true);
+                    try {
+                      const rfd = await financeApi.requestRefund({
+                        parcel_id: parcel.id,
+                        requested_amount: Number(parcel.total_charge),
+                        reason: 'Customer requested refund review',
+                        trigger_type: 'MANUAL',
+                      });
+                      setFinanceMsg(`Refund ${rfd.refund_ref} (${rfd.status}) submitted.`);
+                    } catch (err: any) {
+                      setFinanceMsg(formatApiError(err, 'Refund request failed.'));
+                    } finally {
+                      setFinanceBusy(false);
+                    }
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  Request Refund
+                </button>
+              )}
             </div>
           </div>
         </div>

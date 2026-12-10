@@ -1,14 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bell, Cpu, IndianRupee, Link2, Receipt, RefreshCw } from 'lucide-react';
+import { Bell, Cpu, IndianRupee, Link2, Receipt, RefreshCw, Wallet } from 'lucide-react';
 import { ecosystemApi } from '../api';
 import { useAuth } from '../contexts/AuthContext';
 import { PageHeader } from '../design-system/layouts/PageHeader';
+import { FinanceWorkspacePage } from './FinanceWorkspacePage';
 
 export const BillingAndIntelligencePage: React.FC = () => {
   const { user } = useAuth();
   const isOrgAdmin = user?.role === 'SUPER_ADMIN' || user?.role === 'ORG_ADMIN';
+  const isManager = ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'].includes(user?.role || '');
 
-  const [tab, setTab] = useState<'INVOICES' | 'SETTLEMENTS' | 'AI' | 'INTEGRATIONS'>('INVOICES');
+  const [tab, setTab] = useState<'FINANCE' | 'INVOICES' | 'SETTLEMENTS' | 'AI' | 'INTEGRATIONS'>('FINANCE');
   const [invoices, setInvoices] = useState<any[]>([]);
   const [settlements, setSettlements] = useState<any[]>([]);
   const [models, setModels] = useState<any[]>([]);
@@ -73,16 +75,17 @@ export const BillingAndIntelligencePage: React.FC = () => {
     <div className="space-y-6 animate-in fade-in duration-300">
       <PageHeader
         title="Billing, Partner Settlements, AI Intelligence & Integrations"
-        badge="FINANCE • ML • B2B SYNC"
-        subtitle="INR invoice audit, duplicate-protected partner ledger settlements, operational ETA intelligence, and external courier REST adapters."
+        badge="PHASE 18 • FINANCE • GST • COD • LEDGER"
+        subtitle="Dynamic company tariffs, server-authoritative quotations, digital/COD collections, GST PDF invoices, maker-checker refunds, reconciliation & double-entry ledger."
       />
 
       <div className="flex flex-wrap gap-2">
         {[
-          { k: 'INVOICES', label: `Invoices (${invoices.length})`, Icon: Receipt },
-          ...(isOrgAdmin ? [{ k: 'SETTLEMENTS', label: `Settlements (${settlements.length})`, Icon: IndianRupee }] : []),
-          { k: 'AI', label: `AI & Utilization`, Icon: Cpu },
-          { k: 'INTEGRATIONS', label: `B2B API & Alerts`, Icon: Link2 },
+          { k: 'FINANCE', label: 'Financial Operations', Icon: Wallet },
+          ...(isManager ? [{ k: 'INVOICES', label: `Partner Invoices (${invoices.length})`, Icon: Receipt }] : []),
+          ...(isOrgAdmin ? [{ k: 'SETTLEMENTS', label: `Partner Transfers (${settlements.length})`, Icon: IndianRupee }] : []),
+          ...(isManager ? [{ k: 'AI', label: `AI & Utilization`, Icon: Cpu }] : []),
+          ...(isManager ? [{ k: 'INTEGRATIONS', label: `B2B API & Alerts`, Icon: Link2 }] : []),
         ].map((t) => {
           const Icon = t.Icon;
           return (
@@ -102,6 +105,8 @@ export const BillingAndIntelligencePage: React.FC = () => {
       </div>
 
       {msg && <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs">{msg}</div>}
+
+      {tab === 'FINANCE' && <FinanceWorkspacePage />}
 
       {tab === 'INVOICES' && (
         <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">

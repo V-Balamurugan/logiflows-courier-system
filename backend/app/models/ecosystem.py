@@ -1,6 +1,7 @@
 """Centralized multi-company partner agreements, inter-company transfers, pricing rules, invoices, settlements, AI registry, and B2B integrations."""
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, text
+from decimal import Decimal
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, Numeric, String, Text, text
 from sqlalchemy.orm import relationship
 
 from app.database.session import Base
@@ -112,6 +113,30 @@ class Invoice(Base):
     issued_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     paid_at = Column(DateTime, nullable=True)
     is_demo = Column(Boolean, default=False, server_default=text("false"), nullable=False)
+    currency = Column(String(8), default="INR", server_default="INR", nullable=False)
+    invoice_type = Column(String(32), default="TAX_INVOICE", server_default="TAX_INVOICE", nullable=False)
+    accounting_period = Column(String(16), nullable=True, index=True)
+    quotation_id = Column(
+        Integer, ForeignKey("quotations.id", ondelete="SET NULL", use_alter=True, name="fk_invoices_quotation"), nullable=True
+    )
+    legal_entity_name = Column(String(255), nullable=True)
+    legal_entity_address = Column(Text, nullable=True)
+    seller_gstin = Column(String(32), nullable=True)
+    buyer_gstin = Column(String(32), nullable=True)
+    place_of_supply = Column(String(100), nullable=True)
+    chargeable_weight_kg = Column(Numeric(10, 3), nullable=True)
+    taxable_subtotal = Column(Numeric(12, 2), nullable=True)
+    cgst_amount = Column(Numeric(12, 2), default=Decimal("0.00"), server_default="0.00", nullable=False)
+    sgst_amount = Column(Numeric(12, 2), default=Decimal("0.00"), server_default="0.00", nullable=False)
+    igst_amount = Column(Numeric(12, 2), default=Decimal("0.00"), server_default="0.00", nullable=False)
+    discount_amount = Column(Numeric(12, 2), default=Decimal("0.00"), server_default="0.00", nullable=False)
+    additional_charges = Column(Numeric(12, 2), default=Decimal("0.00"), server_default="0.00", nullable=False)
+    cod_amount = Column(Numeric(12, 2), default=Decimal("0.00"), server_default="0.00", nullable=False)
+    payment_reference = Column(String(128), nullable=True)
+    pdf_generated_at = Column(DateTime(timezone=True), nullable=True)
+
+    line_items = relationship("InvoiceLineItem", back_populates="invoice", cascade="all, delete-orphan")
+    credit_notes = relationship("CreditNote", back_populates="invoice", cascade="all, delete-orphan")
 
 
 class PartnerSettlement(Base):

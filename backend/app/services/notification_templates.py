@@ -189,6 +189,106 @@ BUILTIN_TEMPLATES: Dict[str, Dict[str, Tuple[str, str]]] = {
             "பார்சல் #{tracking_number}-ல் {exception_type} சிக்கல்: {reason}.",
         ),
     },
+    "PAYMENT_CAPTURED": {
+        "en": (
+            "Payment Confirmed: {tracking_number}",
+            "Payment {payment_ref} of INR {amount_inr} for parcel #{tracking_number} is confirmed.",
+        ),
+        "ta": (
+            "கட்டணம் உறுதி: {tracking_number}",
+            "பார்சல் #{tracking_number}-க்கான INR {amount_inr} கட்டணம் ({payment_ref}) பெறப்பட்டது.",
+        ),
+    },
+    "PAYMENT_FAILED": {
+        "en": (
+            "Payment Failed: {tracking_number}",
+            "Payment {payment_ref} for parcel #{tracking_number} failed ({reason}). Please retry.",
+        ),
+        "ta": (
+            "கட்டணம் தோல்வி: {tracking_number}",
+            "பார்சல் #{tracking_number}-க்கான கட்டணம் ({payment_ref}) தோல்வியடைந்தது ({reason}).",
+        ),
+    },
+    "INVOICE_GENERATED": {
+        "en": (
+            "Invoice Ready: {invoice_number}",
+            "Invoice {invoice_number} for parcel #{tracking_number} (INR {total_inr}) has been generated.",
+        ),
+        "ta": (
+            "ரசீது தயார்: {invoice_number}",
+            "பார்சல் #{tracking_number}-க்கான ரசீது {invoice_number} (INR {total_inr}) உருவாக்கப்பட்டது.",
+        ),
+    },
+    "COD_COLLECTED": {
+        "en": (
+            "COD Collected: {tracking_number}",
+            "COD receipt {receipt_number} recorded for #{tracking_number} (Merchant COD: INR {merchant_cod_amount}).",
+        ),
+        "ta": (
+            "COD வசூல்: {tracking_number}",
+            "பார்சல் #{tracking_number}-க்கு COD ரசீது {receipt_number} (INR {merchant_cod_amount}) பதிவு செய்யப்பட்டது.",
+        ),
+    },
+    "COD_REMITTED": {
+        "en": (
+            "Cash Remittance Update: {remittance_ref}",
+            "Branch remittance {remittance_ref} marked {status} (Verified: INR {verified_total}).",
+        ),
+        "ta": (
+            "ரொக்க ஒப்படைப்பு: {remittance_ref}",
+            "கிளை ரொக்க ஒப்படைப்பு {remittance_ref} நிலை: {status} (INR {verified_total}).",
+        ),
+    },
+    "REFUND_REQUESTED": {
+        "en": (
+            "Refund Requested: {refund_ref}",
+            "Refund request {refund_ref} (INR {amount}) submitted for parcel #{tracking_number}.",
+        ),
+        "ta": (
+            "பணம் திரும்பப் பெற கோரிக்கை: {refund_ref}",
+            "பார்சல் #{tracking_number}-க்கு INR {amount} திரும்பப் பெற கோரிக்கை {refund_ref} பதிவு.",
+        ),
+    },
+    "REFUND_COMPLETED": {
+        "en": (
+            "Refund Completed: {refund_ref}",
+            "Refund {refund_ref} of INR {amount} completed for parcel #{tracking_number}.",
+        ),
+        "ta": (
+            "பணம் திரும்பியது: {refund_ref}",
+            "பார்சல் #{tracking_number}-க்கான INR {amount} ({refund_ref}) திருப்பி அனுப்பப்பட்டது.",
+        ),
+    },
+    "COMPANY_SETTLEMENT_CREATED": {
+        "en": (
+            "Settlement Prepared: {settlement_number}",
+            "Company settlement {settlement_number} prepared (Net payout: INR {net_payout_amount}).",
+        ),
+        "ta": (
+            "நிறுவன தீர்வு தயார்: {settlement_number}",
+            "நிறுவன தீர்வு {settlement_number} தயார் (தொகை: INR {net_payout_amount}).",
+        ),
+    },
+    "COMPANY_SETTLEMENT_SETTLED": {
+        "en": (
+            "Settlement Paid: {settlement_number}",
+            "Settlement {settlement_number} settled with payout ref {payout_reference}.",
+        ),
+        "ta": (
+            "நிறுவன தீர்வு முடிந்தது: {settlement_number}",
+            "தீர்வு {settlement_number} பணம் செலுத்தப்பட்டது (Ref: {payout_reference}).",
+        ),
+    },
+    "RECONCILIATION_DISCREPANCY": {
+        "en": (
+            "Reconciliation Discrepancy: {reconciliation_ref}",
+            "Discrepancy of INR {variance} detected during {reconciliation_type} ({reconciliation_ref}).",
+        ),
+        "ta": (
+            "கணக்கு வேறுபாடு: {reconciliation_ref}",
+            "{reconciliation_type} கணக்கெடுப்பில் INR {variance} வேறுபாடு கண்டறியப்பட்டது ({reconciliation_ref}).",
+        ),
+    },
 }
 
 
@@ -234,6 +334,7 @@ def render_notification_template(
     lang = "ta" if str(language or "en").strip().lower().startswith("ta") else "en"
     safe_params = SafeDict(
         {
+            **params,
             "tracking_number": params.get("tracking_number", "-"),
             "sender_city": params.get("sender_city", "-"),
             "receiver_city": params.get("receiver_city", "-"),

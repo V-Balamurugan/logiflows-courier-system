@@ -95,6 +95,13 @@ class ParcelCreate(BaseModel):
     direct_delivery_requested: bool = False
     pickup_window_start: Optional[datetime] = None
     pickup_window_end: Optional[datetime] = None
+    quotation_id: Optional[int] = None
+    payment_method_preference: str = Field(
+        "ONLINE",
+        pattern="^(ONLINE|UPI|CARD|CASH_ON_PICKUP|CASH_ON_DELIVERY|COD|CORPORATE_CREDIT)$",
+    )
+    is_cod: bool = False
+    cod_amount: float = Field(0.0, ge=0.0, le=200000.0)
     notes: Optional[str] = None
 
     @field_validator("weight_kg", "length_cm", "width_cm", "height_cm", "origin_latitude", "origin_longitude", "dest_latitude", "dest_longitude")
@@ -220,6 +227,16 @@ class ParcelResponse(BaseModel):
     total_charge: float
     payment_status: PaymentStatus
     payment_method: Optional[str] = None
+    payment_method_preference: Optional[str] = None
+    quotation_id: Optional[int] = None
+    is_cod: bool = False
+    cod_amount: float = 0.0
+    cod_service_fee: float = 0.0
+    discount_amount: float = 0.0
+    cgst_amount: float = 0.0
+    sgst_amount: float = 0.0
+    igst_amount: float = 0.0
+    dispatch_held_for_payment: bool = False
     transaction_reference: Optional[str] = None
     paid_at: Optional[datetime] = None
 

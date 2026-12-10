@@ -202,6 +202,37 @@ class PlatformWorker:
             finally:
                 db.close()
 
+        elif jtype == "FINANCE_REMINDERS":
+            db = SessionLocal()
+            try:
+                from app.models.finance import CODCollection
+
+                cutoff = now - timedelta(hours=24)
+                overdue_cod = (
+                    db.query(CODCollection)
+                    .filter(CODCollection.status == "COLLECTED", CODCollection.collected_at < cutoff)
+                    .all()
+                )
+                for cod in overdue_cod:
+                    if cod.organization_id:
+                        db.add(
+                            OperationalException(
+                                organization_id=cod.organization_id,
+                                branch_id=cod.branch_id,
+                                parcel_id=cod.parcel_id,
+                                exception_type="COD_REMITTANCE_OVERDUE",
+                                severity="MEDIUM",
+                                status="OPEN",
+                                dedup_key=f"cod-overdue:{cod.id}",
+                                title=f"COD {cod.cod_ref} awaiting branch remittance > 24h",
+                                description=f"Merchant COD INR {cod.collected_merchant_cod_amount} collected by agent #{cod.collected_by_id} has not been remitted.",
+                            )
+                        )
+                if overdue_cod:
+                    db.commit()
+            finally:
+                db.close()
+
     @classmethod
     def run_once(
         cls,

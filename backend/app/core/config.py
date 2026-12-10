@@ -148,6 +148,14 @@ class Settings(BaseSettings):
             return bool(self.ML_SYNTHETIC_TRAINING_ALLOWED)
         return True
 
+    @property
+    def payment_sandbox_active(self) -> bool:
+        if self.is_production:
+            return False
+        if self.PAYMENT_SANDBOX_ENABLED is not None:
+            return bool(self.PAYMENT_SANDBOX_ENABLED)
+        return (self.ENVIRONMENT or "").strip().lower() in {"development", "test"}
+
     # GPFD Intelligent Auto-Dispatch Configuration (§52)
     AUTO_DISPATCH_ENABLED: bool = False
     DISPATCH_INITIAL_RADIUS_METERS: int = 1000
@@ -203,6 +211,23 @@ class Settings(BaseSettings):
     RETENTION_JOBS_DAYS: int = 30
     RETENTION_NOTIF_ATTEMPTS_DAYS: int = 60
     RETENTION_WEBHOOK_DAYS: int = 60
+
+    # Phase 18 — Intelligent Billing, Dynamic Pricing, Digital Payments & Financial Ledger
+    DEFAULT_CURRENCY: str = "INR"
+    QUOTATION_VALIDITY_MINUTES: int = 60
+    VOLUMETRIC_DIVISOR: int = 5000
+    PAYMENT_SANDBOX_ENABLED: Optional[bool] = None
+    RAZORPAY_ENABLED: bool = False
+    RAZORPAY_KEY_ID: str = ""
+    RAZORPAY_KEY_SECRET: str = ""
+    RAZORPAY_WEBHOOK_SECRET: str = ""
+    PAYMENT_PROVIDER_TIMEOUT_SECONDS: float = 10.0
+    PAYMENT_CIRCUIT_BREAKER_THRESHOLD: int = 3
+    PAYMENT_CIRCUIT_COOLDOWN_SECONDS: int = 60
+    REFUND_MAKER_CHECKER_THRESHOLD_INR: float = 1000.0
+    SETTLEMENT_MAKER_CHECKER_REQUIRED: bool = True
+    DEFAULT_FUEL_PRICE_INR: float = 102.0
+    DEFAULT_EV_ENERGY_RATE_INR: float = 8.5
     
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -254,6 +279,15 @@ class Settings(BaseSettings):
                 raise ValueError("SIMULATED_GPS_ALLOWED must be disabled in production.")
             if self.ML_SYNTHETIC_TRAINING_ALLOWED is True:
                 raise ValueError("ML_SYNTHETIC_TRAINING_ALLOWED must be disabled in production by default.")
+            if self.PAYMENT_SANDBOX_ENABLED is True:
+                raise ValueError("PAYMENT_SANDBOX_ENABLED must be disabled in production.")
+            if self.RAZORPAY_ENABLED and (
+                not self.RAZORPAY_KEY_ID
+                or not self.RAZORPAY_KEY_SECRET
+                or "<" in self.RAZORPAY_KEY_ID
+                or "<" in self.RAZORPAY_KEY_SECRET
+            ):
+                raise ValueError("RAZORPAY_ENABLED requires valid RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in production.")
         elif env == "staging":
             if self.DATABASE_URL.startswith("sqlite"):
                 raise ValueError("Staging environment requires PostgreSQL; SQLite is not allowed.")

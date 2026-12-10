@@ -1924,5 +1924,211 @@ export const mlApi = {
   },
 };
 
+export const financeApi = {
+  getOverview: async (params?: { organization_id?: number; bypass_cache?: boolean }) => {
+    const res = await api.get('/finance/overview', { params });
+    return res.data;
+  },
+  listTaxConfigs: async (organization_id?: number) => {
+    const res = await api.get('/tax-configurations', { params: organization_id ? { organization_id } : undefined });
+    return res.data;
+  },
+  upsertTaxConfig: async (payload: any) => {
+    const res = await api.post('/tax-configurations', payload);
+    return res.data;
+  },
+  listTariffs: async (organization_id?: number) => {
+    const res = await api.get('/tariffs', { params: organization_id ? { organization_id } : undefined });
+    return res.data;
+  },
+  createTariff: async (payload: any) => {
+    const res = await api.post('/tariffs', payload);
+    return res.data;
+  },
+  calculateQuotation: async (payload: any) => {
+    const res = await api.post('/quotations/calculate', payload);
+    return res.data;
+  },
+  listQuotations: async () => {
+    const res = await api.get('/quotations');
+    return res.data;
+  },
+  createPaymentOrder: async (payload: {
+    parcel_id: number;
+    quotation_id?: number;
+    provider?: string;
+    payment_method: string;
+    idempotency_key?: string;
+  }) => {
+    const res = await api.post('/payments/orders', payload);
+    return res.data;
+  },
+  verifyPayment: async (
+    paymentId: number,
+    payload: {
+      provider_payment_id?: string;
+      provider_signature?: string;
+      amount?: number;
+      currency?: string;
+      simulate_outcome?: string;
+      failure_reason?: string;
+    },
+  ) => {
+    const res = await api.post(`/payments/${paymentId}/verify`, payload);
+    return res.data;
+  },
+  listPayments: async (params?: { organization_id?: number; status?: string }) => {
+    const res = await api.get('/payments', { params });
+    return res.data;
+  },
+  getProviderHealth: async () => {
+    const res = await api.get('/payments/providers/health');
+    return res.data;
+  },
+  listInvoices: async (organization_id?: number) => {
+    const res = await api.get('/invoices', { params: organization_id ? { organization_id } : undefined });
+    return res.data;
+  },
+  ensureInvoiceForParcel: async (parcelId: number) => {
+    const res = await api.post(`/invoices/parcel/${parcelId}`);
+    return res.data;
+  },
+  getInvoiceDetail: async (invoiceId: number) => {
+    const res = await api.get(`/invoices/${invoiceId}`);
+    return res.data;
+  },
+  downloadInvoicePdf: async (invoiceId: number, invoiceNumber: string) => {
+    const res = await api.get(`/invoices/${invoiceId}/pdf`, { responseType: 'blob' });
+    const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.setAttribute('download', `${invoiceNumber}.pdf`);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
+  requestRefund: async (payload: {
+    parcel_id: number;
+    payment_id?: number;
+    requested_amount: number;
+    reason: string;
+    trigger_type?: string;
+    idempotency_key?: string;
+  }) => {
+    const res = await api.post('/refunds', payload);
+    return res.data;
+  },
+  actOnRefund: async (
+    refundId: number,
+    payload: { action: 'REVIEW' | 'APPROVE' | 'REJECT' | 'EXECUTE'; approved_amount?: number; notes?: string },
+  ) => {
+    const res = await api.post(`/refunds/${refundId}/action`, payload);
+    return res.data;
+  },
+  listRefunds: async (organization_id?: number) => {
+    const res = await api.get('/refunds', { params: organization_id ? { organization_id } : undefined });
+    return res.data;
+  },
+  recordCashCollection: async (payload: {
+    parcel_id: number;
+    collected_shipping_amount: number;
+    collection_stage: 'PICKUP' | 'DELIVERY';
+    notes?: string;
+  }) => {
+    const res = await api.post('/cod/cash-collections', payload);
+    return res.data;
+  },
+  recordCodCollection: async (payload: {
+    parcel_id: number;
+    collected_merchant_cod_amount: number;
+    collected_shipping_amount: number;
+    payment_mode: 'CASH' | 'UPI_QR' | 'POS_CARD';
+    notes?: string;
+  }) => {
+    const res = await api.post('/cod/collections', payload);
+    return res.data;
+  },
+  submitRemittance: async (payload: {
+    branch_id: number;
+    cash_collection_ids?: number[];
+    cod_collection_ids?: number[];
+    declared_shipping_cash?: number;
+    declared_cod_cash?: number;
+    notes?: string;
+  }) => {
+    const res = await api.post('/cod/remittances', payload);
+    return res.data;
+  },
+  acknowledgeRemittance: async (
+    remittanceId: number,
+    payload: { verified_total: number; discrepancy_notes?: string },
+  ) => {
+    const res = await api.post(`/cod/remittances/${remittanceId}/acknowledge`, payload);
+    return res.data;
+  },
+  getCodSummary: async (organization_id?: number) => {
+    const res = await api.get('/cod/summary', { params: organization_id ? { organization_id } : undefined });
+    return res.data;
+  },
+  recordExpense: async (payload: any) => {
+    const res = await api.post('/expenses', payload);
+    return res.data;
+  },
+  actOnExpense: async (expenseId: number, action: 'APPROVE' | 'REJECT', notes?: string) => {
+    const res = await api.post(`/expenses/${expenseId}/action`, { action, notes });
+    return res.data;
+  },
+  listExpenses: async (organization_id?: number) => {
+    const res = await api.get('/expenses', { params: organization_id ? { organization_id } : undefined });
+    return res.data;
+  },
+  estimateTransportCost: async (params: {
+    distance_km: number;
+    vehicle_id?: number;
+    manifest_id?: number;
+    parcel_count?: number;
+    organization_id?: number;
+  }) => {
+    const res = await api.get('/finance/transport-cost-estimate', { params });
+    return res.data;
+  },
+  getLedgerAccounts: async (organization_id?: number) => {
+    const res = await api.get('/finance/ledger/accounts', { params: organization_id ? { organization_id } : undefined });
+    return res.data;
+  },
+  listLedgerEntries: async (organization_id?: number) => {
+    const res = await api.get('/finance/ledger/entries', { params: organization_id ? { organization_id } : undefined });
+    return res.data;
+  },
+  prepareSettlement: async (payload: any) => {
+    const res = await api.post('/settlements/prepare', payload);
+    return res.data;
+  },
+  actOnSettlement: async (
+    settlementId: number,
+    payload: { action: 'APPROVE' | 'MARK_PAID' | 'DISPUTE'; payout_reference?: string; notes?: string },
+  ) => {
+    const res = await api.post(`/settlements/${settlementId}/action`, payload);
+    return res.data;
+  },
+  listSettlements: async (organization_id?: number) => {
+    const res = await api.get('/settlements', { params: organization_id ? { organization_id } : undefined });
+    return res.data;
+  },
+  runReconciliation: async (payload: any) => {
+    const res = await api.post('/reconciliation/run', payload);
+    return res.data;
+  },
+  resolveReconciliation: async (recId: number, resolved_notes: string) => {
+    const res = await api.post(`/reconciliation/${recId}/resolve`, { resolved_notes });
+    return res.data;
+  },
+  listReconciliations: async (organization_id?: number) => {
+    const res = await api.get('/reconciliation', { params: organization_id ? { organization_id } : undefined });
+    return res.data;
+  },
+};
+
 
 
