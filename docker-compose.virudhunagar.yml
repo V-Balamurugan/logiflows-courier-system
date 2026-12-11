@@ -1,0 +1,158 @@
+# Isolated Virudhunagar District Prototype Stack (Phase 18.1)
+# Usage: docker compose -f docker-compose.virudhunagar.yml up --build
+services:
+  postgres-virudhunagar:
+    image: postgres:16-alpine
+    container_name: logiflows_postgres_virudhunagar
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-logiflows_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-logiflows_dev_local_only}
+      POSTGRES_DB: ${POSTGRES_DB:-logiflows_virudhunagar}
+    expose:
+      - "5432"
+    volumes:
+      - pgdata_virudhunagar:/var/lib/postgresql/data
+    networks:
+      - vnr-internal-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-logiflows_dev} -d ${POSTGRES_DB:-logiflows_virudhunagar}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis-virudhunagar:
+    image: redis:7-alpine
+    container_name: logiflows_redis_virudhunagar
+    restart: unless-stopped
+    expose:
+      - "6379"
+    networks:
+      - vnr-internal-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  migration-and-seed:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: logiflows_seed_virudhunagar
+    restart: "no"
+    command:
+      - sh
+      - -c
+      - alembic upgrade head && python -m app.cli seed-region --profile virudhunagar_prototype --skip-ml
+    environment:
+      - ENVIRONMENT=development
+      - DEPLOYMENT_PROFILE=virudhunagar_prototype
+      - ACTIVE_STATE=TN
+      - ACTIVE_DISTRICTS=VIRUDHUNAGAR
+      - ALLOW_INTER_DISTRICT_SHIPMENTS=false
+      - STRICT_DISTRICT_BOUNDARY_ENFORCEMENT=true
+      - DEMO_DATA_ENABLED=true
+      - LOGISTICS_WORKFLOW_MODE=manual
+      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-logiflows_dev}:${POSTGRES_PASSWORD:-logiflows_dev_local_only}@postgres-virudhunagar:5432/${POSTGRES_DB:-logiflows_virudhunagar}
+    depends_on:
+      postgres-virudhunagar:
+        condition: service_healthy
+    networks:
+      - vnr-internal-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: logiflows_backend_virudhunagar
+    restart: unless-stopped
+    environment:
+      - ENVIRONMENT=development
+      - PROJECT_NAME=LogiFlows Global Limited — Virudhunagar District Prototype
+      - DEPLOYMENT_PROFILE=virudhunagar_prototype
+      - ACTIVE_STATE=TN
+      - ACTIVE_DISTRICTS=VIRUDHUNAGAR
+      - ALLOW_INTER_DISTRICT_SHIPMENTS=false
+      - STRICT_DISTRICT_BOUNDARY_ENFORCEMENT=true
+      - DEMO_DATA_ENABLED=true
+      - DEMO_FEATURES_ENABLED=true
+      - LOGISTICS_WORKFLOW_MODE=manual
+      - AUTO_PICKUP_ASSIGNMENT_ENABLED=false
+      - AUTO_LAST_MILE_ASSIGNMENT_ENABLED=false
+      - PAYMENT_SANDBOX_ENABLED=true
+      - ROUTING_PROVIDER=osrm
+      - OSRM_BASE_URL=https://router.project-osrm.org
+      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-logiflows_dev}:${POSTGRES_PASSWORD:-logiflows_dev_local_only}@postgres-virudhunagar:5432/${POSTGRES_DB:-logiflows_virudhunagar}
+      - REDIS_URL=redis://redis-virudhunagar:6379/0
+      - SECRET_KEY=${SECRET_KEY:-virudhunagar-prototype-dev-secret-key-replace-before-staging-32ch}
+      - FIRST_SUPERADMIN_EMAIL=${FIRST_SUPERADMIN_EMAIL:-superadmin@logiflows.com}
+      - FIRST_SUPERADMIN_PASSWORD=${FIRST_SUPERADMIN_PASSWORD:-Logi@123}
+      - CORS_ORIGINS=["http://localhost:5173","http://localhost:3000","http://127.0.0.1:5173"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres-virudhunagar:
+        condition: service_healthy
+      redis-virudhunagar:
+        condition: service_healthy
+      migration-and-seed:
+        condition: service_completed_successfully
+    networks:
+      - vnr-internal-net
+      - vnr-public-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: logiflows_worker_virudhunagar
+    restart: unless-stopped
+    command: ["python", "-m", "app.cli", "run-platform-worker", "--interval", "2.0"]
+    environment:
+      - ENVIRONMENT=development
+      - DEPLOYMENT_PROFILE=virudhunagar_prototype
+      - ACTIVE_DISTRICTS=VIRUDHUNAGAR
+      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-logiflows_dev}:${POSTGRES_PASSWORD:-logiflows_dev_local_only}@postgres-virudhunagar:5432/${POSTGRES_DB:-logiflows_virudhunagar}
+      - REDIS_URL=redis://redis-virudhunagar:6379/0
+      - SECRET_KEY=${SECRET_KEY:-virudhunagar-prototype-dev-secret-key-replace-before-staging-32ch}
+    depends_on:
+      migration-and-seed:
+        condition: service_completed_successfully
+    networks:
+      - vnr-internal-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_DEPLOYMENT_PROFILE: "virudhunagar_prototype"
+        VITE_ACTIVE_DISTRICTS: "VIRUDHUNAGAR"
+        VITE_ENABLE_DEMO_CREDENTIALS: "true"
+        VITE_ENABLE_DEMO_FEATURES: "true"
+    container_name: logiflows_frontend_virudhunagar
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:80"
+      - "127.0.0.1:5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - vnr-public-net
+
+volumes:
+  pgdata_virudhunagar:
+
+networks:
+  vnr-internal-net:
+    driver: bridge
+    internal: true
+  vnr-public-net:
+    driver: bridge

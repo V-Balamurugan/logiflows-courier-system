@@ -196,6 +196,17 @@ class ServiceAreaService:
                 detail="Unserviceable pickup coordinates: point is outside Tamil Nadu boundary.",
             )
 
+        from app.services.regional_service import RegionalActivationService
+
+        reg_chk = RegionalActivationService.validate_point_serviceable(
+            db, sender_lat, sender_lng, role_label="Pickup location"
+        )
+        if not reg_chk["serviceable"]:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=reg_chk["message_en"],
+            )
+
         clean_pin = (pincode or "").strip()
         if clean_pin and not is_valid_tn_pincode(clean_pin):
             raise HTTPException(

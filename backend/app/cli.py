@@ -335,6 +335,18 @@ def main() -> None:
     ret_parser.add_argument("--apply", action="store_true", help="Actually delete expired rows (default is dry-run)")
     ret_parser.add_argument("--outbox-days", type=int, default=None)
 
+    seed_reg_parser = subparsers.add_parser(
+        "seed-region",
+        help="Seed isolated district prototype dataset cleanly (e.g. virudhunagar_prototype; prohibited in production)",
+    )
+    seed_reg_parser.add_argument("--profile", default="virudhunagar_prototype")
+    seed_reg_parser.add_argument("--seed", type=int, default=1812026)
+    seed_reg_parser.add_argument("--parcels", type=int, default=150)
+    seed_reg_parser.add_argument("--customers", type=int, default=50)
+    seed_reg_parser.add_argument("--dry-run", action="store_true")
+    seed_reg_parser.add_argument("--validate-only", action="store_true")
+    seed_reg_parser.add_argument("--skip-ml", action="store_true")
+
     args = parser.parse_args()
 
     if args.command == "seed-demo":
@@ -604,6 +616,34 @@ def main() -> None:
             ob = OutboxService.cleanup_processed(db, older_than_days=args.outbox_days or settings.RETENTION_OUTBOX_DAYS, dry_run=dry_run)
             print(json.dumps({"dry_run": dry_run, "outbox": ob}, indent=2))
             sys.exit(0)
+        finally:
+            db.close()
+    elif args.command == "seed-region":
+        import json
+        from app.services.virudhunagar_seed import VirudhunagarPrototypeSeeder
+
+        if (settings.ENVIRONMENT or "").strip().lower() == "production":
+            print("ERROR: seed-region is strictly prohibited in PRODUCTION environment.", file=sys.stderr)
+            sys.exit(1)
+        db = SessionLocal()
+        try:
+            if args.validate_only:
+                res = VirudhunagarPrototypeSeeder.validate_only(db)
+            else:
+                res = VirudhunagarPrototypeSeeder.seed(
+                    db,
+                    profile=args.profile,
+                    seed_value=args.seed,
+                    parcel_count=args.parcels,
+                    customer_count=args.customers,
+                    dry_run=bool(args.dry_run),
+                    train_ml=not bool(args.skip_ml),
+                )
+            print(json.dumps(res, indent=2, default=str))
+            sys.exit(0)
+        except Exception as exc:
+            print(f"ERROR: seed-region failed: {exc}", file=sys.stderr)
+            sys.exit(1)
         finally:
             db.close()
     else:

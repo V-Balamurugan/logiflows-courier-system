@@ -300,7 +300,9 @@ class TamilNaduLocationService:
                 best_loc_dist = d
                 best_loc = loc
 
-        nearest_hq_name = resolve_tamil_nadu_district(lat=lat, lng=lng) or "Chennai"
+        # Prioritize verified GeoJSON polygon classification before nearest HQ fallback
+        poly_district = resolve_tamil_nadu_district(lat=lat, lng=lng, db=db)
+        nearest_hq_name = poly_district or "Chennai"
         hq_dist = float("inf")
         for dname, dlat, dlng in _get_district_points():
             if dname == nearest_hq_name:
@@ -309,14 +311,15 @@ class TamilNaduLocationService:
 
         warnings: List[str] = []
         if best_loc is not None and best_loc_dist <= 12.0:
+            resolved_loc_district = poly_district or best_loc.district
             confidence = round(max(0.72, 0.98 - (best_loc_dist * 0.02)), 2)
             return {
                 "latitude": round(lat, 6),
                 "longitude": round(lng, 6),
-                "formatted_address": f"{best_loc.name}, {best_loc.city}, {best_loc.district} District, Tamil Nadu - {best_loc.pincode}",
+                "formatted_address": f"{best_loc.name}, {best_loc.city}, {resolved_loc_district} District, Tamil Nadu - {best_loc.pincode}",
                 "locality": best_loc.name,
                 "city": best_loc.city,
-                "district": best_loc.district,
+                "district": resolved_loc_district,
                 "state": "Tamil Nadu",
                 "pincode": best_loc.pincode,
                 "confidence": confidence,
@@ -337,7 +340,7 @@ class TamilNaduLocationService:
                     closest_b = b
             if closest_b is not None and closest_b_dist <= 20.0:
                 confidence = round(max(0.70, 0.90 - closest_b_dist * 0.01), 2)
-                dist_name = closest_b.district or nearest_hq_name
+                dist_name = poly_district or closest_b.district or nearest_hq_name
                 return {
                     "latitude": round(lat, 6),
                     "longitude": round(lng, 6),
@@ -372,3 +375,27 @@ class TamilNaduLocationService:
             "source": "DISTRICT_HQ_REVERSE",
             "warnings": warnings,
         }
+
+    @classmethod
+    def list_prototype_localities(cls, district_code: str = "VIRUDHUNAGAR") -> List[Dict[str, Any]]:
+        """Return verified prototype localities for a district (11 verified towns/villages for Virudhunagar)."""
+        import json
+        from pathlib import Path
+
+        clean = (district_code or "VIRUDHUNAGAR").strip().upper()
+        if clean == "VIRUDHUNAGAR":
+            p = Path(__file__).resolve().parents[2] / "data" / "virudhunagar_localities.json"
+            if p.exists():
+                return json.loads(p.read_text(encoding="utf-8"))
+        return [
+            {
+                "name": loc.name,
+                "lat": loc.latitude,
+                "lng": loc.longitude,
+                "postcode": loc.pincode,
+                "place": "town",
+                "in_polygon": True,
+            }
+            for loc in TN_LOCALITIES
+            if loc.district.strip().upper() == clean
+        ]

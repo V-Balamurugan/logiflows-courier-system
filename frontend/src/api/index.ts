@@ -884,11 +884,30 @@ export const geographyApi = {
     const res = await api.get('/geography/tamil-nadu-boundary');
     return res.data;
   },
-  validatePoint: async (lat: number, lng: number): Promise<{ inside_tamil_nadu: boolean; nearest_district?: string }> => {
+  getRegionalBoundary: async (includeInactiveCentroids = true): Promise<any> => {
+    const res = await api.get('/geography/regional-boundary', {
+      params: { include_inactive_centroids: includeInactiveCentroids },
+    });
+    return res.data;
+  },
+  validatePoint: async (
+    lat: number,
+    lng: number,
+  ): Promise<{
+    inside_tamil_nadu: boolean;
+    nearest_district?: string;
+    serviceable?: boolean;
+    district_code?: string;
+    enforcement_enabled?: boolean;
+    message_en?: string | null;
+    message_ta?: string | null;
+  }> => {
     const res = await api.get('/geography/validate-point', { params: { lat, lng } });
     return res.data;
   },
 };
+
+export { regionsApi } from './regions';
 
 export const tnCompaniesApi = {
   getStats: async (): Promise<TamilNaduStatsResponse> => {
@@ -972,6 +991,10 @@ export const tnCompaniesApi = {
 export const locationApi = {
   listDistricts: async (): Promise<{ count: number; districts: Array<{ district: string; latitude: number; longitude: number }> }> => {
     const res = await api.get('/locations/districts');
+    return res.data;
+  },
+  listLocalities: async (district = 'VIRUDHUNAGAR'): Promise<{ district: string; count: number; localities: Array<{ name: string; lat: number; lng: number; postcode: string }> }> => {
+    const res = await api.get('/locations/localities', { params: { district } });
     return res.data;
   },
   geocode: async (data: { address: string; city?: string; district?: string; pincode?: string }): Promise<any> => {

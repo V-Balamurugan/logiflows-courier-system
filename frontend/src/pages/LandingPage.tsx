@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -13,6 +13,7 @@ import {
   Languages,
 } from 'lucide-react';
 import { parcelApi } from '../api';
+import { regionsApi } from '../api/regions';
 import { IsometricHeroScene, IsometricNodeIcon } from '../design-system/components/IsometricIllustrations';
 
 export const LandingPage: React.FC = () => {
@@ -25,12 +26,39 @@ export const LandingPage: React.FC = () => {
   const [quoteResult, setQuoteResult] = useState<any>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [lang, setLang] = useState<'en' | 'ta'>('en');
+  const [regionSummary, setRegionSummary] = useState<any | null>(null);
+  const [serviceQuery, setServiceQuery] = useState('');
+  const [serviceCheckResult, setServiceCheckResult] = useState<any | null>(null);
+  const [serviceChecking, setServiceChecking] = useState(false);
+
+  useEffect(() => {
+    regionsApi?.getActive?.().then(setRegionSummary).catch(() => {});
+  }, []);
+
+  const handleCheckServiceability = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = serviceQuery.trim();
+    if (!q) return;
+    setServiceChecking(true);
+    try {
+      const isPin = /^\d{6}$/.test(q);
+      const res = await regionsApi.checkServiceability(isPin ? { pincode: q } : { city: q });
+      setServiceCheckResult(res);
+    } catch {
+      setServiceCheckResult({
+        serviceable: false,
+        message_en: 'Unable to check service availability right now. Please try again.',
+      });
+    } finally {
+      setServiceChecking(false);
+    }
+  };
 
   const navigate = useNavigate();
 
   const copy = {
     en: {
-      badge: 'DOORSTEP PARCEL SERVICE ACROSS TAMIL NADU',
+      badge: 'CURRENTLY SERVING VIRUDHUNAGAR DISTRICT, TAMIL NADU',
       heroTitle1: 'Simple Doorstep Pickups,',
       heroTitle2: 'Safe & Reliable Delivery.',
       heroDesc:
@@ -53,7 +81,7 @@ export const LandingPage: React.FC = () => {
       ],
     },
     ta: {
-      badge: 'தமிழ்நாடு முழுவதும் வீட்டு வாசல் பார்சல் சேவை',
+      badge: 'தற்போது விருதுநகர் மாவட்டம், தமிழ்நாட்டில் சேவை வழங்குகிறது',
       heroTitle1: 'எளிய பார்சல் முன்பதிவு,',
       heroTitle2: 'பாதுகாப்பான டெலிவரி.',
       heroDesc:
@@ -183,6 +211,90 @@ export const LandingPage: React.FC = () => {
           {/* Isometric Hero SVG Illustration */}
           <div className="mt-10 pt-4">
             <IsometricHeroScene />
+          </div>
+        </div>
+      </section>
+
+      {/* Active Region Coverage & Service Availability Checker */}
+      <section id="service-coverage" className="max-w-7xl mx-auto px-4 sm:px-6">
+        <div className="editorial-card p-6 sm:p-8 space-y-6">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[var(--border)] pb-5">
+            <div>
+              <span className="tag-pill mb-2">
+                {lang === 'en' ? 'ACTIVE SERVICE REGION' : 'செயலில் உள்ள சேவை பகுதி'}
+              </span>
+              <h2 className="text-xl sm:text-2xl font-heading font-semibold text-[var(--ink)]">
+                {lang === 'en'
+                  ? 'Virudhunagar District Courier Network'
+                  : 'விருதுநகர் மாவட்ட கூரியர் சேவை வலையமைப்பு'}
+              </h2>
+              <p className="text-xs sm:text-sm text-[var(--ink-muted)] mt-1 max-w-2xl">
+                {lang === 'en'
+                  ? 'Doorstep parcel pickup and verified OTP delivery across 11 major towns in Virudhunagar district. Additional districts across Tamil Nadu will open in future releases.'
+                  : 'விருதுநகர் மாவட்டத்தின் 11 முக்கிய நகரங்களில் வீட்டு வாசல் பிக்கப் மற்றும் பாதுகாப்பான OTP டெலிவரி சேவை. பிற தமிழ்நாடு மாவட்டங்கள் விரைவில் இணைக்கப்படும்.'}
+              </p>
+            </div>
+            <form onSubmit={handleCheckServiceability} className="flex items-center gap-2 w-full lg:w-auto">
+              <input
+                type="text"
+                value={serviceQuery}
+                onChange={(e) => setServiceQuery(e.target.value)}
+                placeholder={lang === 'en' ? 'Enter PIN (e.g. 626123) or town...' : 'பின் குறியீடு அல்லது நகரம்...'}
+                className="px-3.5 py-2.5 rounded-full border border-[var(--border)] bg-[var(--surface)] text-sm text-[var(--ink)] min-w-[230px] focus:outline-none focus:border-[var(--accent)]"
+              />
+              <button type="submit" disabled={serviceChecking} className="btn-pill btn-pill-primary shrink-0">
+                {serviceChecking ? '...' : copy.checkAvailability}
+              </button>
+            </form>
+          </div>
+
+          {serviceCheckResult && (
+            <div
+              className={`p-3.5 rounded-xl border text-xs sm:text-sm ${
+                serviceCheckResult.serviceable
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-amber-50 border-amber-200 text-amber-900'
+              }`}
+            >
+              {serviceCheckResult.serviceable
+                ? lang === 'en'
+                  ? `Serviceable inside ${serviceCheckResult.district_name || 'Virudhunagar'} district (${serviceCheckResult.resolved_locality || ''} ${serviceCheckResult.resolved_pincode || ''}). Ready for doorstep pickup and delivery.`
+                  : `${serviceCheckResult.district_name || 'விருதுநகர்'} மாவட்டத்தில் சேவை கிடைக்கிறது.`
+                : lang === 'ta' && serviceCheckResult.message_ta
+                  ? serviceCheckResult.message_ta
+                  : serviceCheckResult.message_en ||
+                    'LogiFlows currently provides courier services within Virudhunagar district. Additional districts will be introduced in future releases.'}
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            {(
+              regionSummary?.supported_localities || [
+                { name: 'Virudhunagar', postcode: '626001' },
+                { name: 'Sivakasi', postcode: '626123' },
+                { name: 'Rajapalayam', postcode: '626117' },
+                { name: 'Srivilliputhur', postcode: '626125' },
+                { name: 'Sattur', postcode: '626203' },
+                { name: 'Aruppukkottai', postcode: '626101' },
+                { name: 'Kariapatti', postcode: '626106' },
+                { name: 'Tiruchuli', postcode: '626129' },
+                { name: 'Watrap', postcode: '626132' },
+                { name: 'Vembakottai', postcode: '626128' },
+                { name: 'Narikudi', postcode: '626607' },
+              ]
+            ).map((loc: any) => (
+              <button
+                key={loc.name}
+                type="button"
+                onClick={() => {
+                  setServiceQuery(loc.name);
+                  regionsApi.checkServiceability({ city: loc.name }).then(setServiceCheckResult).catch(() => {});
+                }}
+                className="px-3 py-1.5 rounded-full bg-[var(--surface-2)] border border-[var(--border)] text-xs font-medium text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer"
+              >
+                {loc.name} <span className="font-mono text-[10px] text-[var(--ink-muted)]">· {loc.postcode}</span>
+              </button>
+            ))}
           </div>
         </div>
       </section>

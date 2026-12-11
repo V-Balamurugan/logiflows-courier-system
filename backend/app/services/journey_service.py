@@ -159,7 +159,7 @@ class JourneyService:
         ) -> None:
             alts_data = (
                 compute_alternative_road_routes(
-                    src_lat_v, src_lng_v, dst_lat_v, dst_lng_v, vehicle_type=vehicle_type, max_alternatives=3
+                    src_lat_v, src_lng_v, dst_lat_v, dst_lng_v, vehicle_type=vehicle_type, max_alternatives=3, db=db
                 )
                 if compute_alts
                 else {"selected_alternative_id": None, "alternatives": []}

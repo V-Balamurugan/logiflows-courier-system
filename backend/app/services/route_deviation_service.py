@@ -296,6 +296,7 @@ def execute_dynamic_reroute(
             provider=provider,
             max_alternatives=3,
             osrm_adapter=effective_osrm,
+            db=db,
         )
         route.navigation_steps_json = json.dumps(
             {

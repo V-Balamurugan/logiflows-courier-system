@@ -33,6 +33,15 @@ def list_tn_districts(
     return {"count": len(districts), "districts": districts}
 
 
+@router.get("/localities", response_model=Dict[str, Any])
+def list_district_localities(
+    district: str = Query("VIRUDHUNAGAR"),
+):
+    """Return verified prototype localities for the requested district."""
+    locs = TamilNaduLocationService.list_prototype_localities(district)
+    return {"district": district.strip().upper(), "count": len(locs), "localities": locs}
+
+
 @router.post("/geocode", response_model=Dict[str, Any])
 def geocode_address(
     payload: GeocodeRequest,

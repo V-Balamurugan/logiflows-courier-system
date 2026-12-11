@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, Cpu, Database, Play, Radio, RefreshCw, RotateCcw, Server, ShieldCheck } from 'lucide-react';
+import { Activity, Cpu, Database, Globe, Play, Radio, RefreshCw, RotateCcw, Server, ShieldCheck } from 'lucide-react';
 import { systemReliabilityApi } from '../api';
+import { regionsApi } from '../api/regions';
 import { useAuth } from '../contexts/AuthContext';
 import { PageHeader } from '../components/ui/PageHeader';
 
@@ -9,6 +10,7 @@ export const SystemHealthPage: React.FC = () => {
   const [metrics, setMetrics] = useState<any | null>(null);
   const [outboxEvents, setOutboxEvents] = useState<any[]>([]);
   const [jobs, setJobs] = useState<any[]>([]);
+  const [regionOverview, setRegionOverview] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -17,14 +19,16 @@ export const SystemHealthPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const [m, ob, jb] = await Promise.all([
+      const [m, ob, jb, reg] = await Promise.all([
         systemReliabilityApi.getHealthMetrics(),
         systemReliabilityApi.listOutbox({ page: 1, page_size: 15 }),
         systemReliabilityApi.listJobs({ page: 1, page_size: 15 }),
+        regionsApi?.getOverview ? regionsApi.getOverview().catch(() => null) : Promise.resolve(null),
       ]);
       setMetrics(m);
       setOutboxEvents(ob.events || []);
       setJobs(jb.jobs || []);
+      setRegionOverview(reg);
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Failed to load live system health telemetry.');
     } finally {
@@ -59,6 +63,44 @@ export const SystemHealthPage: React.FC = () => {
     await systemReliabilityApi.retryJob(id);
     setBanner(`Background job #${id} re-queued.`);
     await loadHealth();
+  };
+
+  const handleToggleInterDistrict = async () => {
+    if (!regionOverview?.policy) return;
+    setError(null);
+    setBanner(null);
+    try {
+      const next = !regionOverview.policy.allow_inter_district_shipments;
+      await regionsApi.updatePolicy({ allow_inter_district_shipments: next });
+      setBanner(`Inter-district shipments policy updated: ${next ? 'ENABLED' : 'DISABLED'}.`);
+      await loadHealth();
+    } catch (err: any) {
+      setError(err?.response?.data?.detail || 'Unable to update regional policy.');
+    }
+  };
+
+  const handleActivateDistrict = async (code: string) => {
+    setError(null);
+    setBanner(null);
+    try {
+      await regionsApi.activateDistrict(code);
+      setBanner(`District '${code}' activated cleanly.`);
+      await loadHealth();
+    } catch (err: any) {
+      setError(err?.response?.data?.detail || `Failed to activate ${code}.`);
+    }
+  };
+
+  const handleDeactivateDistrict = async (code: string, mode: 'strict' | 'drain' = 'drain') => {
+    setError(null);
+    setBanner(null);
+    try {
+      const res = await regionsApi.deactivateDistrict(code, mode);
+      setBanner(res?.message || `District '${code}' updated to ${res?.activation_status || 'INACTIVE'}.`);
+      await loadHealth();
+    } catch (err: any) {
+      setError(err?.response?.data?.detail || `Failed to deactivate ${code}.`);
+    }
   };
 
   return (
@@ -240,6 +282,94 @@ export const SystemHealthPage: React.FC = () => {
               )}
             </div>
           </div>
+
+          {regionOverview && (
+            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-[#1558C9]" />
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Regional Activation & Prototype Scope ({regionOverview.policy?.deployment_profile})
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Active districts: {(regionOverview.policy?.active_districts || []).join(', ')} · Workflow mode:{' '}
+                      {regionOverview.policy?.workflow_mode} · Inter-district:{' '}
+                      {regionOverview.policy?.allow_inter_district_shipments ? 'Enabled' : 'Disabled'}
+                    </p>
+                  </div>
+                </div>
+                {user?.role === 'SUPER_ADMIN' && (
+                  <button
+                    type="button"
+                    onClick={handleToggleInterDistrict}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                  >
+                    {regionOverview.policy?.allow_inter_district_shipments
+                      ? 'Disable Inter-District Shipments'
+                      : 'Allow Inter-District Shipments'}
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {(regionOverview.active_regions || []).map((reg: any) => (
+                  <div key={reg.code} className="p-3.5 rounded-lg border border-emerald-200 bg-emerald-50/40 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-xs text-slate-900">
+                        {reg.name} ({reg.code})
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                        {reg.activation_status || 'ACTIVE'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      Boundary: {reg.crs || 'EPSG:4326'} · {reg.vertex_count || 0} vertices · {reg.license_info || 'ODbL'}
+                    </p>
+                    <p className="text-[11px] text-slate-600">
+                      Service Zones: {reg.zones_count ?? 0} · Localities: {reg.localities_count ?? 0}
+                    </p>
+                    {user?.role === 'SUPER_ADMIN' && (regionOverview.active_regions || []).length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeactivateDistrict(reg.code, 'drain')}
+                        className="mt-1 px-2.5 py-1 rounded bg-amber-100 text-amber-900 text-[11px] font-semibold cursor-pointer"
+                      >
+                        Drain & Deactivate
+                      </button>
+                    )}
+                  </div>
+                ))}
+
+                {(regionOverview.inactive_expansion_districts || [])
+                  .filter((d: any) => d.has_verified_polygon)
+                  .map((d: any) => (
+                    <div key={d.code} className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/60 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-xs text-slate-800">
+                          {d.name} ({d.code}) — Ready for Expansion
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 text-slate-700">
+                          INACTIVE
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        Verified GeoJSON ready ({d.vertex_count || 0} vertices · {d.crs || 'EPSG:4326'}).
+                      </p>
+                      {user?.role === 'SUPER_ADMIN' && (
+                        <button
+                          type="button"
+                          onClick={() => handleActivateDistrict(d.code)}
+                          className="mt-1 px-2.5 py-1 rounded bg-[#1558C9] text-white text-[11px] font-semibold cursor-pointer"
+                        >
+                          Activate {d.name}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
         </>
       ) : null}
     </div>

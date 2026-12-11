@@ -84,7 +84,7 @@ jobs:
           SECRET_KEY: test_secret_key_for_ci_pipeline_only_not_for_prod_1234567890
           DATABASE_URL: postgresql+psycopg://logiflows_user:ci_pg_ephemeral_password_123@localhost:5432/logiflows_test_db
         run: |
-          pytest -v app/tests/test_concurrency.py app/tests/test_gpfd_concurrency_and_lifecycle.py app/tests/test_phase16_ml_predictive_logistics.py app/tests/test_phase17_reliability_scalability.py app/tests/test_phase18_finance_billing.py
+          pytest -v app/tests/test_concurrency.py app/tests/test_gpfd_concurrency_and_lifecycle.py app/tests/test_phase16_ml_predictive_logistics.py app/tests/test_phase17_reliability_scalability.py app/tests/test_phase18_finance_billing.py app/tests/test_phase18_1_virudhunagar.py
 
       - name: Run Full Pytest Suite with Coverage (>= 80%)
         env:
@@ -241,6 +241,7 @@ jobs:
           N8N_ENCRYPTION_KEY: ci_ephemeral_n8n_key_32chars_min_00
         run: |
           docker compose config -q
+          docker compose -f docker-compose.virudhunagar.yml config -q
           docker compose -f docker-compose.prod.yml config -q
           touch .env.production .env.staging
           docker compose -f docker-compose.prod.yml -f docker-compose.staging.yml config -q

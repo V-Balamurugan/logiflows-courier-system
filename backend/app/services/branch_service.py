@@ -34,13 +34,24 @@ TERMINAL_PARCEL_STATUSES = [
 ]
 
 
-def _validate_tn_coords_if_applicable(state: str, lat: Optional[float], lng: Optional[float]) -> None:
+def _validate_tn_coords_if_applicable(state: str, lat: Optional[float], lng: Optional[float], db: Optional[Session] = None) -> None:
     if state.strip().lower() == "tamil nadu" and lat is not None and lng is not None:
         if not geography_service.point_in_tamil_nadu(float(lat), float(lng)):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Branch/Hub coordinates lie outside Tamil Nadu geographic boundaries",
             )
+        if db is not None:
+            from app.services.regional_service import RegionalActivationService
+
+            chk = RegionalActivationService.validate_point_serviceable(
+                db, float(lat), float(lng), role_label="Facility"
+            )
+            if not chk["serviceable"]:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=chk["message_en"],
+                )
 
 
 def serialize_branches_batch(db: Session, branches: List[Branch]) -> List[BranchResponse]:

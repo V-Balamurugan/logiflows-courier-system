@@ -149,6 +149,19 @@ def create_doorstep_booking(
     if not point_in_tamil_nadu(r_lat, r_lng):
         raise HTTPException(status_code=422, detail="Receiver destination pin is outside Tamil Nadu boundary.")
 
+    from app.services.regional_service import RegionalActivationService
+
+    sender_chk = RegionalActivationService.validate_point_serviceable(db, s_lat, s_lng, role_label="Sender pickup location")
+    if not sender_chk["serviceable"]:
+        raise HTTPException(status_code=422, detail=sender_chk["message_en"])
+    receiver_chk = RegionalActivationService.validate_point_serviceable(db, r_lat, r_lng, role_label="Receiver destination")
+    if not receiver_chk["serviceable"]:
+        raise HTTPException(status_code=422, detail=receiver_chk["message_en"])
+    if sender_chk.get("district_name"):
+        s_dist = s_dist or sender_chk["district_name"]
+    if receiver_chk.get("district_name"):
+        r_dist = r_dist or receiver_chk["district_name"]
+
     # Auto-select feasible nearest origin branch
     branch_selection_meta = None
     if payload.origin_branch_id:

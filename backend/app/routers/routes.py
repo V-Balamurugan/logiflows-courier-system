@@ -68,17 +68,32 @@ class RoadAlternativesRequest(BaseModel):
 @router.post("/alternatives", response_model=Dict[str, Any])
 def get_road_route_alternatives(
     req: RoadAlternativesRequest,
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Compute up to 3 genuine road-network route alternatives with fuel cost and step instructions."""
-    return compute_alternative_road_routes(
-        source_lat=req.source_lat,
-        source_lng=req.source_lng,
-        dest_lat=req.dest_lat,
-        dest_lng=req.dest_lng,
-        vehicle_type=req.vehicle_type,
-        provider=req.provider,
-        max_alternatives=req.max_alternatives,
+    """Compute up to 3 genuine road-network route alternatives with fuel cost, step instructions, and region validation."""
+    from app.services.cache_service import cache_service
+    from app.services.regional_service import RegionalActivationService
+
+    policy = RegionalActivationService.get_effective_policy(db)
+    reg_key = ",".join(policy.get("active_districts") or []) if policy.get("enforcement_enabled") else "ALL"
+    cache_key = (
+        f"route_alts:{reg_key}:{req.provider}:{req.vehicle_type.value}:{req.max_alternatives}:"
+        f"{round(req.source_lat, 4)},{round(req.source_lng, 4)}->{round(req.dest_lat, 4)},{round(req.dest_lng, 4)}"
+    )
+    return cache_service.get_or_load(
+        cache_key,
+        lambda: compute_alternative_road_routes(
+            source_lat=req.source_lat,
+            source_lng=req.source_lng,
+            dest_lat=req.dest_lat,
+            dest_lng=req.dest_lng,
+            vehicle_type=req.vehicle_type,
+            provider=req.provider,
+            max_alternatives=req.max_alternatives,
+            db=db,
+        ),
+        ttl_seconds=60,
     )
 
 
