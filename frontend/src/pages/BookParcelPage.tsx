@@ -41,8 +41,8 @@ export const BookParcelPage: React.FC = () => {
   // Doorstep Map Pin & Nearest Branch Auto-Select state
   const [autoBranchSelect, setAutoBranchSelect] = useState(true);
   const [pinMode, setPinMode] = useState<'PICKUP' | 'DROP'>('PICKUP');
-  const [pickupCoords, setPickupCoords] = useState<{ lat: number; lng: number } | null>({ lat: 9.9219, lng: 78.1449 });
-  const [dropCoords, setDropCoords] = useState<{ lat: number; lng: number } | null>({ lat: 12.9791, lng: 80.2185 });
+  const [pickupCoords, setPickupCoords] = useState<{ lat: number; lng: number } | null>({ lat: 9.45083, lng: 77.79767 });
+  const [dropCoords, setDropCoords] = useState<{ lat: number; lng: number } | null>({ lat: 9.351634, lng: 77.921129 });
   const [pinWarning, setPinWarning] = useState<string | null>(null);
   const [locationConfirmed, setLocationConfirmed] = useState(true);
   const [nearestBranchInfo, setNearestBranchInfo] = useState<any>(null);
@@ -61,18 +61,18 @@ export const BookParcelPage: React.FC = () => {
     sender_phone: '',
     sender_email: '',
     sender_address: '',
-    sender_city: 'Madurai',
-    sender_district: 'Madurai',
+    sender_city: 'Sivakasi',
+    sender_district: 'Virudhunagar',
     sender_state: 'Tamil Nadu',
-    sender_pincode: '625020',
+    sender_pincode: '626123',
     receiver_name: '',
     receiver_phone: '',
     receiver_email: '',
     receiver_address: '',
-    receiver_city: 'Chennai',
-    receiver_district: 'Chennai',
+    receiver_city: 'Sattur',
+    receiver_district: 'Virudhunagar',
     receiver_state: 'Tamil Nadu',
-    receiver_pincode: '600042',
+    receiver_pincode: '626203',
     weight_kg: '2.0',
     length_cm: '25',
     width_cm: '20',
@@ -416,10 +416,40 @@ export const BookParcelPage: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in duration-300">
       <PageHeader
-        title="Create Consignment Booking — Doorstep & Map Pin"
-        badge="PHASE 15 • AUTO BRANCH & RAPIDO DISPATCH"
-        subtitle="Pin exact pickup/drop locations in Tamil Nadu, auto-select the nearest serviceable origin branch, and preview multi-alternative routes."
+        title="Book a Parcel — Virudhunagar Doorstep Pickup"
+        badge="VIRUDHUNAGAR PROTOTYPE • DOORSTEP PARCEL BOOKING"
+        subtitle="Pin your pickup and drop locations in Virudhunagar district, compare verified courier rates, and confirm doorstep pickup."
       />
+
+      {/* 6-Step Guided Customer Booking Progress (§24) */}
+      <nav aria-label="Booking Steps" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+        {[
+          { num: 1, label: 'Service Area', active: Boolean(pickupCoords && dropCoords) },
+          { num: 2, label: 'Sender Details', active: formData.sender_address.trim().length >= 5 },
+          { num: 3, label: 'Receiver Details', active: formData.receiver_address.trim().length >= 5 },
+          { num: 4, label: 'Parcel Specs', active: parseFloat(formData.weight_kg) > 0 },
+          { num: 5, label: 'Courier & Quote', active: Boolean(quote || persistentQuotation) },
+          { num: 6, label: 'Payment & Confirm', active: Boolean(formData.payment_method_preference) },
+        ].map((step) => (
+          <div
+            key={step.num}
+            className={`px-3 py-2 rounded-xl border text-xs flex items-center gap-2 ${
+              step.active
+                ? 'bg-[#1558C9]/8 border-[#1558C9]/30 text-[#030407]'
+                : 'bg-[var(--surface)] border-[var(--border)] text-[var(--ink-muted)]'
+            }`}
+          >
+            <span
+              className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold shrink-0 ${
+                step.active ? 'bg-[#1558C9] text-white' : 'bg-[var(--surface-2)] text-[var(--ink-muted)]'
+              }`}
+            >
+              {step.num}
+            </span>
+            <span className="font-medium truncate">{step.label}</span>
+          </div>
+        ))}
+      </nav>
 
       {error && (
         <div className="p-3.5 rounded-xl bg-rose-50/80 border border-rose-300 flex items-center gap-3 text-xs text-rose-800">
@@ -456,7 +486,7 @@ export const BookParcelPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-mono font-bold text-[var(--ink)] uppercase tracking-wider flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-emerald-600" />
-                01. Interactive Tamil Nadu Map Pin Confirmation
+                01. Interactive Virudhunagar Pickup &amp; Drop Map Pin
               </h3>
               <div className="flex flex-wrap items-center gap-2">
                 <button

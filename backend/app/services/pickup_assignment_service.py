@@ -153,9 +153,12 @@ class PickupAssignmentService:
         if (lat is not None or lng is not None) and (lat is None or lng is None):
             raise HTTPException(status_code=422, detail="Both latitude and longitude must be provided together")
         if lat is not None and lng is not None:
+            from app.services.regional_service import RegionalActivationService
+
             lat, lng = validate_lat_lng(lat, lng, "Agent location")
-            if not point_in_tamil_nadu(lat, lng):
-                raise HTTPException(status_code=422, detail="Agent coordinates must reside inside Tamil Nadu boundary")
+            RegionalActivationService.ensure_point_in_serviceable_region(
+                db, lat, lng, role_label="Agent location"
+            )
         elif presence is None and resolved_branch_id:
             b = db.query(Branch).filter(Branch.id == resolved_branch_id).first()
             if b and b.latitude is not None and b.longitude is not None:
@@ -210,12 +213,12 @@ class PickupAssignmentService:
         speed_kmh: Optional[float] = None,
         is_simulated: bool = False,
     ) -> Dict[str, Any]:
+        from app.services.regional_service import RegionalActivationService
+
         lat, lng = validate_lat_lng(latitude, longitude, "Agent GPS coordinate")
-        if not point_in_tamil_nadu(lat, lng):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Agent GPS location falls outside Tamil Nadu boundary.",
-            )
+        RegionalActivationService.ensure_point_in_serviceable_region(
+            db, lat, lng, role_label="Agent GPS coordinate"
+        )
 
         presence = db.query(AgentPresence).filter(AgentPresence.user_id == agent_user.id).first()
         now = datetime.now(timezone.utc)

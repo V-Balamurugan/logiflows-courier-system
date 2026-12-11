@@ -441,6 +441,28 @@ class RegionalActivationService:
         }
 
     @staticmethod
+    def ensure_point_in_serviceable_region(
+        db: Session,
+        lat: float,
+        lng: float,
+        *,
+        role_label: str = "Location",
+    ) -> Dict[str, Any]:
+        """Single shared geospatial guard validating Tamil Nadu bounds and active district polygon."""
+        chk = RegionalActivationService.validate_point_serviceable(db, lat, lng, role_label=role_label)
+        if not chk["inside_tamil_nadu"]:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"{role_label} pin is outside Tamil Nadu boundary.",
+            )
+        if not chk["serviceable"]:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=chk["message_en"] or INACTIVE_REGION_MESSAGE_EN,
+            )
+        return chk
+
+    @staticmethod
     def validate_shipment_serviceability(
         db: Session,
         *,

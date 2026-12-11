@@ -1,27 +1,31 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 @import "leaflet.markercluster/dist/MarkerCluster.Default.css";
+@import "./styles/tokens.css";
 
 @theme {
-  --color-paper:       #f8fafc; /* light neutral page background (slate-50) */
-  --color-paper-2:     #f1f5f9; /* subtle neutral band / sidebar surface (slate-100) */
-  --color-surface:     #ffffff; /* crisp white cards, modals, inputs */
-  --color-line:        #e2e8f0; /* subtle card borders & dividers (slate-200) */
-  --color-line-strong: #cbd5e1; /* slate-300 */
-  --color-ink:         #0f172a; /* dark slate primary text (slate-900) */
-  --color-ink-2:       #475569; /* muted slate secondary text (slate-600) */
-  --color-ink-3:       #64748b; /* hints, placeholders (slate-500) */
-  --color-accent:      #2563eb; /* professional primary blue (blue-600) */
-  --color-accent-600:  #1d4ed8; /* blue-700 */
-  --color-accent-50:   #eff6ff; /* blue-50 */
-  --color-info:        #0284c7; /* sky-600 */
-  --color-info-50:     #f0f9ff;
-  --color-success:     #16a34a; /* green-600 */
-  --color-success-50:  #f0fdf4;
-  --color-warning:     #d97706; /* amber-600 */
-  --color-warning-50:  #fffbeb;
-  --color-danger:      #dc2626; /* red-600 */
-  --color-danger-50:   #fef2f2;
+  /* LogiFlows Global Limited Brand Palette — Midnight Black (#030407), Electric Cobalt Blue (#1558C9), Acid Lime (#D4FF24) */
+  --color-paper:       #FAF9F6; /* warm neutral editorial background */
+  --color-paper-2:     #F1F5F9; /* subtle neutral surface band */
+  --color-surface:     #FFFFFF; /* crisp white cards, modals, inputs */
+  --color-line:        #E2E8F0; /* subtle card borders & dividers */
+  --color-line-strong: #CBD5E1; /* slate-300 */
+  --color-ink:         #030407; /* Midnight Black primary ink */
+  --color-ink-2:       #334155; /* dark slate secondary text */
+  --color-ink-3:       #475569; /* muted accessible labels */
+  --color-accent:      #1558C9; /* Electric Cobalt Blue primary accent */
+  --color-accent-600:  #1044A3; /* Cobalt hover / active */
+  --color-accent-50:   #EFF6FF; /* soft cobalt tint */
+  --color-brand-black: #030407;
+  --color-brand-lime:  #D4FF24;
+  --color-info:        #0284C7;
+  --color-info-50:     #F0F9FF;
+  --color-success:     #047857;
+  --color-success-50:  #ECFDF5;
+  --color-warning:     #B45309;
+  --color-warning-50:  #FFFBEB;
+  --color-danger:      #B91C1C;
+  --color-danger-50:   #FEF2F2;
 
   --font-display: "Inter", system-ui, -apple-system, sans-serif;
   --font-sans:    "Inter", system-ui, -apple-system, sans-serif;

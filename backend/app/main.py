@@ -6,6 +6,7 @@ import time
 import uuid
 from fastapi import FastAPI, Depends, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
@@ -109,6 +110,7 @@ app = FastAPI(
 @app.middleware("http")
 async def structured_request_logging_middleware(request: Request, call_next):
     request_id = request.headers.get("X-Request-Id") or uuid.uuid4().hex[:16]
+    request.state.request_id = request_id
     t0 = time.perf_counter()
     try:
         response = await call_next(request)
@@ -127,6 +129,25 @@ async def structured_request_logging_middleware(request: Request, call_next):
         raise
     dur_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     response.headers["X-Request-Id"] = request_id
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(self), geolocation=(self), microphone=()")
+    response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+    if request.url.path.startswith(
+        (
+            f"{settings.API_V1_STR}/auth",
+            f"{settings.API_V1_STR}/finance",
+            f"{settings.API_V1_STR}/payments",
+            f"{settings.API_V1_STR}/invoices",
+            f"{settings.API_V1_STR}/quotations",
+            f"{settings.API_V1_STR}/refunds",
+            f"{settings.API_V1_STR}/settlements",
+        )
+    ):
+        response.headers.setdefault("Cache-Control", "no-store")
+    if settings.is_production:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     access_logger.info(
         "%s %s -> %s (%.1f ms)",
         request.method,
@@ -142,6 +163,29 @@ async def structured_request_logging_middleware(request: Request, call_next):
         },
     )
     return response
+
+
+@app.exception_handler(Exception)
+async def sanitized_unhandled_exception_handler(request: Request, exc: Exception):
+    """Fail safely without exposing raw tracebacks, SQL errors, or secrets to clients."""
+    request_id = getattr(request.state, "request_id", None) or uuid.uuid4().hex[:16]
+    access_logger.exception(
+        "Unhandled application exception [%s]: %s",
+        request_id,
+        type(exc).__name__,
+    )
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={
+            "detail": "An internal server error occurred. Please retry or contact support.",
+            "request_id": request_id,
+        },
+        headers={
+            "X-Request-Id": request_id,
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+        },
+    )
 
 # Rate Limiting Middleware
 app.add_middleware(

@@ -25,12 +25,12 @@ export const Footer: React.FC = () => {
             </p>
 
             <div className="flex items-center gap-3 pt-1">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-[#edf5ee] text-[#2f6f6a] border border-[#c4dfc6]">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#2f6f6a] animate-pulse" />
-                <span>All Hubs are Operational</span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-[#1558C9]/10 text-[#1558C9] border border-[#1558C9]/25">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#1558C9] animate-pulse" />
+                <span>Virudhunagar District Operations Active</span>
               </span>
               <span className="text-[11px] font-mono text-[var(--color-ink-3)] hidden sm:inline">
-                All over Tamil Nadu...
+                11 Verified Service Locations
               </span>
             </div>
           </div>
@@ -113,8 +113,8 @@ export const Footer: React.FC = () => {
               </div>
               <div className="flex items-center gap-2 text-[var(--color-ink-2)]">
                 <Mail className="w-3.5 h-3.5 text-[var(--color-accent)] shrink-0" />
-                <a href="mailto:balamurugan880@gmail.com" className="hover:text-[var(--color-accent)] hover:underline font-mono">
-                  support@logiflows.com
+                <a href="mailto:support@logiflows.example" className="hover:text-[var(--color-accent)] hover:underline font-mono">
+                  support@logiflows.example
                 </a>
               </div>
             </div>
@@ -127,9 +127,9 @@ export const Footer: React.FC = () => {
             &copy; 2026 LogiFlows Courier Systems Inc. All rights reserved.
           </p>
 
-          <div className="flex items-center gap-2 text-[11px] font-mono text-[#2f6f6a]">
-            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-            <span>ISO 9001 & SOC2 Certified Logistics Platform</span>
+          <div className="flex items-center gap-2 text-[11px] font-mono text-[var(--color-ink-2)]">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#1558C9] shrink-0" />
+            <span>QR Chain of Custody &amp; OTP Delivery Verification</span>
           </div>
         </div>
       </div>

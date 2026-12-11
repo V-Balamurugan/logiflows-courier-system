@@ -11,6 +11,8 @@ import {
   ShieldCheck,
   UserCheck,
   Languages,
+  Building2,
+  ChevronDown,
 } from 'lucide-react';
 import { parcelApi } from '../api';
 import { regionsApi } from '../api/regions';
@@ -30,6 +32,7 @@ export const LandingPage: React.FC = () => {
   const [serviceQuery, setServiceQuery] = useState('');
   const [serviceCheckResult, setServiceCheckResult] = useState<any | null>(null);
   const [serviceChecking, setServiceChecking] = useState(false);
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(null);
 
   useEffect(() => {
     regionsApi?.getActive?.().then(setRegionSummary).catch(() => {});
@@ -59,10 +62,10 @@ export const LandingPage: React.FC = () => {
   const copy = {
     en: {
       badge: 'CURRENTLY SERVING VIRUDHUNAGAR DISTRICT, TAMIL NADU',
-      heroTitle1: 'Simple Doorstep Pickups,',
-      heroTitle2: 'Safe & Reliable Delivery.',
+      heroTitle1: 'Reliable courier delivery',
+      heroTitle2: 'across Virudhunagar.',
       heroDesc:
-        'Book your parcel from home in minutes, get live pickup and delivery updates, and hand over packages safely with one-time verification.',
+        'Book your parcel from home in minutes, follow every pickup and branch update live, and confirm delivery safely with a private one-time code.',
       bookParcel: 'Book a Parcel',
       trackParcel: 'Track Your Parcel',
       viewShipments: 'View My Shipments',
@@ -73,17 +76,17 @@ export const LandingPage: React.FC = () => {
         'You do not need any logistics experience. Follow these straightforward steps for every parcel.',
       steps: [
         { num: '1', title: 'Book your parcel online', desc: 'Enter pickup and delivery addresses, select parcel weight, and confirm your booking.' },
-        { num: '2', title: 'Our courier team assigns a pickup agent', desc: 'Our logistics operations team reviews your booking and assigns a pickup partner.' },
+        { num: '2', title: 'Our courier team assigns a pickup agent', desc: 'Our local branch team reviews your booking and assigns a pickup partner.' },
         { num: '3', title: 'Parcel collected from your location', desc: 'Your pickup partner arrives at your doorstep and scans the parcel QR code.' },
-        { num: '4', title: 'Travels through our courier network', desc: 'Your parcel moves safely between verified local branches across Tamil Nadu.' },
+        { num: '4', title: 'Travels through our district network', desc: 'Your parcel moves safely between verified local branches inside Virudhunagar district.' },
         { num: '5', title: 'Delivery agent brings it to the receiver', desc: 'A local delivery partner collects your parcel for doorstep delivery.' },
-        { num: '6', title: 'Receiver securely confirms delivery', desc: 'The receiver verifies with a private 6-digit OTP and digital signature.' },
+        { num: '6', title: 'Receiver securely confirms delivery', desc: 'The receiver verifies delivery with a private 6-digit OTP and digital signature.' },
       ],
     },
     ta: {
       badge: 'தற்போது விருதுநகர் மாவட்டம், தமிழ்நாட்டில் சேவை வழங்குகிறது',
-      heroTitle1: 'எளிய பார்சல் முன்பதிவு,',
-      heroTitle2: 'பாதுகாப்பான டெலிவரி.',
+      heroTitle1: 'விருதுநகர் முழுவதும்',
+      heroTitle2: 'நம்பகமான கூரியர் சேவை.',
       heroDesc:
         'வீட்டிலிருந்தே நிமிடங்களில் பார்சல் பதிவு செய்யுங்கள், நேரடி நிலை அறியுங்கள், மற்றும் OTP மூலம் பாதுகாப்பாக பெறுங்கள்.',
       bookParcel: 'பார்சல் பதிவு செய்',
@@ -97,7 +100,7 @@ export const LandingPage: React.FC = () => {
         { num: '1', title: 'ஆன்லைனில் பார்சல் பதிவு செய்யுங்கள்', desc: 'அனுப்புநர் மற்றும் பெறுநர் முகவரியை உள்ளிட்டு முன்பதிவு செய்யுங்கள்.' },
         { num: '2', title: 'எங்கள் குழு பிக்அப் முகவரை நியமிக்கும்', desc: 'உங்கள் முன்பதிவு சரிபார்க்கப்பட்டு பிக்அப் முகவர் நியமிக்கப்படுவார்.' },
         { num: '3', title: 'உங்கள் முகவரியில் பார்சல் பெறப்படும்', desc: 'முகவர் உங்கள் வீட்டிற்கு வந்து QR குறியீடு மூலம் பார்சலைப் பெறுவார்.' },
-        { num: '4', title: 'கிளைகள் வழியாக பாதுகாப்பாக பயணிக்கும்', desc: 'தமிழ்நாடு முழுவதும் உள்ள அங்கீகரிக்கப்பட்ட கிளைகள் வழியாக அனுப்பப்படும்.' },
+        { num: '4', title: 'கிளைகள் வழியாக பாதுகாப்பாக பயணிக்கும்', desc: 'விருதுநகர் மாவட்டத்தில் உள்ள அங்கீகரிக்கப்பட்ட கிளைகள் வழியாக அனுப்பப்படும்.' },
         { num: '5', title: 'டெலிவரி முகவர் பெறுநரிடம் கொண்டு வருவார்', desc: 'பெறுநர் பகுதி கிளையிலிருந்து முகவர் பார்சலை எடுத்து வருவார்.' },
         { num: '6', title: 'பெறுநர் OTP மற்றும் கையொப்பத்துடன் உறுதி செய்வார்', desc: 'தனிப்பட்ட 6-இலக்க OTP மற்றும் கையொப்பம் மூலம் டெலிவரி நிறைவடையும்.' },
       ],
@@ -537,9 +540,107 @@ export const LandingPage: React.FC = () => {
             <div className="p-4 rounded-[10px] bg-[var(--surface)] border border-[var(--border)] space-y-1 shadow-[var(--shadow-sm)]">
               <span className="text-[10px] uppercase font-mono font-bold text-[var(--ink-muted)]">Customer</span>
               <p className="text-sm font-semibold text-[var(--ink)]">Retail User</p>
-              <p className="text-xs text-[var(--ink-muted)]">Bookings & tracking</p>
+              <p className="text-xs text-[var(--ink-muted)]">Bookings &amp; tracking</p>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Supported Demo Courier Companies in Virudhunagar (§23) */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <span className="tag-pill mb-2">VIRUDHUNAGAR NETWORK DIRECTORY</span>
+            <h2 className="text-fluid-h2 font-heading font-semibold text-[var(--ink)]">
+              Active Prototype Courier Partners
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--ink-muted)] mt-1">
+              Clearly labelled demonstration organizations pre-configured for local district pickup, branch sorting, and last-mile delivery.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {[
+            {
+              name: 'Vaigai Express Cargo',
+              hub: 'Central Hub & Western Manufacturing Belt',
+              services: 'Same-Day Document & Commercial Cargo',
+            },
+            {
+              name: 'Sattur Heritage Couriers',
+              hub: 'Southern NH44 & Eastern Highway Zone',
+              services: 'Standard Doorstep Parcel & COD Delivery',
+            },
+            {
+              name: 'Pothigai Hills Logistics',
+              hub: 'Western Ghats & Valley Corridor Zones',
+              services: 'Express Inter-Town Branch & Hub Linehaul',
+            },
+          ].map((partner) => (
+            <div key={partner.name} className="card-warm flex flex-col justify-between gap-3">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[var(--accent)]">
+                    <Building2 className="w-4 h-4" />
+                    DEMO PARTNER
+                  </span>
+                </div>
+                <h3 className="font-heading font-semibold text-base text-[var(--ink)]">{partner.name}</h3>
+                <p className="text-xs text-[var(--ink-muted)]">{partner.services}</p>
+              </div>
+              <div className="pt-2 border-t border-[var(--border)] text-[11px] font-mono text-[var(--ink-muted)]">
+                Coverage: {partner.hub}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Customer FAQ Accordion (§23) */}
+      <section className="max-w-4xl mx-auto px-4 sm:px-6 space-y-4">
+        <div className="text-center space-y-1">
+          <span className="tag-pill">CUSTOMER SUPPORT</span>
+          <h2 className="text-fluid-h2 font-heading font-semibold text-[var(--ink)]">
+            Frequently Asked Questions
+          </h2>
+        </div>
+
+        <div className="space-y-2.5">
+          {[
+            {
+              q: 'Which towns and pincodes are currently supported?',
+              a: 'LogiFlows is currently active exclusively across 11 verified locations in Virudhunagar district: Virudhunagar (626001), Sivakasi (626123), Rajapalayam (626117), Srivilliputhur (626125), Sattur (626203), Aruppukkottai (626101), Kariapatti (626106), Tiruchuli (626129), Watrap (626132), Vembakottai (626128), and Narikudi (626607).',
+            },
+            {
+              q: 'How is parcel handover verified at pickup and delivery?',
+              a: 'Every parcel is assigned a unique QR verification code at booking. Pickup agents scan the parcel QR upon collection, and the final recipient confirms delivery with a private one-time code (OTP) and digital signature.',
+            },
+            {
+              q: 'When will other Tamil Nadu districts become active?',
+              a: 'Adjacent districts such as Madurai, Thoothukudi, and Tenkasi are modeled in the regional architecture and will be activated district-by-district in upcoming operational releases.',
+            },
+          ].map((item, idx) => {
+            const isOpen = openFaqIdx === idx;
+            return (
+              <div key={item.q} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                  aria-expanded={isOpen}
+                  className="w-full px-5 py-4 text-left flex items-center justify-between gap-3 font-medium text-sm text-[var(--ink)] hover:bg-[var(--surface-2)] transition-colors cursor-pointer"
+                >
+                  <span>{item.q}</span>
+                  <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${isOpen ? 'rotate-180 text-[var(--accent)]' : 'text-[var(--ink-muted)]'}`} />
+                </button>
+                {isOpen && (
+                  <div className="px-5 pb-4 text-xs sm:text-sm text-[var(--ink-muted)] leading-relaxed border-t border-[var(--border)] pt-3">
+                    {item.a}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
     </div>
