@@ -128,6 +128,15 @@ from app.models.finance import (
     CompanySettlementLine,
     ReconciliationRecord,
 )
+from app.models.region import (
+    GeoState,
+    GeoDistrict,
+    ServiceZone,
+    GeoLocality,
+    RegionActivationPolicy,
+    OrganizationServiceRegion,
+    BranchServiceArea,
+)
 
 __all__ = [
     "Base",
@@ -249,5 +258,12 @@ __all__ = [
     "CompanySettlement",
     "CompanySettlementLine",
     "ReconciliationRecord",
+    "GeoState",
+    "GeoDistrict",
+    "ServiceZone",
+    "GeoLocality",
+    "RegionActivationPolicy",
+    "OrganizationServiceRegion",
+    "BranchServiceArea",
 ]
 

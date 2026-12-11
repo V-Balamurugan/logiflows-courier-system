@@ -7,7 +7,10 @@ import httpx
 
 from app.core.config import settings
 from app.models.enums import VehicleType
-from app.services.geography_service import validate_geometry_in_tamil_nadu
+from app.services.geography_service import (
+    validate_geometry_in_regions,
+    validate_geometry_in_tamil_nadu,
+)
 from app.services.routing.base import VEHICLE_SPEED_KMH, validate_lat_lng
 from app.services.routing.graph_solvers import (
     DEFAULT_FUEL_PRICE_INR_PER_LITER,
@@ -87,6 +90,18 @@ def _interpolate_path(points: Sequence[Tuple[float, float]], subdivisions: int =
     return coords
 
 
+def _load_district_corridor_nodes(district_code: str) -> List[Tuple[str, str, float, float]]:
+    if district_code.upper() == "VIRUDHUNAGAR":
+        from app.services.regional_service import _load_virudhunagar_localities_file
+
+        locs = _load_virudhunagar_localities_file()
+        return [
+            (f"VNR_{idx}_{loc['name'][:4].upper()}", loc["name"], float(loc["lat"]), float(loc["lng"]))
+            for idx, loc in enumerate(locs)
+        ]
+    return []
+
+
 def compute_alternative_road_routes(
     source_lat: float,
     source_lng: float,
@@ -96,15 +111,30 @@ def compute_alternative_road_routes(
     provider: str = "auto",
     max_alternatives: int = 3,
     osrm_adapter: Optional[OSRMAdapter] = None,
+    allowed_district_codes: Optional[Sequence[str]] = None,
+    db: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """
     Generate up to 3 genuine road-network route alternatives from (source) to (dest).
     - Uses OSRM `/route/v1/driving?alternatives=true&steps=true` when reachable.
-    - Uses real TN highway/corridor graph k-diverse paths when offline/local.
-    - Never fabricates fake live traffic or duplicates a nearly identical route just to pad 3 options.
+    - Uses real TN or intra-district corridor graph k-diverse paths when offline/local.
+    - Validates full polyline vertices against active regional polygons (never endpoints only).
+    - Never fabricates fake live traffic, clips polylines, or pads duplicate alternatives.
     """
     source_lat, source_lng = validate_lat_lng(source_lat, source_lng, "Source")
     dest_lat, dest_lng = validate_lat_lng(dest_lat, dest_lng, "Destination")
+
+    effective_allowed: List[str] = []
+    if allowed_district_codes is not None:
+        effective_allowed = [c.strip().upper() for c in allowed_district_codes if c and c.strip()]
+    elif db is not None:
+        from app.services.regional_service import RegionalActivationService
+
+        pol = RegionalActivationService.get_effective_policy(db)
+        if pol.get("enforcement_enabled"):
+            effective_allowed = list(pol.get("active_districts") or [])
+
+    district_enforced = bool(effective_allowed and "ALL" not in effective_allowed)
 
     direct_km = haversine_km(source_lat, source_lng, dest_lat, dest_lng)
     speed_kmh = VEHICLE_SPEED_KMH.get(vehicle_type, 38.0)
@@ -113,6 +143,13 @@ def compute_alternative_road_routes(
     fallback_used = False
     fallback_reason: Optional[str] = None
     data_source = "TN_CORRIDOR_GRAPH"
+
+    def _validate_poly(geom: Sequence[Sequence[float]]) -> Tuple[bool, bool, List[List[float]]]:
+        inside_tn, outside_tn = validate_geometry_in_tamil_nadu(geom)
+        if not district_enforced:
+            return inside_tn, inside_tn, outside_tn
+        inside_reg, outside_reg = validate_geometry_in_regions(geom, effective_allowed, db=db)
+        return inside_tn, inside_reg, outside_reg
 
     # 1. Try OSRM genuine road alternatives when provider allows
     if requested in {"auto", "osrm"} and direct_km > 0.05:
@@ -146,7 +183,7 @@ def compute_alternative_road_routes(
                             dur_min = round(float(r_obj.get("duration", 0.0)) / 60.0, 1)
                             steps, roads = _extract_steps_and_roads(r_obj)
                             fuel_l, fuel_inr = _compute_fuel_metrics(dist_km, vehicle_type)
-                            inside, _ = validate_geometry_in_tamil_nadu(geom)
+                            inside_tn, inside_reg, outside_pts = _validate_poly(geom)
                             r_idx = len(routes_out)
                             label = (
                                 "Fastest Route"
@@ -167,7 +204,10 @@ def compute_alternative_road_routes(
                                     "road_names": roads[:8],
                                     "steps": [s.model_dump() for s in steps[:40]],
                                     "geometry": geom,
-                                    "inside_tamil_nadu": inside,
+                                    "inside_tamil_nadu": inside_tn,
+                                    "inside_active_region": inside_reg,
+                                    "outside_vertex_count": len(outside_pts),
+                                    "boundary_violations": outside_pts[:10],
                                     "distance_basis": "PROVIDER_ROAD",
                                     "data_source": data_source,
                                     "confidence": 0.96,
@@ -177,16 +217,17 @@ def compute_alternative_road_routes(
                             )
             except Exception as exc:
                 fallback_used = True
-                fallback_reason = f"OSRM road alternatives unavailable ({type(exc).__name__}); using TN road corridor graph."
+                fallback_reason = f"OSRM road alternatives unavailable ({type(exc).__name__}); using corridor graph."
 
-    # 2. Local Tamil Nadu Corridor Graph routes when OSRM unavailable or only 0 routes found
+    # 2. Local Corridor Graph routes when OSRM unavailable or only 0 routes found (or to rank contained route)
     if not routes_out:
         if direct_km < 12.0:
-            # Short urban trip: 1 genuine primary road-estimated path (no fake 3rd route invention!)
+            # Short urban trip: 1 genuine primary road-estimated path
             dist_km = round(max(0.4, estimate_road_distance_km(source_lat, source_lng, dest_lat, dest_lng)), 2)
             dur_min = round((dist_km / max(10.0, speed_kmh * 0.85)) * 60.0, 1)
             fuel_l, fuel_inr = _compute_fuel_metrics(dist_km, vehicle_type)
             geom = _interpolate_path([(source_lat, source_lng), (dest_lat, dest_lng)], subdivisions=3)
+            inside_tn, inside_reg, outside_pts = _validate_poly(geom)
             routes_out.append(
                 {
                     "route_index": 0,
@@ -218,7 +259,10 @@ def compute_alternative_road_routes(
                         },
                     ],
                     "geometry": geom,
-                    "inside_tamil_nadu": True,
+                    "inside_tamil_nadu": inside_tn,
+                    "inside_active_region": inside_reg,
+                    "outside_vertex_count": len(outside_pts),
+                    "boundary_violations": outside_pts[:10],
                     "distance_basis": "ROAD_ESTIMATE",
                     "data_source": data_source,
                     "confidence": 0.82,
@@ -231,8 +275,18 @@ def compute_alternative_road_routes(
                 CorridorNode("SRC", "Origin", source_lat, source_lng),
                 CorridorNode("DST", "Destination", dest_lat, dest_lng),
             ]
-            for cid, cname, clat, clng in TN_MAJOR_CORRIDOR_CITIES:
-                nodes.append(CorridorNode(cid, cname, clat, clng))
+            if district_enforced and len(effective_allowed) == 1:
+                intra_nodes = _load_district_corridor_nodes(effective_allowed[0])
+                if intra_nodes:
+                    for cid, cname, clat, clng in intra_nodes:
+                        nodes.append(CorridorNode(cid, cname, clat, clng))
+                    data_source = f"{effective_allowed[0]}_CORRIDOR_GRAPH"
+                else:
+                    for cid, cname, clat, clng in TN_MAJOR_CORRIDOR_CITIES:
+                        nodes.append(CorridorNode(cid, cname, clat, clng))
+            else:
+                for cid, cname, clat, clng in TN_MAJOR_CORRIDOR_CITIES:
+                    nodes.append(CorridorNode(cid, cname, clat, clng))
 
             node_map, adjacency = build_tamil_nadu_corridor_graph(nodes, k_nearest=5, vehicle_type=vehicle_type)
 
@@ -249,9 +303,9 @@ def compute_alternative_road_routes(
                     dist_km = round(max(direct_km, sp.total_distance_km), 2)
                     dur_min = round((dist_km / max(15.0, speed_kmh)) * 60.0, 1)
                     fuel_l, fuel_inr = _compute_fuel_metrics(dist_km, vehicle_type)
-                    inside, _ = validate_geometry_in_tamil_nadu(geom)
+                    inside_tn, inside_reg, outside_pts = _validate_poly(geom)
                     label = (
-                        "Fastest NH Corridor"
+                        "Fastest Corridor"
                         if r_idx == 0
                         else (f"Alternate via {via_names[0]}" if via_names else f"Secondary Corridor {r_idx + 1}")
                     )
@@ -292,19 +346,21 @@ def compute_alternative_road_routes(
                             "duration_min": dur_min,
                             "estimated_fuel_liters": fuel_l,
                             "estimated_fuel_cost_inr": fuel_inr,
-                            "road_names": via_names or ["Tamil Nadu State Highway"],
+                            "road_names": via_names or ["Virudhunagar District Highway"] if district_enforced else ["Tamil Nadu State Highway"],
                             "steps": steps,
                             "geometry": geom,
-                            "inside_tamil_nadu": inside,
+                            "inside_tamil_nadu": inside_tn,
+                            "inside_active_region": inside_reg,
+                            "outside_vertex_count": len(outside_pts),
+                            "boundary_violations": outside_pts[:10],
                             "distance_basis": "ROAD_ESTIMATE",
                             "data_source": data_source,
                             "confidence": 0.85,
                             "live_traffic_aware": False,
-                            "traffic_note": "TN corridor highway graph estimate used (no live traffic provider)",
+                            "traffic_note": "Regional highway corridor graph estimate used (no live traffic provider)",
                         }
                     )
 
-                # Penalize intermediate edges used in this path to explore diverse corridors next iteration
                 if len(sp.path_ids) <= 2:
                     break
                 used_pairs = {(sp.path_ids[i], sp.path_ids[i + 1]) for i in range(len(sp.path_ids) - 1)}
@@ -324,11 +380,34 @@ def compute_alternative_road_routes(
                             updated.append(e)
                     adjacency[u_id] = updated
 
+    # Rank strictly district-contained alternatives ahead of boundary-exiting alternatives when enforced
+    boundary_violation_detected = False
+    boundary_note: Optional[str] = None
+    if district_enforced and routes_out:
+        contained = [r for r in routes_out if r.get("inside_active_region")]
+        outside = [r for r in routes_out if not r.get("inside_active_region")]
+        if contained:
+            routes_out = contained + outside
+        else:
+            boundary_violation_detected = True
+            boundary_note = (
+                f"Calculated route geometry exits activated district boundary ({', '.join(effective_allowed)}); "
+                "flagged without clipping or fabricating coordinates."
+            )
+        for idx, r in enumerate(routes_out):
+            r["route_index"] = idx
+            r["is_selected"] = idx == 0
+            r["stroke_color"] = PRIMARY_ROUTE_COLOR if idx == 0 else ALTERNATE_ROUTE_COLOR
+
     return {
         "alternatives_count": len(routes_out),
         "selected_alternative_id": routes_out[0]["alternative_id"] if routes_out else None,
         "provider_used": data_source,
         "fallback_used": fallback_used,
         "fallback_reason": fallback_reason,
+        "boundary_policy_enforced": district_enforced,
+        "allowed_districts": effective_allowed,
+        "boundary_violation_detected": boundary_violation_detected,
+        "boundary_note": boundary_note,
         "alternatives": routes_out,
     }

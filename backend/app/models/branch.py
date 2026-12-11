@@ -36,6 +36,9 @@ class Branch(Base):
     district = Column(String(100), nullable=True)
     state = Column(String(100), nullable=False)
     country = Column(String(100), default="India", nullable=False)
+    district_id = Column(Integer, ForeignKey("geo_districts.id", ondelete="SET NULL"), nullable=True, index=True)
+    service_zone_id = Column(Integer, ForeignKey("service_zones.id", ondelete="SET NULL"), nullable=True, index=True)
+    facility_type = Column(String(32), nullable=True)  # "HUB" | "BRANCH" | "RELAY"
     contact_email = Column(String(255), nullable=False)
     contact_phone = Column(String(50), nullable=False)
     latitude = Column(Float, nullable=True)

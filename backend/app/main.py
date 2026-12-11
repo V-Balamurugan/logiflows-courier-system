@@ -47,6 +47,7 @@ from app.routers import (
     ml,
     reliability,
     finance,
+    regions,
 )
 
 
@@ -188,6 +189,7 @@ app.include_router(lifecycle.router, prefix=settings.API_V1_STR)
 app.include_router(ml.router, prefix=settings.API_V1_STR)
 app.include_router(reliability.router, prefix=settings.API_V1_STR)
 app.include_router(finance.router, prefix=settings.API_V1_STR)
+app.include_router(regions.router, prefix=settings.API_V1_STR)
 
 
 @app.get("/", tags=["Health"])

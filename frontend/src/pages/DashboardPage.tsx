@@ -16,6 +16,7 @@ import {
   Warehouse,
 } from 'lucide-react';
 import { analyticsApi, geographyApi, parcelApi, routeApi, tnCompaniesApi } from '../api';
+import { regionsApi } from '../api/regions';
 import { StatusBadge } from '../design-system/components/StatusBadge';
 import { ActiveVehiclePosition, TamilNaduMap } from '../components/TamilNaduMap';
 import { useAuth } from '../contexts/AuthContext';
@@ -35,6 +36,7 @@ export const DashboardPage: React.FC = () => {
   const [activeRoutes, setActiveRoutes] = useState<DeliveryRoute[]>([]);
   const [selectedRouteId, setSelectedRouteId] = useState<number | null>(null);
   const [boundaryGeoJson, setBoundaryGeoJson] = useState<any>(null);
+  const [activeRegionInfo, setActiveRegionInfo] = useState<any>(null);
   const [sampleCompanies, setSampleCompanies] = useState<LogisticsCompany[]>([]);
   const [showCompaniesOnMap, setShowCompaniesOnMap] = useState(false);
 
@@ -57,15 +59,19 @@ export const DashboardPage: React.FC = () => {
 
       try {
         const branchParam = selectedBranchId !== 'ALL' ? selectedBranchId : undefined;
-        const [statsRes, parcelsRes, routesRes, boundaryRes] = await Promise.all([
+        const [statsRes, parcelsRes, routesRes, boundaryRes, regionRes] = await Promise.all([
           analyticsApi.getDashboard().catch(() => null),
           parcelApi.list({ search: '', branch_id: branchParam }).catch(() => []),
           isStaff ? routeApi.listActive().catch(() => []) : Promise.resolve([]),
-          geographyApi.getTamilNaduBoundary?.().catch(() => null) ?? Promise.resolve(null),
+          (geographyApi?.getRegionalBoundary
+            ? geographyApi.getRegionalBoundary().catch(() => geographyApi?.getTamilNaduBoundary?.().catch(() => null))
+            : geographyApi?.getTamilNaduBoundary?.().catch(() => null)) ?? Promise.resolve(null),
+          regionsApi?.getActive ? regionsApi.getActive().catch(() => null) : Promise.resolve(null),
         ]);
 
         setStats(statsRes);
         setParcels(parcelsRes);
+        if (regionRes) setActiveRegionInfo(regionRes);
         const filteredRoutes = branchParam
           ? routesRes.filter((r) => r.branch_id === branchParam)
           : routesRes;
@@ -203,11 +209,18 @@ export const DashboardPage: React.FC = () => {
       {/* Section A — Page Header + Selected Company Information (§7) */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">Operations Overview</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">Operations Overview</h1>
+            {activeRegionInfo?.active_districts?.length > 0 && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-blue-50 text-[#1558C9] border border-blue-200">
+                Active Region: {activeRegionInfo.active_districts.join(', ')} ({activeRegionInfo.deployment_profile})
+              </span>
+            )}
+          </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
             {user?.role === 'SUPER_ADMIN'
-              ? 'LogiFlows Global Limited · Centralized Tamil Nadu Network'
-              : `${activeCompany ? activeCompany.name : `Organization #${user?.organization_id || 1}`} · Tamil Nadu Courier Operations`}
+              ? 'LogiFlows Global Limited · Centralized Regional Logistics Network'
+              : `${activeCompany ? activeCompany.name : `Organization #${user?.organization_id || 1}`} · Regional Courier Operations`}
           </p>
         </div>
 

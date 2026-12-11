@@ -23,6 +23,7 @@ import {
   routeApi,
   serviceAreaApi,
 } from '../api';
+import { regionsApi } from '../api/regions';
 import { AlternativeRouteResult, Branch } from '../types';
 import { PageHeader } from '../design-system/layouts/PageHeader';
 import { TamilNaduMap } from '../components/TamilNaduMap';
@@ -88,14 +89,30 @@ export const BookParcelPage: React.FC = () => {
   useEffect(() => {
     const loadInit = async () => {
       try {
-        const [branchRes, distRes, boundaryRes] = await Promise.all([
+        const [branchRes, distRes, boundaryRes, regionRes] = await Promise.all([
           branchApi.list(),
           locationApi.listDistricts().catch(() => ({ districts: [] })),
-          geographyApi.getTamilNaduBoundary().catch(() => null),
+          geographyApi?.getRegionalBoundary
+            ? geographyApi.getRegionalBoundary().catch(() => geographyApi?.getTamilNaduBoundary?.().catch(() => null))
+            : geographyApi?.getTamilNaduBoundary?.().catch(() => null),
+          regionsApi?.getActive ? regionsApi.getActive().catch(() => null) : Promise.resolve(null),
         ]);
         setBranches(branchRes);
         setDistricts(distRes.districts || []);
         setBoundaryGeoJson(boundaryRes);
+        if (regionRes?.enforcement_enabled && Array.isArray(regionRes?.active_districts) && regionRes.active_districts.includes('VIRUDHUNAGAR')) {
+          setPickupCoords({ lat: 9.45083, lng: 77.797669 });
+          setDropCoords({ lat: 9.351634, lng: 77.921129 });
+          setFormData((prev) => ({
+            ...prev,
+            sender_city: 'Sivakasi',
+            sender_district: 'Virudhunagar',
+            sender_pincode: '626123',
+            receiver_city: 'Sattur',
+            receiver_district: 'Virudhunagar',
+            receiver_pincode: '626203',
+          }));
+        }
         if (branchRes.length >= 2) {
           setFormData((prev) => ({
             ...prev,
@@ -189,9 +206,20 @@ export const BookParcelPage: React.FC = () => {
 
   const applyReverseGeocode = async (lat: number, lng: number, target: 'PICKUP' | 'DROP') => {
     try {
-      const res = await locationApi.reverseGeocode(lat, lng);
+      const [res, ptChk] = await Promise.all([
+        locationApi.reverseGeocode(lat, lng),
+        geographyApi.validatePoint ? geographyApi.validatePoint(lat, lng).catch(() => null) : Promise.resolve(null),
+      ]);
       if (!res.inside_tamil_nadu) {
         setPinWarning('Selected pin lies outside Tamil Nadu operational boundary.');
+        setLocationConfirmed(false);
+        return;
+      }
+      if (ptChk && ptChk.enforcement_enabled && ptChk.serviceable === false) {
+        setPinWarning(
+          ptChk.message_en ||
+            'LogiFlows currently provides courier services within Virudhunagar district. Additional districts will be introduced in future releases.',
+        );
         setLocationConfirmed(false);
         return;
       }

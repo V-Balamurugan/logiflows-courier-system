@@ -125,7 +125,7 @@ class LedgerService:
             )
 
         accounts = LedgerService.ensure_org_accounts(db, organization_id)
-        entry_no = f"JE-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{secrets.randbelow(900000) + 100000}"
+        entry_no = f"JE-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{secrets.token_hex(5).upper()}"
         entry = JournalEntry(
             entry_number=entry_no,
             organization_id=organization_id,

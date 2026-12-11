@@ -310,8 +310,9 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
     dLayer.clearLayers();
 
     if (typeof (L as any).geoJSON === 'function') {
+      const activeBoundsList: L.LatLngBounds[] = [];
       for (const feat of boundaryGeoJson.features) {
-        const ftype = feat?.properties?.feature_type;
+        const ftype = feat?.properties?.feature_type || feat?.properties?.kind;
         if (ftype === 'exterior_mask') {
           (L as any).geoJSON(feat, {
             interactive: false,
@@ -325,25 +326,54 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
           (L as any).geoJSON(feat, {
             interactive: false,
             style: {
-              color: '#2563eb',
-              weight: 2.5,
-              opacity: 0.9,
+              color: '#64748b',
+              weight: 1.5,
+              dashArray: '4 4',
+              opacity: 0.65,
               fillOpacity: 0.0,
             },
           }).addTo(bLayer);
+        } else if (ftype === 'active_district_boundary') {
+          const districtLayer = (L as any).geoJSON(feat, {
+            interactive: false,
+            style: {
+              color: '#1558C9',
+              weight: 2.75,
+              opacity: 0.95,
+              fillColor: '#1558C9',
+              fillOpacity: 0.08,
+            },
+          }).addTo(bLayer);
+          if (typeof districtLayer?.getBounds === 'function') {
+            const b = districtLayer.getBounds();
+            if (b && typeof b.isValid === 'function' && b.isValid()) {
+              activeBoundsList.push(b);
+            }
+          }
         } else if (ftype === 'district_hq' && showDistricts) {
           const coords = feat?.geometry?.coordinates;
-          const dname = feat?.properties?.name;
+          const dname = feat?.properties?.name || feat?.properties?.district;
+          const isOperational = feat?.properties?.is_operational !== false;
           if (Array.isArray(coords) && coords.length >= 2 && dname) {
+            const labelColor = isOperational ? '#1558C9' : '#64748b';
+            const labelBg = isOperational ? 'rgba(255,255,255,0.92)' : 'rgba(248,250,252,0.75)';
             const icon = L.divIcon({
               className: 'tn-district-label',
-              html: `<div style="font-size:9px;font-weight:600;color:#5f5446;background:rgba(255,253,248,0.82);padding:1px 4px;border-radius:4px;border:1px solid #e6d9c6;white-space:nowrap;">${dname}</div>`,
-              iconSize: [70, 16],
-              iconAnchor: [35, 8],
+              html: `<div style="font-size:9px;font-weight:600;color:${labelColor};background:${labelBg};padding:1px 4px;border-radius:4px;border:1px solid #cbd5e1;white-space:nowrap;">${dname}${isOperational ? '' : ' (Future)'}</div>`,
+              iconSize: [86, 16],
+              iconAnchor: [43, 8],
             });
             L.marker([coords[1], coords[0]], { icon, interactive: false }).addTo(dLayer);
           }
         }
+      }
+
+      if (activeBoundsList.length > 0 && mapRef.current && typeof mapRef.current.fitBounds === 'function') {
+        const combined = activeBoundsList[0];
+        for (let i = 1; i < activeBoundsList.length; i += 1) {
+          combined.extend(activeBoundsList[i]);
+        }
+        mapRef.current.fitBounds(combined, { padding: [24, 24], maxZoom: 11 });
       }
     }
   }, [boundaryGeoJson, showDistricts]);

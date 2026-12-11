@@ -83,7 +83,22 @@ class ParcelService:
                     status_code=status.HTTP_409_CONFLICT,
                     detail=f"Unserviceable route: Hub '{b.branch_name}' has invalid longitude coordinates"
                 )
-                raise HTTPException(status_code=400, detail="Branches do not belong to your organization")
+
+        # Phase 18.1: Enforce active district polygons, org regional coverage & inter-district policy
+        from app.services.regional_service import RegionalActivationService
+
+        RegionalActivationService.validate_shipment_serviceability(
+            db,
+            organization_id=origin_branch.organization_id,
+            origin_branch=origin_branch,
+            dest_branch=dest_branch,
+            sender_lat=getattr(data, "origin_latitude", None),
+            sender_lng=getattr(data, "origin_longitude", None),
+            receiver_lat=getattr(data, "dest_latitude", None),
+            receiver_lng=getattr(data, "dest_longitude", None),
+            sender_district=getattr(data, "sender_district", None),
+            receiver_district=getattr(data, "receiver_district", None),
+        )
 
         # Calculate pricing or lock server-authoritative persistent quotation
         locked_quotation = None

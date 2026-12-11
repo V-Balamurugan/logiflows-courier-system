@@ -66,6 +66,15 @@ class Settings(BaseSettings):
     DELIVERY_OTP_MAX_ATTEMPTS: int = 5
     DELIVERY_OTP_RESEND_COOLDOWN_SECONDS: int = 30
 
+    # Phase 18.1 — District-Level Regional Architecture & Prototype Configuration
+    DEPLOYMENT_PROFILE: str = "virudhunagar_prototype"  # "virudhunagar_prototype" | "tamil_nadu_statewide"
+    ACTIVE_STATE: str = "TN"
+    ACTIVE_DISTRICTS: str = "VIRUDHUNAGAR"
+    ALLOW_INTER_DISTRICT_SHIPMENTS: bool = False
+    STRICT_DISTRICT_BOUNDARY_ENFORCEMENT: Optional[bool] = None
+    DEMO_DATA_ENABLED: Optional[bool] = None
+    PROTOTYPE_DB_NAME: str = "logiflows_virudhunagar"
+
     # Manual-First Operational Mode & Feature Gates (§3 / §32)
     LOGISTICS_WORKFLOW_MODE: str = "manual"  # "manual" | "auto"
     AUTO_PICKUP_ASSIGNMENT_ENABLED: bool = False
@@ -118,9 +127,15 @@ class Settings(BaseSettings):
     def demo_features_active(self) -> bool:
         if self.is_production:
             return False
+        if self.DEMO_DATA_ENABLED is not None:
+            return bool(self.DEMO_DATA_ENABLED)
         if self.DEMO_FEATURES_ENABLED is not None:
             return bool(self.DEMO_FEATURES_ENABLED)
         return (self.ENVIRONMENT or "").strip().lower() in {"development", "test"}
+
+    @property
+    def active_district_list(self) -> List[str]:
+        return [d.strip().upper() for d in (self.ACTIVE_DISTRICTS or "").split(",") if d.strip()]
 
     @property
     def simulated_gps_permitted(self) -> bool:
@@ -273,8 +288,8 @@ class Settings(BaseSettings):
                 raise ValueError("Production DATABASE_URL cannot use default or placeholder credentials.")
             if self.EXPOSE_TEST_OTP:
                 raise ValueError("EXPOSE_TEST_OTP must be disabled in production.")
-            if self.DEMO_FEATURES_ENABLED is True:
-                raise ValueError("DEMO_FEATURES_ENABLED must be disabled in production.")
+            if self.DEMO_FEATURES_ENABLED is True or self.DEMO_DATA_ENABLED is True:
+                raise ValueError("DEMO_FEATURES_ENABLED and DEMO_DATA_ENABLED must be disabled in production.")
             if self.SIMULATED_GPS_ALLOWED is True:
                 raise ValueError("SIMULATED_GPS_ALLOWED must be disabled in production.")
             if self.ML_SYNTHETIC_TRAINING_ALLOWED is True:
