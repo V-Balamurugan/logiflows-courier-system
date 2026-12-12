@@ -338,11 +338,14 @@ export const DashboardPage: React.FC = () => {
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900">
-              {activeRegionInfo?.active_districts?.length === 1
-                ? `${activeRegionInfo.active_districts[0].charAt(0) + activeRegionInfo.active_districts[0].slice(1).toLowerCase()} District Fleet & Branch Map`
-                : 'Live Tamil Nadu Fleet Map'}
-            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold text-slate-900">Live Tamil Nadu Fleet Map</h2>
+              {activeRegionInfo?.enforcement_enabled && activeRegionInfo?.active_districts?.length === 1 && (
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-blue-50 text-[#1558C9] border border-blue-200">
+                  {activeRegionInfo.active_districts[0]} Active Scope
+                </span>
+              )}
+            </div>
             <p className="text-xs text-slate-500">
               {activeRoutes.length > 0
                 ? `${activeRoutes.length} active route(s) · ${validFacilityStops.length} mapped facility pins`

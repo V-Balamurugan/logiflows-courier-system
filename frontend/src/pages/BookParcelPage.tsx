@@ -41,8 +41,8 @@ export const BookParcelPage: React.FC = () => {
   // Doorstep Map Pin & Nearest Branch Auto-Select state
   const [autoBranchSelect, setAutoBranchSelect] = useState(true);
   const [pinMode, setPinMode] = useState<'PICKUP' | 'DROP'>('PICKUP');
-  const [pickupCoords, setPickupCoords] = useState<{ lat: number; lng: number } | null>({ lat: 9.45083, lng: 77.79767 });
-  const [dropCoords, setDropCoords] = useState<{ lat: number; lng: number } | null>({ lat: 9.351634, lng: 77.921129 });
+  const [pickupCoords, setPickupCoords] = useState<{ lat: number; lng: number } | null>({ lat: 9.9219, lng: 78.1449 });
+  const [dropCoords, setDropCoords] = useState<{ lat: number; lng: number } | null>({ lat: 12.9791, lng: 80.2185 });
   const [pinWarning, setPinWarning] = useState<string | null>(null);
   const [locationConfirmed, setLocationConfirmed] = useState(true);
   const [nearestBranchInfo, setNearestBranchInfo] = useState<any>(null);
@@ -61,18 +61,18 @@ export const BookParcelPage: React.FC = () => {
     sender_phone: '',
     sender_email: '',
     sender_address: '',
-    sender_city: 'Sivakasi',
-    sender_district: 'Virudhunagar',
+    sender_city: 'Madurai',
+    sender_district: 'Madurai',
     sender_state: 'Tamil Nadu',
-    sender_pincode: '626123',
+    sender_pincode: '625020',
     receiver_name: '',
     receiver_phone: '',
     receiver_email: '',
     receiver_address: '',
-    receiver_city: 'Sattur',
-    receiver_district: 'Virudhunagar',
+    receiver_city: 'Chennai',
+    receiver_district: 'Chennai',
     receiver_state: 'Tamil Nadu',
-    receiver_pincode: '626203',
+    receiver_pincode: '600042',
     weight_kg: '2.0',
     length_cm: '25',
     width_cm: '20',
@@ -416,9 +416,9 @@ export const BookParcelPage: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in duration-300">
       <PageHeader
-        title="Book a Parcel — Virudhunagar Doorstep Pickup"
+        title="Create Consignment Booking — Doorstep & Map Pin"
         badge="VIRUDHUNAGAR PROTOTYPE • DOORSTEP PARCEL BOOKING"
-        subtitle="Pin your pickup and drop locations in Virudhunagar district, compare verified courier rates, and confirm doorstep pickup."
+        subtitle="Pin your pickup and drop locations, auto-select the nearest serviceable origin branch, and preview verified multi-alternative routes."
       />
 
       {/* 6-Step Guided Customer Booking Progress (§24) */}
