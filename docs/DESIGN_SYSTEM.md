@@ -148,3 +148,14 @@ frontend/src/design-system/
 - **Color Independence**: Status badges never rely on color alone; every badge includes semantic text and an accompanying icon (e.g., checkmark for Delivered, alert triangle for Exception).
 - **Keyboard Navigation**: All interactive diagram nodes and table rows are focusable with `tabIndex={0}` and activate on `Enter` or `Space`.
 - **Visible Focus Rings**: High-contrast 2px outline: `outline: 2px solid var(--accent-primary); outline-offset: 2px;`.
+
+---
+
+## 6. Phase 18.2 Brand Token Consolidation (`frontend/src/styles/tokens.css` & `frontend/src/index.css`)
+
+- **Official Palette:** Midnight Black (`#030407`), Electric Cobalt Blue (`#1558C9` / `#1044A3`), and Acid Lime (`#D4FF24`) are standardized across `--lf-brand-*` and Tailwind v4 `@theme` variables (`--color-accent`, `--color-ink`, `--color-brand-black`, `--color-brand-lime`).
+- **Domain Layouts Updated:**
+  - `LandingPage.tsx`: Bilingual EN/TA hero, 6-step overview, 11 Virudhunagar town chips, serviceability checker, demonstration partner showcase, and customer FAQ accordion without unverified statistics.
+  - `BookParcelPage.tsx`: 6-step guided progress bar (`Service Area -> Sender Details -> Receiver Details -> Parcel Specs -> Courier & Quote -> Payment & Confirm`) with Virudhunagar default corridor (`Sivakasi -> Sattur`).
+  - `PublicTrackingPage.tsx`: Brand Cobalt UI, Virudhunagar tracking sample hint (`LF-VNR-1001`), SSE live milestone stream, and 9-stage customer progress bar.
+  - `Footer.tsx`: Accurate Virudhunagar service status, removed unverified compliance claims, and consistent support contact address (`support@logiflows.example`).

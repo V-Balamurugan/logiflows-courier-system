@@ -417,9 +417,39 @@ export const BookParcelPage: React.FC = () => {
     <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in duration-300">
       <PageHeader
         title="Create Consignment Booking — Doorstep & Map Pin"
-        badge="PHASE 15 • AUTO BRANCH & RAPIDO DISPATCH"
-        subtitle="Pin exact pickup/drop locations in Tamil Nadu, auto-select the nearest serviceable origin branch, and preview multi-alternative routes."
+        badge="VIRUDHUNAGAR PROTOTYPE • DOORSTEP PARCEL BOOKING"
+        subtitle="Pin your pickup and drop locations, auto-select the nearest serviceable origin branch, and preview verified multi-alternative routes."
       />
+
+      {/* 6-Step Guided Customer Booking Progress (§24) */}
+      <nav aria-label="Booking Steps" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+        {[
+          { num: 1, label: 'Service Area', active: Boolean(pickupCoords && dropCoords) },
+          { num: 2, label: 'Sender Details', active: formData.sender_address.trim().length >= 5 },
+          { num: 3, label: 'Receiver Details', active: formData.receiver_address.trim().length >= 5 },
+          { num: 4, label: 'Parcel Specs', active: parseFloat(formData.weight_kg) > 0 },
+          { num: 5, label: 'Courier & Quote', active: Boolean(quote || persistentQuotation) },
+          { num: 6, label: 'Payment & Confirm', active: Boolean(formData.payment_method_preference) },
+        ].map((step) => (
+          <div
+            key={step.num}
+            className={`px-3 py-2 rounded-xl border text-xs flex items-center gap-2 ${
+              step.active
+                ? 'bg-[#1558C9]/8 border-[#1558C9]/30 text-[#030407]'
+                : 'bg-[var(--surface)] border-[var(--border)] text-[var(--ink-muted)]'
+            }`}
+          >
+            <span
+              className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold shrink-0 ${
+                step.active ? 'bg-[#1558C9] text-white' : 'bg-[var(--surface-2)] text-[var(--ink-muted)]'
+              }`}
+            >
+              {step.num}
+            </span>
+            <span className="font-medium truncate">{step.label}</span>
+          </div>
+        ))}
+      </nav>
 
       {error && (
         <div className="p-3.5 rounded-xl bg-rose-50/80 border border-rose-300 flex items-center gap-3 text-xs text-rose-800">
@@ -456,7 +486,7 @@ export const BookParcelPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-mono font-bold text-[var(--ink)] uppercase tracking-wider flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-emerald-600" />
-                01. Interactive Tamil Nadu Map Pin Confirmation
+                01. Interactive Virudhunagar Pickup &amp; Drop Map Pin
               </h3>
               <div className="flex flex-wrap items-center gap-2">
                 <button

@@ -174,7 +174,7 @@ export const PublicTrackingPage: React.FC = () => {
               type="text"
               value={trackingNumber}
               onChange={(e) => setTrackingNumber(e.target.value)}
-              placeholder="e.g. LF-2026-BOM001"
+              placeholder="e.g. LF-VNR-1001"
               className="w-full pl-10 pr-4 py-2.5 bg-[var(--surface)] border border-[var(--border)] rounded-xl text-xs font-mono font-bold text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus:outline-hidden focus:border-[var(--accent)]"
               style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
             />
@@ -182,7 +182,7 @@ export const PublicTrackingPage: React.FC = () => {
           <button
             type="submit"
             disabled={loading}
-            className="px-5 py-2.5 rounded-xl bg-[#B76E43] hover:bg-[#9E5B33] text-white font-mono font-semibold text-xs transition-colors cursor-pointer"
+            className="px-5 py-2.5 rounded-xl bg-[#1558C9] hover:bg-[#1044A3] text-white font-mono font-semibold text-xs transition-colors cursor-pointer"
             style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
           >
             {loading ? 'Locating...' : 'Track'}

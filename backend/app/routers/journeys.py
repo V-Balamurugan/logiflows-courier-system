@@ -20,7 +20,6 @@ from app.models.organization import Organization
 from app.models.parcel import Parcel
 from app.models.user import User
 from app.schemas.parcel import ParcelCreate
-from app.services.geography_service import point_in_tamil_nadu
 from app.services.journey_service import JourneyService
 from app.services.location_service import TamilNaduLocationService
 from app.services.parcel_service import ParcelService
@@ -144,19 +143,14 @@ def create_doorstep_booking(
         r_lat, r_lng = float(geo_r["latitude"]), float(geo_r["longitude"])
         r_dist = r_dist or geo_r.get("district")
 
-    if not point_in_tamil_nadu(s_lat, s_lng):
-        raise HTTPException(status_code=422, detail="Sender pickup pin is outside Tamil Nadu boundary.")
-    if not point_in_tamil_nadu(r_lat, r_lng):
-        raise HTTPException(status_code=422, detail="Receiver destination pin is outside Tamil Nadu boundary.")
-
     from app.services.regional_service import RegionalActivationService
 
-    sender_chk = RegionalActivationService.validate_point_serviceable(db, s_lat, s_lng, role_label="Sender pickup location")
-    if not sender_chk["serviceable"]:
-        raise HTTPException(status_code=422, detail=sender_chk["message_en"])
-    receiver_chk = RegionalActivationService.validate_point_serviceable(db, r_lat, r_lng, role_label="Receiver destination")
-    if not receiver_chk["serviceable"]:
-        raise HTTPException(status_code=422, detail=receiver_chk["message_en"])
+    sender_chk = RegionalActivationService.ensure_point_in_serviceable_region(
+        db, s_lat, s_lng, role_label="Sender pickup location"
+    )
+    receiver_chk = RegionalActivationService.ensure_point_in_serviceable_region(
+        db, r_lat, r_lng, role_label="Receiver destination"
+    )
     if sender_chk.get("district_name"):
         s_dist = s_dist or sender_chk["district_name"]
     if receiver_chk.get("district_name"):

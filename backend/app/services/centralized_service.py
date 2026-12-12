@@ -125,6 +125,12 @@ class CentralizedService:
         if actor.role in {UserRole.BRANCH_MANAGER, UserRole.DELIVERY_AGENT} and actor.branch_id:
             br_q = br_q.filter(Branch.id == actor.branch_id)
 
+        from app.services.regional_service import RegionalActivationService
+
+        region_pol = RegionalActivationService.get_effective_policy(db)
+        active_district_set = {d.strip().upper() for d in region_pol.get("active_districts", [])}
+        allow_all_districts = "ALL" in active_district_set or not region_pol.get("enforcement_enabled", False)
+
         # Count branches per district across all authorized facilities
         dist_counts = (
             br_q.with_entities(Branch.district, Branch.is_hub, func.count(Branch.id))
@@ -132,13 +138,27 @@ class CentralizedService:
             .all()
         )
         district_map: Dict[str, Dict[str, Any]] = {
-            d: {"name": d, "branch_count": 0, "hub_count": 0} for d in ALL_38_TN_DISTRICTS
+            d: {
+                "name": d,
+                "branch_count": 0,
+                "hub_count": 0,
+                "is_active": allow_all_districts or (d.strip().upper() in active_district_set),
+            }
+            for d in ALL_38_TN_DISTRICTS
         }
         for d_name, is_hub, cnt in dist_counts:
             if not d_name:
                 continue
             key = d_name.strip()
-            entry = district_map.setdefault(key, {"name": key, "branch_count": 0, "hub_count": 0})
+            entry = district_map.setdefault(
+                key,
+                {
+                    "name": key,
+                    "branch_count": 0,
+                    "hub_count": 0,
+                    "is_active": allow_all_districts or (key.upper() in active_district_set),
+                },
+            )
             if is_hub:
                 entry["hub_count"] += int(cnt)
             else:
@@ -176,6 +196,9 @@ class CentralizedService:
 
         return {
             "total_companies": total_orgs,
+            "deployment_profile": region_pol.get("deployment_profile", "virudhunagar_prototype"),
+            "active_districts": region_pol.get("active_districts", ["VIRUDHUNAGAR"]),
+            "workflow_mode": region_pol.get("workflow_mode", "manual"),
             "companies": [
                 {
                     "id": o.id,
@@ -187,7 +210,10 @@ class CentralizedService:
                 }
                 for o in orgs
             ],
-            "districts": [district_map[k] for k in sorted(district_map.keys())],
+            "districts": sorted(
+                district_map.values(),
+                key=lambda d: (0 if d.get("is_active") else 1, d["name"]),
+            ),
             "cities": cities,
             "hubs": [
                 {

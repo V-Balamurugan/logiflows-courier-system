@@ -1,0 +1,58 @@
+/* LogiFlows Global Limited — Centralized Design System Tokens (Phase 18.2)
+ * Palette: Midnight Black (#030407), Electric Cobalt Blue (#1558C9), Acid Lime (#D4FF24)
+ * Paired with accessible neutral editorial light & crisp dark surface roles.
+ */
+
+:root {
+  /* Official Brand Tokens */
+  --lf-brand-black: #030407;
+  --lf-brand-cobalt: #1558C9;
+  --lf-brand-cobalt-hover: #1044A3;
+  --lf-brand-lime: #D4FF24;
+  --lf-brand-lime-ink: #030407;
+
+  /* Light Mode Surface & Text Tokens */
+  --lf-paper: #FAF9F6;
+  --lf-paper-muted: #F1F5F9;
+  --lf-surface: #FFFFFF;
+  --lf-surface-subtle: #F8FAFC;
+  --lf-ink: #030407;
+  --lf-ink-secondary: #334155;
+  --lf-ink-muted: #475569;
+  --lf-border: #E2E8F0;
+  --lf-border-strong: #CBD5E1;
+
+  /* Semantic Logistics Status Tokens */
+  --lf-status-booked-bg: #EFF6FF;
+  --lf-status-booked-fg: #1558C9;
+  --lf-status-transit-bg: #EEF2FF;
+  --lf-status-transit-fg: #3730A3;
+  --lf-status-success-bg: #ECFDF5;
+  --lf-status-success-fg: #047857;
+  --lf-status-warn-bg: #FFFBEB;
+  --lf-status-warn-fg: #B45309;
+  --lf-status-danger-bg: #FEF2F2;
+  --lf-status-danger-fg: #B91C1C;
+
+  /* Typography & Radii */
+  --lf-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --lf-font-mono: "JetBrains Mono", "Fira Code", monospace;
+  --lf-radius-card: 12px;
+  --lf-radius-control: 10px;
+  --lf-radius-pill: 9999px;
+
+  /* Motion */
+  --lf-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dark {
+  --lf-paper: #030407;
+  --lf-paper-muted: #0B101B;
+  --lf-surface: #0F172A;
+  --lf-surface-subtle: #111827;
+  --lf-ink: #F8FAFC;
+  --lf-ink-secondary: #CBD5E1;
+  --lf-ink-muted: #94A3B8;
+  --lf-border: #1E293B;
+  --lf-border-strong: #334155;
+}

@@ -35,3 +35,12 @@ Audited all source, Compose, CI, environment templates, and documentation files 
 - PostgreSQL (`5432`), Redis (`6379`), worker, Prometheus/Grafana monitoring ports, and n8n (`5678`) are never exposed publicly in `docker-compose.prod.yml`.
 - Only Nginx `reverse-proxy` exposes ports `80` (ACME + `301` HTTPS redirect) and `443` (TLS 1.2/1.3, HSTS, CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`).
 - Non-root `appuser` inside backend Dockerfile container; multi-stage minimal frontend Nginx container; zero source bind mounts in production.
+
+---
+
+## 5. Phase 18.2 FastAPI Application Middleware & Privacy Hardening (`backend/app/main.py`)
+
+- **HTTP Security Headers Middleware:** Every API response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(self), geolocation=(self), microphone=()`, `Cross-Origin-Opener-Policy: same-origin`, `X-Request-Id`, plus HSTS (`Strict-Transport-Security`) when `ENVIRONMENT=production`.
+- **Sensitive Cache Prevention:** Responses under `/api/v1/auth`, `/api/v1/finance`, `/api/v1/payments`, `/api/v1/invoices`, `/api/v1/quotations`, `/api/v1/refunds`, and `/api/v1/settlements` enforce `Cache-Control: no-store`.
+- **Non-Leaky Exception Handler:** Unhandled application errors return sanitized JSON (`detail` + `request_id`) without leaking Python stack traces, SQL strings, or configuration secrets.
+- **Shared Geospatial Serviceability Guard:** `RegionalActivationService.ensure_point_in_serviceable_region` unifies Tamil Nadu bounds and active district polygon checks cleanly across booking, journey, and presence endpoints.
