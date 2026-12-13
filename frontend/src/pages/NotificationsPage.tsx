@@ -11,6 +11,7 @@ import {
   Settings2,
 } from 'lucide-react';
 import { notificationsApi } from '../api';
+import { requestAndRegisterPushToken } from '../services/pushNotifications';
 import { useAuth } from '../contexts/AuthContext';
 import { useCompany } from '../contexts/CompanyContext';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -439,13 +440,32 @@ export const NotificationsPage: React.FC = () => {
             ))}
           </div>
 
-          <button
-            type="submit"
-            disabled={savingPrefs}
-            className="px-4 py-2.5 rounded-lg bg-[#1558C9] text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50 cursor-pointer min-h-[42px]"
-          >
-            {savingPrefs ? 'Saving...' : 'Save Preferences'}
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={async () => {
+                setBanner(null);
+                setError(null);
+                const res = await requestAndRegisterPushToken('LogiFlows Web Browser');
+                if (res.token) {
+                  setPrefs((p) => ({ ...p, web_push_enabled: true }));
+                  setBanner('Browser Firebase Cloud Messaging (FCM) push notifications registered.');
+                } else {
+                  setBanner(res.error || 'Push notifications remain in-app only in this browser context.');
+                }
+              }}
+              className="px-3.5 py-2.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-800 cursor-pointer min-h-[42px]"
+            >
+              Register FCM Web Push Device
+            </button>
+            <button
+              type="submit"
+              disabled={savingPrefs}
+              className="px-4 py-2.5 rounded-lg bg-[#1558C9] text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50 cursor-pointer min-h-[42px]"
+            >
+              {savingPrefs ? 'Saving...' : 'Save Preferences'}
+            </button>
+          </div>
         </form>
       )}
 

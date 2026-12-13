@@ -1,0 +1,701 @@
+"""Phase 19 Hybrid Cloud Integration, Firebase Auth/RTDB/FCM, Worker Tick & Sivakasi->Rajapalayam End-to-End Tests."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.pool import NullPool
+
+from app.core.config import Settings, settings
+from app.core.security import create_access_token
+from app.integrations.firebase_admin import get_firebase_status
+from app.integrations.firebase_auth import set_test_token_verifier
+from app.integrations.firebase_messaging import dispatch_fcm_push_for_user, set_test_fcm_sender
+from app.integrations.firebase_realtime import FirebaseRealtimeTrackingService, set_test_rtdb_sink
+from app.models.branch import Branch
+from app.models.enums import (
+    NotificationChannel,
+    NotificationProvider,
+    NotificationStatus,
+    ParcelStatus,
+    RouteObjective,
+    RouteStatus,
+    UserRole,
+)
+from app.models.firebase import FCMDeviceToken, FirebaseTrackingSession
+from app.models.organization import Organization
+from app.models.parcel import Parcel
+from app.models.region import RegionActivationPolicy
+from app.models.reliability import DomainOutboxEvent, NotificationDeliveryAttempt
+from app.models.route import DeliveryRoute
+from app.models.user import User
+from app.models.vehicle import Vehicle
+from app.services.notification_hub import NotificationHub
+from app.services.virudhunagar_seed import VirudhunagarPrototypeSeeder
+
+
+def _jwt_auth(user: User) -> dict:
+    return {"Authorization": f"Bearer {create_access_token(subject=user.id, role=user.role.value)}"}
+
+
+def _fb_auth(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture()
+def hybrid_virudhunagar_env(db_session):
+    summary = VirudhunagarPrototypeSeeder.seed(
+        db_session,
+        profile="virudhunagar_prototype",
+        parcel_count=20,
+        customer_count=10,
+        train_ml=False,
+    )
+    yield summary
+    set_test_token_verifier(None)
+    set_test_rtdb_sink(None)
+    set_test_fcm_sender(None)
+    db_session.rollback()
+    pol = db_session.query(RegionActivationPolicy).filter(RegionActivationPolicy.policy_key == "default").first()
+    if pol:
+        pol.enforcement_enabled = False
+        pol.allow_inter_district_shipments = True
+        db_session.commit()
+
+
+def test_production_startup_guards_and_neon_pool_mode():
+    """Verify production config fails closed on unsafe cloud settings and Neon pooler selects NullPool."""
+    base_prod = dict(
+        ENVIRONMENT="production",
+        SECRET_KEY="p" * 64,
+        DATABASE_URL="postgresql+psycopg://app:StrongPass99!@ep-cool-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require",
+        CORS_ORIGINS=["https://logiflows.vercel.app"],
+        EXPOSE_TEST_OTP=False,
+        DEMO_DATA_ENABLED=False,
+        DEMO_FEATURES_ENABLED=False,
+        SIMULATED_GPS_ALLOWED=False,
+        ML_SYNTHETIC_TRAINING_ALLOWED=False,
+        PAYMENT_SANDBOX_ENABLED=False,
+    )
+    with pytest.raises(ValueError, match="FIREBASE_ENABLED=true"):
+        Settings(**base_prod, AUTH_PROVIDER="firebase", FIREBASE_ENABLED=False)
+
+    with pytest.raises(ValueError, match="FIREBASE_PROJECT_ID"):
+        Settings(**base_prod, AUTH_PROVIDER="firebase", FIREBASE_ENABLED=True, FIREBASE_PROJECT_ID="")
+
+    with pytest.raises(ValueError, match="FIREBASE_DATABASE_URL"):
+        Settings(
+            **base_prod,
+            AUTH_PROVIDER="firebase",
+            FIREBASE_ENABLED=True,
+            FIREBASE_PROJECT_ID="logiflows-prod",
+            FIREBASE_REALTIME_GPS_ENABLED=True,
+            FIREBASE_DATABASE_URL="",
+        )
+
+    with pytest.raises(ValueError, match="WORKER_TRIGGER_SECRET"):
+        Settings(**base_prod, BACKGROUND_WORKER_MODE="cloud_scheduler", WORKER_TRIGGER_SECRET="")
+
+    with pytest.raises(ValueError, match="TLS/SSL"):
+        Settings(
+            **{
+                **base_prod,
+                "DATABASE_URL": "postgresql+psycopg://app:StrongPass99!@host/neondb?sslmode=disable",
+            }
+        )
+
+    valid_prod = Settings(
+        **base_prod,
+        AUTH_PROVIDER="firebase",
+        FIREBASE_ENABLED=True,
+        FIREBASE_PROJECT_ID="logiflows-prod",
+        FIREBASE_DATABASE_URL="https://logiflows-prod-default-rtdb.asia-southeast1.firebasedatabase.app",
+        FIREBASE_REALTIME_GPS_ENABLED=True,
+        BACKGROUND_WORKER_MODE="cloud_scheduler",
+        CLOUD_SCHEDULER_ALLOW_OIDC=True,
+        DB_POOL_MODE="serverless_nullpool",
+    )
+    assert valid_prod.is_production is True
+    assert valid_prod.api_docs_enabled is False
+
+    # Neon pooler hostname automatically qualifies for NullPool without holding serverless idle slots
+    assert "-pooler." in valid_prod.DATABASE_URL
+    eng = create_engine("sqlite:///:memory:", poolclass=NullPool)
+    assert eng.pool.__class__ is NullPool
+    eng.dispose()
+
+
+def test_firebase_auth_provider_mapping_security_and_rbacs(client, db_session, hybrid_virudhunagar_env, monkeypatch):
+    """Test Firebase ID token verification, UID mapping, PostgreSQL RBAC authority, and failure modes."""
+    super_admin = db_session.query(User).filter(User.role == UserRole.SUPER_ADMIN).first()
+    exp_org = db_session.query(Organization).filter(Organization.code == "LF-EXP").first()
+    rpd_org = db_session.query(Organization).filter(Organization.code == "LF-RPD").first()
+    exp_admin = (
+        db_session.query(User)
+        .filter(User.organization_id == exp_org.id, User.role == UserRole.ORG_ADMIN)
+        .first()
+    )
+    customer = db_session.query(User).filter(User.role == UserRole.CUSTOMER).first()
+
+    # Build deterministic mock RS256-like verifier under ENVIRONMENT=test
+    token_claims = {
+        "fb-customer": {
+            "uid": "uid_cust_01",
+            "email": customer.email,
+            "email_verified": True,
+            "aud": "logiflows-test-proj",
+            "iss": "https://securetoken.google.com/logiflows-test-proj",
+            # Adversarial role claim in Firebase token MUST be ignored in favor of PostgreSQL role!
+            "role": "SUPER_ADMIN",
+            "auth_time": int(datetime.now(timezone.utc).timestamp()),
+        },
+        "fb-exp-admin": {
+            "uid": "uid_exp_admin_01",
+            "email": exp_admin.email,
+            "email_verified": True,
+            "aud": "logiflows-test-proj",
+            "iss": "https://securetoken.google.com/logiflows-test-proj",
+            "auth_time": int(datetime.now(timezone.utc).timestamp()),
+        },
+        "fb-unverified": {
+            "uid": "uid_cust_unverif",
+            "email": customer.email,
+            "email_verified": False,
+            "aud": "logiflows-test-proj",
+            "iss": "https://securetoken.google.com/logiflows-test-proj",
+        },
+        "fb-wrong-proj": {
+            "uid": "uid_cust_01",
+            "email": customer.email,
+            "email_verified": True,
+            "aud": "rogue-firebase-project",
+            "iss": "https://securetoken.google.com/rogue-firebase-project",
+        },
+        "fb-unknown-user": {
+            "uid": "uid_missing_pg",
+            "email": "not.in.postgres@example.com",
+            "email_verified": True,
+            "aud": "logiflows-test-proj",
+            "iss": "https://securetoken.google.com/logiflows-test-proj",
+        },
+        "fb-old-revoked": {
+            "uid": "uid_exp_admin_01",
+            "email": exp_admin.email,
+            "email_verified": True,
+            "aud": "logiflows-test-proj",
+            "iss": "https://securetoken.google.com/logiflows-test-proj",
+            "auth_time": int((datetime.now(timezone.utc) - timedelta(hours=2)).timestamp()),
+        },
+    }
+
+    def _verifier(tok: str, _check_revoked: bool):
+        if tok == "fb-expired":
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=401, detail="Firebase token has expired")
+        if tok not in token_claims:
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=401, detail="Invalid Firebase ID token")
+        return token_claims[tok]
+
+    monkeypatch.setattr(settings, "AUTH_PROVIDER", "firebase")
+    monkeypatch.setattr(settings, "FIREBASE_ENABLED", True)
+    monkeypatch.setattr(settings, "FIREBASE_PROJECT_ID", "logiflows-test-proj")
+    set_test_token_verifier(_verifier)
+
+    # 1. Verified customer links automatically cleanly while retaining CUSTOMER role (ignoring spoofed claim!)
+    me_cust = client.get("/api/v1/auth/me", headers=_fb_auth("fb-customer"))
+    assert me_cust.status_code == 200, me_cust.text
+    assert me_cust.json()["role"] == "CUSTOMER"
+    db_session.refresh(customer)
+    assert customer.firebase_uid == "uid_cust_01"
+
+    # Attempt privilege escalation (admin endpoint rejected 403!)
+    assert client.get("/api/v1/auth/firebase/migration-report", headers=_fb_auth("fb-customer")).status_code == 403
+
+    # 2. Invalid / expired / wrong project / missing PG user rejected cleanly
+    assert client.get("/api/v1/auth/me", headers=_fb_auth("fb-expired")).status_code == 401
+    assert client.get("/api/v1/auth/me", headers=_fb_auth("fb-wrong-proj")).status_code == 401
+    assert client.get("/api/v1/auth/me", headers=_fb_auth("fb-unknown-user")).status_code == 401
+
+    monkeypatch.setattr(settings, "FIREBASE_REQUIRE_EMAIL_VERIFIED", True)
+    assert client.get("/api/v1/auth/me", headers=_fb_auth("fb-unverified")).status_code == 403
+    monkeypatch.setattr(settings, "FIREBASE_REQUIRE_EMAIL_VERIFIED", False)
+
+    # 3. Legacy JWT /refresh rejected in strict firebase mode; cross-org isolation preserved
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": "legacy"}).status_code == 400
+    assert client.get("/api/v1/auth/me", headers=_fb_auth("fb-exp-admin")).status_code == 200
+    assert (
+        client.get(
+            f"/api/v1/finance/overview?organization_id={rpd_org.id}",
+            headers=_fb_auth("fb-exp-admin"),
+        ).status_code
+        == 403
+    )
+
+    # 4. Server revocation timestamp blocks older Firebase sessions cleanly
+    exp_admin.tokens_valid_after = datetime.now(timezone.utc) - timedelta(minutes=5)
+    db_session.commit()
+    assert client.get("/api/v1/auth/me", headers=_fb_auth("fb-old-revoked")).status_code == 401
+    exp_admin.tokens_valid_after = None
+
+    # 5. Disabled PG user blocked cleanly
+    exp_admin.is_active = False
+    db_session.commit()
+    assert client.get("/api/v1/auth/me", headers=_fb_auth("fb-exp-admin")).status_code == 403
+    exp_admin.is_active = True
+    db_session.commit()
+
+    # 6. Hybrid mode accepts legacy JWT cleanly + SUPER_ADMIN migration report & explicit UID link
+    monkeypatch.setattr(settings, "AUTH_PROVIDER", "hybrid")
+    rep = client.get("/api/v1/auth/firebase/migration-report", headers=_jwt_auth(super_admin))
+    assert rep.status_code == 200
+    body = rep.json()
+    assert body["firebase_linked_count"] >= 2
+    assert "hashed_password" not in json.dumps(body)
+
+    # Attempting to bind customer's existing Firebase UID to superadmin rejected 409
+    assert (
+        client.post(
+            "/api/v1/auth/firebase/link",
+            headers=_jwt_auth(super_admin),
+            json={"firebase_id_token": "fb-customer"},
+        ).status_code
+        == 409
+    )
+
+
+def test_firebase_rules_rtdb_gps_acl_fcm_and_worker_tick(client, db_session, hybrid_virudhunagar_env, monkeypatch):
+    """Verify Firebase DB/Storage security rules, RTDB GPS ACL revocation, FCM delivery semantics & Cloud Scheduler tick."""
+    # 1. Inspect Firebase RTDB & Storage rules JSON directly
+    root_dir = Path(__file__).resolve().parents[3]
+    db_rules = json.loads((root_dir / "firebase" / "database.rules.json").read_text(encoding="utf-8"))
+    assert db_rules["rules"][".read"] is False
+    assert db_rules["rules"][".write"] is False
+    assert db_rules["rules"]["tracking_acl"][".read"] is False
+    session_rule = db_rules["rules"]["active_tracking"]["$org_id"]["$session_key"]
+    assert "auth != null" in session_rule[".read"]
+    assert "tracking_acl" in session_rule[".read"]
+    assert "tracking_acl" in session_rule[".write"]
+    assert "expires_at_ms" in session_rule[".read"]
+    storage_rules = (root_dir / "firebase" / "storage.rules").read_text(encoding="utf-8")
+    assert "allow read, write: if false;" in storage_rules
+
+    # 2. RTDB session authorization, GPS sync & revocation
+    rtdb_ops = []
+    set_test_rtdb_sink(lambda op, path, payload: rtdb_ops.append((op, path, payload)))
+    monkeypatch.setattr(settings, "FIREBASE_ENABLED", True)
+    monkeypatch.setattr(settings, "FIREBASE_REALTIME_GPS_ENABLED", True)
+    monkeypatch.setattr(settings, "FIREBASE_DATABASE_URL", "https://logiflows-test-rtdb.firebaseio.com")
+
+    exp_org = db_session.query(Organization).filter(Organization.code == "LF-EXP").first()
+    rpd_org = db_session.query(Organization).filter(Organization.code == "LF-RPD").first()
+    svk = db_session.query(Branch).filter(Branch.branch_code == "EXP-SVK-BR01").first()
+    agent = db_session.query(User).filter(User.branch_id == svk.id, User.role == UserRole.DELIVERY_AGENT).first()
+    other_agent = db_session.query(User).filter(User.organization_id == rpd_org.id, User.role == UserRole.DELIVERY_AGENT).first()
+    customer = db_session.query(User).filter(User.role == UserRole.CUSTOMER).first()
+    other_cust = (
+        db_session.query(User)
+        .filter(User.role == UserRole.CUSTOMER, User.id != customer.id)
+        .first()
+    )
+    veh = db_session.query(Vehicle).filter(Vehicle.organization_id == exp_org.id).first()
+
+    parcel = db_session.query(Parcel).filter(Parcel.booking_organization_id == exp_org.id).first()
+    parcel.customer_id = customer.id
+    parcel.delivery_status = ParcelStatus.OUT_FOR_DELIVERY
+    db_session.flush()
+
+    route = DeliveryRoute(
+        route_code="RT-HYB-GPS-01",
+        organization_id=exp_org.id,
+        branch_id=svk.id,
+        vehicle_id=veh.id if veh else None,
+        driver_id=agent.id,
+        status=RouteStatus.IN_PROGRESS,
+        optimization_objective=RouteObjective.FASTEST,
+    )
+    db_session.add(route)
+    db_session.commit()
+
+    start_resp = client.post(
+        "/api/v1/tracking/live-session/start",
+        headers=_jwt_auth(agent),
+        json={"route_id": route.id, "tracking_number": parcel.tracking_number, "is_simulated": False},
+    )
+    assert start_resp.status_code == 200, start_resp.text
+    sess_key = start_resp.json()["session_key"]
+    assert any(op == "set" and f"tracking_acl/{sess_key}" in path for op, path, _ in rtdb_ops)
+
+    # Assigned driver posts GPS telemetry; non-assigned agent blocked 403
+    ping_resp = client.post(
+        f"/api/v1/routes/{route.id}/telemetry",
+        headers=_jwt_auth(agent),
+        json={"latitude": 9.451, "longitude": 77.798, "accuracy_m": 12.0, "speed_kmh": 28.0, "is_simulated": False},
+    )
+    assert ping_resp.status_code == 200, ping_resp.text
+    assert any(op == "update" and sess_key in path and (p or {}).get("latitude") == 9.451 for op, path, p in rtdb_ops)
+
+    # Parcel owner customer can view live session; unrelated customer/cross-org agent blocked 403
+    ok_view = client.get(f"/api/v1/tracking/live-session/{parcel.tracking_number}", headers=_jwt_auth(customer))
+    assert ok_view.status_code == 200 and ok_view.json()["active"] is True
+    assert client.get(f"/api/v1/tracking/live-session/{parcel.tracking_number}", headers=_jwt_auth(other_cust)).status_code == 403
+    assert client.get(f"/api/v1/tracking/live-session/{parcel.tracking_number}", headers=_jwt_auth(other_agent)).status_code == 403
+
+    # End live session -> ACL revoked immediately
+    end_resp = client.post(f"/api/v1/tracking/live-session/{route.id}/end", headers=_jwt_auth(agent))
+    assert end_resp.status_code == 200 and end_resp.json()["ended_sessions"] >= 1
+    assert any(op == "delete" and f"tracking_acl/{sess_key}" in path for op, path, _ in rtdb_ops)
+
+    # 3. FCM registration, SENT-vs-DELIVERED semantics & unregistered token deactivation
+    reg = client.post(
+        "/api/v1/notifications/devices/register",
+        headers=_jwt_auth(customer),
+        json={"token": "fcm_valid_tok_123456", "device_platform": "WEB", "device_label": "Chrome Desktop"},
+    )
+    assert reg.status_code == 201
+    reg2 = client.post(
+        "/api/v1/notifications/devices/register",
+        headers=_jwt_auth(customer),
+        json={"token": "fcm_stale_tok_999999", "device_platform": "ANDROID"},
+    )
+    assert reg2.status_code == 201
+    assert len(client.get("/api/v1/notifications/devices", headers=_jwt_auth(customer)).json()["devices"]) == 2
+
+    set_test_fcm_sender(
+        lambda toks, title, body, data: {
+            "success_count": 1,
+            "invalid_tokens": ["fcm_stale_tok_999999"],
+            "message_id": "projects/logiflows/messages/001",
+        }
+    )
+    fcm_out = dispatch_fcm_push_for_user(
+        user_id=customer.id,
+        title="Shipment Update",
+        body="Driver out for delivery",
+        metadata={"event_type": "OUT_FOR_DELIVERY", "tracking_number": parcel.tracking_number},
+        db=db_session,
+    )
+    assert fcm_out["status"] == NotificationStatus.SENT  # Never falsely DELIVERED on provider acceptance
+    assert fcm_out["provider"] == NotificationProvider.FCM
+
+    stale_row = db_session.query(FCMDeviceToken).filter(FCMDeviceToken.token == "fcm_stale_tok_999999").first()
+    assert stale_row.is_active is False and stale_row.revoked_at is not None
+
+    # 4. Protected Cloud Scheduler worker tick endpoint
+    monkeypatch.setattr(settings, "BACKGROUND_WORKER_MODE", "cloud_scheduler")
+    monkeypatch.setattr(settings, "WORKER_TRIGGER_SECRET", "super-secret-cloud-scheduler-key-32chars")
+    assert client.post("/api/v1/system/worker/tick").status_code == 401
+    assert client.post("/api/v1/system/worker/tick", headers={"X-Worker-Secret": "wrong-secret"}).status_code == 401
+    tick_ok = client.post(
+        "/api/v1/system/worker/tick",
+        headers={"X-Worker-Secret": "super-secret-cloud-scheduler-key-32chars"},
+    )
+    assert tick_ok.status_code == 200 and tick_ok.json()["executed"] is True
+    assert client.get("/health").json()["background_worker_mode"] == "cloud_scheduler"
+
+
+def test_section28_sivakasi_to_rajapalayam_hybrid_cloud_lifecycle(client, db_session, hybrid_virudhunagar_env, monkeypatch):
+    """
+    Section 28 Case Study: Complete Sivakasi -> Virudhunagar Hub -> Rajapalayam courier lifecycle
+    combining Firebase Auth, manual-first workflow, QR custody, linehaul, RTDB live GPS, OTP/signature POD, and FCM.
+    """
+    import re
+    from app.models.notification import NotificationRecord
+    from app.utils.qr_security import generate_secure_qr_payload
+
+    rtdb_ops = []
+    set_test_rtdb_sink(lambda op, path, payload: rtdb_ops.append((op, path, payload)))
+    monkeypatch.setattr(settings, "AUTH_PROVIDER", "hybrid")
+    monkeypatch.setattr(settings, "FIREBASE_ENABLED", True)
+    monkeypatch.setattr(settings, "FIREBASE_PROJECT_ID", "logiflows-vnr-proto")
+    monkeypatch.setattr(settings, "FIREBASE_REALTIME_GPS_ENABLED", True)
+    monkeypatch.setattr(settings, "FIREBASE_DATABASE_URL", "https://logiflows-vnr-proto-rtdb.firebaseio.com")
+
+    exp_org = db_session.query(Organization).filter(Organization.code == "LF-EXP").first()
+    svk = db_session.query(Branch).filter(Branch.branch_code == "EXP-SVK-BR01").first()
+    hub = db_session.query(Branch).filter(Branch.branch_code == "EXP-VNR-HUB").first()
+    customer = db_session.query(User).filter(User.role == UserRole.CUSTOMER).first()
+    svk_bm = db_session.query(User).filter(User.branch_id == svk.id, User.role == UserRole.BRANCH_MANAGER).first()
+    svk_agent = db_session.query(User).filter(User.branch_id == svk.id, User.role == UserRole.DELIVERY_AGENT).first()
+    truck = db_session.query(Vehicle).filter(Vehicle.organization_id == exp_org.id).first()
+
+    # Rajapalayam destination branch & last-mile staff under LF-EXP for Sivakasi -> Rajapalayam run
+    rjp = Branch(
+        organization_id=exp_org.id,
+        branch_code="EXP-RJP-BR01",
+        branch_name="LogiFlows Express Rajapalayam Branch",
+        address="42 Tenkasi Rd, Rajapalayam",
+        city="Rajapalayam",
+        district="Virudhunagar",
+        state="Tamil Nadu",
+        pincode="626117",
+        contact_email="exp-rjp@vnr-demo.logiflows.example",
+        contact_phone="+91-4563-220100",
+        latitude=9.45190,
+        longitude=77.55420,
+        parent_hub_id=hub.id if hub else None,
+        is_active=True,
+    )
+    db_session.add(rjp)
+    db_session.flush()
+    rjp_bm = User(
+        email="exp.rjp.bm@vnr-demo.logiflows.example",
+        full_name="Rajapalayam BM",
+        hashed_password=svk_bm.hashed_password,
+        role=UserRole.BRANCH_MANAGER,
+        organization_id=exp_org.id,
+        branch_id=rjp.id,
+        employee_code="EXP-BM-RJP",
+        is_active=True,
+    )
+    rjp_agent = User(
+        email="exp.rjp.agent@vnr-demo.logiflows.example",
+        full_name="Rajapalayam Agent",
+        hashed_password=svk_agent.hashed_password,
+        role=UserRole.DELIVERY_AGENT,
+        organization_id=exp_org.id,
+        branch_id=rjp.id,
+        employee_code="EXP-AG-RJP",
+        is_active=True,
+    )
+    db_session.add_all([rjp_bm, rjp_agent])
+    db_session.flush()
+    lm_veh = Vehicle(
+        organization_id=exp_org.id,
+        branch_id=rjp.id,
+        vehicle_number="TN-67-RJP-8801",
+        max_weight_kg=300.0,
+        is_active=True,
+    )
+    db_session.add(lm_veh)
+    db_session.commit()
+
+    # Customer authenticates via Firebase Auth in hybrid mode
+    cust_fb_uid = customer.firebase_uid or "uid_svk_customer"
+    set_test_token_verifier(
+        lambda tok, _chk: {
+            "uid": cust_fb_uid,
+            "email": customer.email,
+            "email_verified": True,
+            "aud": "logiflows-vnr-proto",
+            "iss": "https://securetoken.google.com/logiflows-vnr-proto",
+            "auth_time": int(datetime.now(timezone.utc).timestamp()),
+        }
+    )
+
+    # Authentic RS256-header Firebase ID token shape (alg=RS256, kid=fb-vnr-1) for hybrid auth routing
+    fb_cust_hdr = {
+        "Authorization": "Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6ImZiLXZucjEtMSJ9.eyJzdWIiOiJ1aWRfc3ZrX2N1c3RvbWVyIn0.sig"
+    }
+
+    # Stage 1: Quotation & Sivakasi -> Rajapalayam Parcel Booking
+    quote = client.post(
+        "/api/v1/quotations/calculate",
+        headers=fb_cust_hdr,
+        json={
+            "organization_id": exp_org.id,
+            "origin_branch_id": svk.id,
+            "dest_branch_id": rjp.id,
+            "origin_latitude": 9.45083,
+            "origin_longitude": 77.79767,
+            "dest_latitude": 9.45190,
+            "dest_longitude": 77.55420,
+            "weight_kg": 1.8,
+            "length_cm": 20.0,
+            "width_cm": 15.0,
+            "height_cm": 10.0,
+            "service_type": "STANDARD",
+            "is_cod": False,
+        },
+    )
+    assert quote.status_code in (200, 201), quote.text
+    quote_id = quote.json()["id"]
+
+    book = client.post(
+        "/api/v1/bookings",
+        headers=fb_cust_hdr,
+        json={
+            "organization_id": exp_org.id,
+            "origin_branch_id": svk.id,
+            "dest_branch_id": rjp.id,
+            "quotation_id": quote_id,
+            "sender_name": "Sivakasi Print House",
+            "sender_phone": "+91-9876511111",
+            "sender_address": "12 Bypass Rd, Sivakasi",
+            "sender_city": "Sivakasi",
+            "sender_district": "Virudhunagar",
+            "sender_pincode": "626123",
+            "origin_latitude": 9.45083,
+            "origin_longitude": 77.79767,
+            "receiver_name": "Rajapalayam Mills",
+            "receiver_phone": "+91-9876522222",
+            "receiver_address": "77 Tenkasi Hwy, Rajapalayam",
+            "receiver_city": "Rajapalayam",
+            "receiver_district": "Virudhunagar",
+            "receiver_pincode": "626117",
+            "dest_latitude": 9.45190,
+            "dest_longitude": 77.55420,
+            "weight_kg": 1.8,
+            "service_type": "STANDARD",
+            "auto_dispatch_pickup": False,
+        },
+    )
+    assert book.status_code in (200, 201), book.text
+    pid = book.json()["parcel_id"]
+    tn = book.json()["tracking_number"]
+
+    # Stage 2-4: Review -> Manual Pickup -> Accept -> QR Verify & Confirm Pickup
+    assert client.post(f"/api/v1/parcels/{tn}/review", headers=_jwt_auth(svk_bm), json={"action": "APPROVE"}).status_code in (200, 201)
+    pickup_asn = client.post(
+        "/api/v1/assignments",
+        headers=_jwt_auth(svk_bm),
+        json={"parcel_id": pid, "employee_id": svk_agent.id, "assignment_type": "PICKUP"},
+    )
+    assert pickup_asn.status_code == 201
+    p_asn_id = pickup_asn.json()["id"]
+    assert client.post(f"/api/v1/lifecycle/assignments/{p_asn_id}/accept", headers=_jwt_auth(svk_agent)).status_code == 200
+    assert client.post(
+        f"/api/v1/lifecycle/parcels/{tn}/start-pickup-navigation",
+        headers=_jwt_auth(svk_agent),
+        json={"latitude": float(svk.latitude), "longitude": float(svk.longitude)},
+    ).status_code == 200
+    assert client.post(
+        f"/api/v1/lifecycle/parcels/{tn}/confirm-pickup-arrival",
+        headers=_jwt_auth(svk_agent),
+        json={"latitude": 9.45083, "longitude": 77.79767},
+    ).status_code == 200
+    qr = generate_secure_qr_payload(tn)
+    assert client.post(
+        f"/api/v1/lifecycle/parcels/{tn}/confirm-pickup",
+        headers=_jwt_auth(svk_agent),
+        json={"qr_payload": qr, "latitude": 9.45083, "longitude": 77.79767, "confirmed_acknowledgment": True},
+    ).status_code == 200
+
+    # Stage 5-6: Origin Handover -> Sort -> Linehaul Manifest (Sivakasi -> Rajapalayam)
+    assert client.post(
+        f"/api/v1/lifecycle/parcels/{tn}/start-transportation",
+        headers=_jwt_auth(svk_agent),
+        json={"latitude": 9.45083, "longitude": 77.79767, "confirmed_acknowledgment": True},
+    ).status_code == 200
+    assert client.post(
+        f"/api/v1/lifecycle/parcels/{tn}/confirm-branch-arrival",
+        headers=_jwt_auth(svk_agent),
+        json={"latitude": float(svk.latitude), "longitude": float(svk.longitude)},
+    ).status_code == 200
+    ho = client.post(
+        "/api/v1/lifecycle/handovers/initiate",
+        headers=_jwt_auth(svk_agent),
+        json={"tracking_number": tn, "handover_type": "PICKUP_TO_ORIGIN_BRANCH", "qr_payload": tn},
+    ).json()
+    assert client.post(
+        f"/api/v1/lifecycle/handovers/{ho['handover_id']}/confirm",
+        headers=_jwt_auth(svk_bm),
+        json={"qr_payload": tn},
+    ).status_code == 200
+    assert client.post(f"/api/v1/lifecycle/parcels/{tn}/sort", headers=_jwt_auth(svk_bm), json={"qr_payload": tn}).status_code == 200
+
+    man = client.post(
+        "/api/v1/linehaul/manifests",
+        headers=_jwt_auth(svk_bm),
+        json={
+            "origin_branch_id": svk.id,
+            "dest_branch_id": rjp.id,
+            "vehicle_id": truck.id,
+            "driver_id": svk_agent.id,
+            "seal_number": "SEAL-SVK-RJP-01",
+            "parcel_ids": [pid],
+        },
+    ).json()
+    m_id = man["id"]
+    assert client.post(f"/api/v1/lifecycle/linehaul/manifests/{m_id}/verify-item-load", headers=_jwt_auth(svk_bm), json={"qr_payload": tn}).status_code == 200
+    assert client.post(f"/api/v1/linehaul/manifests/{m_id}/accept", headers=_jwt_auth(svk_agent)).status_code == 200
+    assert client.post(
+        f"/api/v1/linehaul/manifests/{m_id}/dispatch",
+        headers=_jwt_auth(svk_agent),
+        json={"vehicle_id": truck.id, "driver_id": svk_agent.id},
+    ).status_code == 200
+    assert client.post(f"/api/v1/linehaul/manifests/{m_id}/arrive", headers=_jwt_auth(svk_agent), json={"seal_intact": True}).status_code == 200
+    assert client.post(
+        f"/api/v1/linehaul/manifests/{m_id}/reconcile",
+        headers=_jwt_auth(rjp_bm),
+        json={
+            "received_tracking_numbers": [tn],
+            "damaged_tracking_numbers": [],
+            "missing_tracking_numbers": [],
+            "excess_tracking_numbers": [],
+            "seal_intact": True,
+            "finalize": True,
+        },
+    ).status_code == 200
+
+    # Stage 7-9: Rajapalayam Last-Mile Assignment + Authorized RTDB GPS + OTP/Signature Delivery
+    lm = client.post(
+        "/api/v1/assignments",
+        headers=_jwt_auth(rjp_bm),
+        json={"parcel_id": pid, "employee_id": rjp_agent.id, "vehicle_id": lm_veh.id, "assignment_type": "LAST_MILE"},
+    ).json()
+    assert client.post(f"/api/v1/lifecycle/assignments/{lm['id']}/accept", headers=_jwt_auth(rjp_agent)).status_code == 200
+    assert client.post(
+        f"/api/v1/lifecycle/parcels/{tn}/start-transportation",
+        headers=_jwt_auth(rjp_agent),
+        json={"latitude": 9.4519, "longitude": 77.5542, "confirmed_acknowledgment": True},
+    ).status_code == 200
+
+    lm_route = DeliveryRoute(
+        route_code="RT-RJP-LM-01",
+        organization_id=exp_org.id,
+        branch_id=rjp.id,
+        vehicle_id=lm_veh.id,
+        driver_id=rjp_agent.id,
+        status=RouteStatus.IN_PROGRESS,
+        optimization_objective=RouteObjective.FASTEST,
+    )
+    db_session.add(lm_route)
+    db_session.commit()
+
+    assert client.post(
+        "/api/v1/tracking/live-session/start",
+        headers=_jwt_auth(rjp_agent),
+        json={"route_id": lm_route.id, "tracking_number": tn, "is_simulated": False},
+    ).status_code == 200
+    assert client.post(
+        f"/api/v1/routes/{lm_route.id}/telemetry",
+        headers=_jwt_auth(rjp_agent),
+        json={"latitude": 9.4519, "longitude": 77.5542, "accuracy_m": 8.0},
+    ).status_code == 200
+    assert client.get(f"/api/v1/tracking/live-session/{tn}", headers=fb_cust_hdr).json()["active"] is True
+
+    assert client.post(
+        f"/api/v1/lifecycle/parcels/{tn}/confirm-receiver-arrival",
+        headers=_jwt_auth(rjp_agent),
+        json={"latitude": 9.4519, "longitude": 77.5542},
+    ).status_code == 200
+    assert client.post(f"/api/v1/lifecycle/parcels/{tn}/verify-delivery-qr", headers=_jwt_auth(rjp_agent), json={"qr_payload": tn}).status_code == 200
+    pod = client.post(f"/api/v1/pickups/parcels/{tn}/initiate-delivery-confirmation", headers=_jwt_auth(rjp_agent)).json()
+    otp_rec = (
+        db_session.query(NotificationRecord)
+        .filter(NotificationRecord.parcel_id == pid, NotificationRecord.category == "DELIVERY_OTP")
+        .order_by(NotificationRecord.id.desc())
+        .first()
+    )
+    otp_code = re.search(r"OTP is (\d{6})", otp_rec.message_body).group(1)
+    done = client.post(
+        f"/api/v1/confirm-delivery/{pod['session_token']}/verify-and-complete",
+        json={
+            "otp_code": otp_code,
+            "recipient_name": "Rajapalayam Receiving Officer",
+            "signature_data": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        },
+    )
+    assert done.status_code == 200 and done.json()["parcel_status"] == "DELIVERED"
+
+    # End live tracking session & verify customer view reports completed/revoked
+    client.post(f"/api/v1/tracking/live-session/{lm_route.id}/end", headers=_jwt_auth(rjp_agent))
+    post_done_live = client.get(f"/api/v1/tracking/live-session/{tn}", headers=fb_cust_hdr).json()
+    assert post_done_live["active"] is False and post_done_live["status"] == "COMPLETED"

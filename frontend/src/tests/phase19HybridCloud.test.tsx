@@ -1,0 +1,80 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { getApiBaseOrigin, getAuthProviderMode, isFirebaseConfigured } from '../lib/firebase';
+import { isLiveGpsStale } from '../services/liveLocation';
+import { NotificationsPage } from '../pages/NotificationsPage';
+import * as AuthContext from '../contexts/AuthContext';
+import { CompanyProvider } from '../contexts/CompanyContext';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { branchApi, notificationsApi, organizationApi } from '../api';
+import * as pushMod from '../services/pushNotifications';
+
+describe('Phase 19 Hybrid Cloud Frontend Integration', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('validates environment-driven auth provider defaults and stale GPS detector', () => {
+    expect(getAuthProviderMode()).toBe('jwt');
+    expect(typeof getApiBaseOrigin()).toBe('string');
+    expect(isFirebaseConfigured()).toBe(false);
+
+    expect(isLiveGpsStale(null)).toBe(true);
+    expect(isLiveGpsStale(Date.now() - 300_000, 120)).toBe(true);
+    expect(isLiveGpsStale(Date.now() - 10_000, 120)).toBe(false);
+  });
+
+  it('allows registering Web Push FCM device inside Notifications Preferences tab', async () => {
+    vi.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      user: { id: 5, full_name: 'Cust', email: 'c@demo.example', role: 'CUSTOMER' } as any,
+      token: 'tok',
+      loading: false,
+      authMode: 'jwt',
+      login: vi.fn(),
+      register: vi.fn(),
+      logout: vi.fn(),
+      sendPasswordReset: vi.fn(),
+      hasRole: () => true,
+    } as any);
+    vi.spyOn(organizationApi, 'list').mockResolvedValue([]);
+    vi.spyOn(branchApi, 'list').mockResolvedValue([]);
+    vi.spyOn(notificationsApi, 'list').mockResolvedValue({ notifications: [], total: 0, unread_count: 0 });
+    vi.spyOn(notificationsApi, 'getPreferences').mockResolvedValue({
+      preferred_language: 'en',
+      in_app_enabled: true,
+      email_enabled: true,
+      sms_enabled: true,
+      web_push_enabled: false,
+      n8n_enabled: false,
+    });
+    vi.spyOn(notificationsApi, 'getProvidersHealth').mockResolvedValue({ providers: [] });
+    vi.spyOn(pushMod, 'requestAndRegisterPushToken').mockResolvedValue({
+      supported: true,
+      permission: 'granted',
+      token: 'fcm-test-token-123456',
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <CompanyProvider>
+          <MemoryRouter>
+            <NotificationsPage />
+          </MemoryRouter>
+        </CompanyProvider>
+      </QueryClientProvider>,
+    );
+
+    const prefTab = await screen.findByRole('button', { name: /Language & Channels/i });
+    fireEvent.click(prefTab);
+
+    const regBtn = await screen.findByRole('button', { name: /Register FCM Web Push Device/i });
+    fireEvent.click(regBtn);
+
+    await waitFor(() => expect(pushMod.requestAndRegisterPushToken).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.getByText(/Browser Firebase Cloud Messaging \(FCM\) push notifications registered/i)).toBeInTheDocument(),
+    );
+  });
+});

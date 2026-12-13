@@ -243,7 +243,27 @@ class Settings(BaseSettings):
     SETTLEMENT_MAKER_CHECKER_REQUIRED: bool = True
     DEFAULT_FUEL_PRICE_INR: float = 102.0
     DEFAULT_EV_ENERGY_RATE_INR: float = 8.5
-    
+
+    # Phase 19 — Hybrid Cloud Migration (Neon PostgreSQL, Firebase Auth/RTDB/FCM, Cloud Run & Vercel)
+    AUTH_PROVIDER: str = "jwt"  # "jwt" | "firebase" | "hybrid"
+    FIREBASE_ENABLED: bool = False
+    FIREBASE_PROJECT_ID: str = ""
+    FIREBASE_DATABASE_URL: str = ""
+    FIREBASE_STORAGE_BUCKET: str = ""
+    FIREBASE_CREDENTIALS_JSON: str = ""
+    FIREBASE_CREDENTIALS_PATH: str = ""
+    FIREBASE_AUTH_EMULATOR_HOST: str = ""
+    FIREBASE_DATABASE_EMULATOR_HOST: str = ""
+    FIREBASE_REQUIRE_EMAIL_VERIFIED: bool = False
+    FIREBASE_REALTIME_GPS_ENABLED: bool = False
+    FIREBASE_PUSH_ENABLED: bool = False
+    GPS_UPDATE_INTERVAL_SECONDS: int = 30
+    DB_POOL_MODE: str = "standard"  # "standard" | "cloud_run_small" | "serverless_nullpool"
+    DB_SSL_MODE: str = ""
+    BACKGROUND_WORKER_MODE: str = "in_process"  # "in_process" | "cloud_scheduler" | "disabled"
+    WORKER_TRIGGER_SECRET: str = ""
+    CLOUD_SCHEDULER_ALLOW_OIDC: bool = False
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -303,6 +323,23 @@ class Settings(BaseSettings):
                 or "<" in self.RAZORPAY_KEY_SECRET
             ):
                 raise ValueError("RAZORPAY_ENABLED requires valid RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in production.")
+            if "sslmode=disable" in self.DATABASE_URL.lower():
+                raise ValueError("Production DATABASE_URL must not disable TLS/SSL.")
+            auth_mode = (self.AUTH_PROVIDER or "jwt").strip().lower()
+            if auth_mode not in {"jwt", "firebase", "hybrid"}:
+                raise ValueError(f"Unsupported AUTH_PROVIDER '{self.AUTH_PROVIDER}'.")
+            if auth_mode in {"firebase", "hybrid"} and not self.FIREBASE_ENABLED:
+                raise ValueError("AUTH_PROVIDER='firebase'/'hybrid' requires FIREBASE_ENABLED=true in production.")
+            if self.FIREBASE_ENABLED and not self.FIREBASE_PROJECT_ID:
+                raise ValueError("FIREBASE_ENABLED=true requires FIREBASE_PROJECT_ID in production.")
+            if self.FIREBASE_REALTIME_GPS_ENABLED and not self.FIREBASE_DATABASE_URL:
+                raise ValueError("FIREBASE_REALTIME_GPS_ENABLED=true requires FIREBASE_DATABASE_URL in production.")
+            if self.BACKGROUND_WORKER_MODE == "cloud_scheduler" and not (
+                self.WORKER_TRIGGER_SECRET or self.CLOUD_SCHEDULER_ALLOW_OIDC
+            ):
+                raise ValueError(
+                    "BACKGROUND_WORKER_MODE='cloud_scheduler' requires WORKER_TRIGGER_SECRET or CLOUD_SCHEDULER_ALLOW_OIDC."
+                )
         elif env == "staging":
             if self.DATABASE_URL.startswith("sqlite"):
                 raise ValueError("Staging environment requires PostgreSQL; SQLite is not allowed.")

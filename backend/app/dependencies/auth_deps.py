@@ -23,15 +23,7 @@ def get_current_token(token: str = Depends(oauth2_scheme)) -> str:
     return token
 
 
-def get_current_user(
-    token: str = Depends(oauth2_scheme),
-    db: Session = Depends(get_db)
-) -> User:
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials or token expired",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+def _resolve_jwt_user(token: str, db: Session, credentials_exception: HTTPException) -> User:
     try:
         payload = decode_token(token)
         token_type = payload.get("type")
@@ -46,14 +38,13 @@ def get_current_user(
     except jwt.PyJWTError:
         raise credentials_exception
 
-    # Enforce revoked tokens check
     if jti:
         is_revoked = db.query(RevokedToken).filter(RevokedToken.jti == jti).first()
         if is_revoked:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Token has been revoked",
-                headers={"WWW-Authenticate": "Bearer"}
+                headers={"WWW-Authenticate": "Bearer"},
             )
 
     user = db.query(User).filter(User.id == user_id).first()
@@ -71,6 +62,41 @@ def get_current_user(
                 detail="Session was revoked by administrator",
                 headers={"WWW-Authenticate": "Bearer"},
             )
+    return user
+
+
+def get_current_user(
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(get_db)
+) -> User:
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials or token expired",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    auth_mode = (settings.AUTH_PROVIDER or "jwt").strip().lower()
+    use_firebase = False
+    if auth_mode == "firebase":
+        use_firebase = True
+    elif auth_mode == "hybrid":
+        try:
+            unverified_hdr = jwt.get_unverified_header(token)
+            alg = str(unverified_hdr.get("alg") or "").upper()
+            use_firebase = bool(unverified_hdr.get("kid")) or alg != settings.ALGORITHM.upper()
+        except Exception:
+            use_firebase = False
+
+    if use_firebase:
+        from app.integrations.firebase_auth import (
+            resolve_user_for_firebase_identity,
+            verify_firebase_id_token,
+        )
+
+        identity = verify_firebase_id_token(token, check_revoked=True)
+        user = resolve_user_for_firebase_identity(db, identity)
+    else:
+        user = _resolve_jwt_user(token, db, credentials_exception)
+
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

@@ -78,7 +78,13 @@ async def lifespan(app: FastAPI):
     worker_task = None
     redis_listener_task = None
     env_mode = (settings.ENVIRONMENT or "").strip().lower()
-    if settings.DISPATCH_ENABLE_BACKGROUND_WORKER and env_mode != "test" and "pytest" not in sys.modules:
+    worker_mode = (settings.BACKGROUND_WORKER_MODE or "in_process").strip().lower()
+    if (
+        settings.DISPATCH_ENABLE_BACKGROUND_WORKER
+        and worker_mode == "in_process"
+        and env_mode != "test"
+        and "pytest" not in sys.modules
+    ):
         worker_task = asyncio.create_task(_dispatch_worker_loop(stop_event))
     if settings.REDIS_URL and env_mode != "test" and "pytest" not in sys.modules:
         redis_listener_task = asyncio.create_task(route_event_broadcaster.start_redis_listener(stop_event))
@@ -256,12 +262,17 @@ def health_check(response: Response, db: Session = Depends(get_db)):
         db_status = "unavailable"
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
 
+    from app.integrations.firebase_admin import get_firebase_status
+
     return {
         "status": "healthy" if db_status == "connected" else "degraded",
         "service": settings.SERVICE_NAME,
         "database": db_status,
         "environment": settings.ENVIRONMENT,
         "workflow_mode": "manual" if settings.is_manual_mode else "auto",
+        "background_worker_mode": (settings.BACKGROUND_WORKER_MODE or "in_process").strip().lower(),
+        "db_pool_mode": (settings.DB_POOL_MODE or "standard").strip().lower(),
+        "firebase": get_firebase_status(),
     }
 
 

@@ -1778,6 +1778,13 @@ class RouteService:
 
             route.updated_at = now
             db.commit()
+            if all_terminal:
+                try:
+                    from app.integrations.firebase_realtime import FirebaseRealtimeTrackingService
+
+                    FirebaseRealtimeTrackingService.end_sessions_for_route(db, route_id=route.id, reason="COMPLETED")
+                except Exception:
+                    pass
         except HTTPException:
             db.rollback()
             raise
@@ -1918,6 +1925,12 @@ class RouteService:
                 route.vehicle.status = VehicleStatus.AVAILABLE
 
             db.commit()
+            try:
+                from app.integrations.firebase_realtime import FirebaseRealtimeTrackingService
+
+                FirebaseRealtimeTrackingService.end_sessions_for_route(db, route_id=route.id, reason="CANCELLED")
+            except Exception:
+                pass
         except HTTPException:
             db.rollback()
             raise
@@ -2331,6 +2344,34 @@ class RouteService:
                 "timestamp": now.isoformat(),
             },
         )
+
+        try:
+            from app.core.config import settings as _cfg
+            from app.integrations.firebase_realtime import FirebaseRealtimeTrackingService
+
+            if _cfg.FIREBASE_REALTIME_GPS_ENABLED:
+                FirebaseRealtimeTrackingService.start_or_get_session(
+                    db,
+                    actor=current_user,
+                    route=route,
+                    is_simulated=bool(telemetry.is_simulated),
+                )
+            FirebaseRealtimeTrackingService.publish_gps_ping(
+                db,
+                route=route,
+                actor=current_user,
+                latitude=telemetry.latitude,
+                longitude=telemetry.longitude,
+                accuracy_meters=telemetry.accuracy_m,
+                heading=telemetry.heading_deg,
+                speed_kmh=telemetry.speed_kmh,
+                is_simulated=bool(telemetry.is_simulated),
+                recorded_at=reported_ts,
+            )
+        except HTTPException:
+            raise
+        except Exception:
+            pass
 
         nav_prog = route_deviation_service.compute_navigation_progress(route, telemetry.latitude, telemetry.longitude)
 
@@ -2907,6 +2948,12 @@ class RouteService:
             route.vehicle.status = VehicleStatus.AVAILABLE
         db.commit()
         db.refresh(route)
+        try:
+            from app.integrations.firebase_realtime import FirebaseRealtimeTrackingService
+
+            FirebaseRealtimeTrackingService.end_sessions_for_route(db, route_id=route.id, reason="COMPLETED")
+        except Exception:
+            pass
         route_event_broadcaster.broadcast(
             str(route.id),
             "ROUTE_COMPLETED",

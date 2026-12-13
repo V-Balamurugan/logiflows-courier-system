@@ -246,6 +246,7 @@ class NotificationProvider(str, Enum):
     GUPSHUP = "GUPSHUP"
     TWILIO = "TWILIO"
     WEB_PUSH = "WEB_PUSH"
+    FCM = "FCM"
     N8N = "N8N"
     MOCK = "MOCK"
 

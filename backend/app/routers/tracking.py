@@ -1,10 +1,14 @@
 import asyncio
 from datetime import datetime, timezone
+from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, Header, Request, HTTPException, status
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.database.session import SessionLocal, get_db
+from app.models.route import DeliveryRoute
+from app.models.enums import UserRole
 from app.schemas.tracking import (
     PublicTrackingResponse,
     TrackingUpdateRequest,
@@ -98,6 +102,76 @@ async def stream_live_milestones(
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
         },
+    )
+
+
+class LiveSessionStartRequest(BaseModel):
+    route_id: int
+    tracking_number: Optional[str] = None
+    is_simulated: bool = False
+
+
+@router.post("/live-session/start", response_model=Dict[str, Any])
+def start_firebase_live_tracking_session(
+    req: LiveSessionStartRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Start or resume an authorized PostgreSQL-backed Firebase Realtime GPS session."""
+    from app.integrations.firebase_realtime import FirebaseRealtimeTrackingService
+
+    route = db.query(DeliveryRoute).filter(DeliveryRoute.id == req.route_id).first()
+    if not route:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Route not found.")
+    sess = FirebaseRealtimeTrackingService.start_or_get_session(
+        db,
+        actor=current_user,
+        route=route,
+        tracking_number=req.tracking_number,
+        is_simulated=req.is_simulated,
+    )
+    return {
+        "session_key": sess.session_key,
+        "rtdb_path": sess.rtdb_path,
+        "status": sess.status,
+        "update_interval_seconds": sess.update_interval_seconds,
+        "is_simulated": bool(sess.is_simulated),
+        "expires_at": sess.expires_at.isoformat() if sess.expires_at else None,
+    }
+
+
+@router.post("/live-session/{route_id}/end", response_model=Dict[str, Any])
+def end_firebase_live_tracking_session(
+    route_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Stop active live GPS tracking and revoke Firebase RTDB ACL for the route."""
+    from app.integrations.firebase_realtime import FirebaseRealtimeTrackingService
+
+    route = db.query(DeliveryRoute).filter(DeliveryRoute.id == route_id).first()
+    if not route:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Route not found.")
+    if current_user.role == UserRole.DELIVERY_AGENT and route.driver_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot end another driver's tracking session.")
+    if current_user.role in {UserRole.ORG_ADMIN, UserRole.BRANCH_MANAGER} and route.organization_id != current_user.organization_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cross-organization access denied.")
+
+    ended_count = FirebaseRealtimeTrackingService.end_sessions_for_route(db, route_id=route_id)
+    return {"route_id": route_id, "ended_sessions": ended_count}
+
+
+@router.get("/live-session/{tracking_number}", response_model=Dict[str, Any])
+def get_authorized_live_tracking_session(
+    tracking_number: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Retrieve authorized Firebase RTDB subscription path or SSE fallback for a tracking number."""
+    from app.integrations.firebase_realtime import FirebaseRealtimeTrackingService
+
+    return FirebaseRealtimeTrackingService.get_authorized_subscription_view(
+        db, current_user=current_user, tracking_number=tracking_number
     )
 
 

@@ -11,7 +11,8 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { geographyApi, routeApi, tnCompaniesApi } from '../api';
+import { geographyApi, routeApi, tnCompaniesApi, trackingApi } from '../api';
+import { isLiveGpsStale, subscribeAuthorizedLiveSession } from '../services/liveLocation';
 import { useCompany } from '../contexts/CompanyContext';
 import { ActiveVehiclePosition, TamilNaduMap } from '../components/TamilNaduMap';
 import {
@@ -227,6 +228,51 @@ export const LiveTrackingPage: React.FC = () => {
     };
   }, [demoMode, trackingEnabled, selectedRouteId, isOffline]);
 
+  // Authorized Firebase Realtime Database subscription for non-simulated live routes
+  useEffect(() => {
+    if (demoMode || !selectedRouteId) return;
+    const activeRoute = activeRoutes.find((r) => r.id === selectedRouteId);
+    const activeStop = activeRoute?.stops?.find((s) => s.tracking_number);
+    const tn = activeStop?.tracking_number;
+    if (!tn) return;
+
+    let cancelled = false;
+    let unsubRtdb = () => {};
+
+    trackingApi
+      .getAuthorizedLiveSession?.(tn)
+      ?.then((sess) => {
+        if (cancelled || !sess?.active || !sess?.rtdb_path) return;
+        if (sess.is_stale) {
+          setTrackingStatus('GPS unavailable');
+        }
+        if (sess.firebase_realtime_enabled) {
+          unsubRtdb = subscribeAuthorizedLiveSession(sess.rtdb_path, (sample) => {
+            if (!sample || sample.latitude == null || sample.longitude == null) return;
+            setRealVehiclePos((prev) => ({
+              latitude: Number(sample.latitude),
+              longitude: Number(sample.longitude),
+              heading: Number(sample.heading || 0),
+              label: activeRoute?.vehicle_number || activeRoute?.route_code || tn,
+              isSimulated: Boolean(sample.is_simulated),
+              speedKmh: sample.speed_kmh,
+              accuracyM: sample.accuracy,
+              lastUpdated: sample.timestamp || prev?.lastUpdated,
+            }));
+            setTrackingStatus(
+              isLiveGpsStale(sample.timestamp_ms || sample.timestamp) ? 'GPS unavailable' : 'Live',
+            );
+          });
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      unsubRtdb();
+    };
+  }, [demoMode, selectedRouteId, activeRoutes]);
+
   // Demo Playback Timer
   useEffect(() => {
     if (!demoMode || !simPlaying || !simulation) return;
@@ -337,7 +383,7 @@ export const LiveTrackingPage: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-mono uppercase tracking-wider text-slate-300">
-                {demoMode ? 'DEMO MODE (SIMULATED)' : `GPS STATUS: ${trackingStatus.toUpperCase()}`}
+                {demoMode ? 'SIMULATED GPS DATA — DEMO MODE' : `GPS STATUS: ${trackingStatus.toUpperCase()}`}
               </span>
             </div>
             <p className="text-base font-semibold">

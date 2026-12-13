@@ -161,6 +161,28 @@ class WebPushNotificationAdapter(BaseNotificationAdapter):
 
     def send(self, *, recipient: str, title: str, body: str, metadata: Dict[str, Any]) -> ProviderSendResult:
         t0 = time.perf_counter()
+        if settings.FIREBASE_PUSH_ENABLED:
+            from app.integrations.firebase_messaging import dispatch_fcm_push_for_user
+
+            raw_uid = metadata.get("target_user_id")
+            if raw_uid is None and recipient.isdigit():
+                raw_uid = int(recipient)
+            fcm_res = dispatch_fcm_push_for_user(
+                user_id=int(raw_uid) if raw_uid is not None else None,
+                title=title,
+                body=body,
+                metadata=metadata,
+            )
+            return ProviderSendResult(
+                status=fcm_res["status"],
+                provider=fcm_res["provider"],
+                provider_message_id=fcm_res.get("provider_message_id"),
+                http_status_code=fcm_res.get("http_status_code"),
+                latency_ms=float(fcm_res.get("latency_ms") or 0.0),
+                error_detail=fcm_res.get("error_detail"),
+                is_mock_or_unverified=bool(fcm_res.get("is_mock", False)),
+            )
+
         if not settings.WEB_PUSH_WEBHOOK_URL:
             if not settings.is_production and settings.NOTIFICATION_MOCK_IN_NONPROD:
                 return ProviderSendResult(

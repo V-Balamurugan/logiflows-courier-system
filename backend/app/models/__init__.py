@@ -137,6 +137,7 @@ from app.models.region import (
     OrganizationServiceRegion,
     BranchServiceArea,
 )
+from app.models.firebase import FCMDeviceToken, FirebaseTrackingSession
 
 __all__ = [
     "Base",
@@ -265,5 +266,7 @@ __all__ = [
     "RegionActivationPolicy",
     "OrganizationServiceRegion",
     "BranchServiceArea",
+    "FCMDeviceToken",
+    "FirebaseTrackingSession",
 ]
 

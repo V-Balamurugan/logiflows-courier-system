@@ -39,6 +39,16 @@ class NotificationPreferencesUpdate(BaseModel):
     quiet_hours_end: Optional[str] = Field(None, max_length=8)
 
 
+class FCMDeviceRegisterRequest(BaseModel):
+    token: str = Field(..., min_length=12, max_length=512)
+    device_platform: str = Field("WEB", pattern="^(WEB|ANDROID|IOS)$")
+    device_label: Optional[str] = Field(None, max_length=120)
+
+
+class FCMDeviceRevokeRequest(BaseModel):
+    token: str = Field(..., min_length=12, max_length=512)
+
+
 @router.get("", response_model=Dict[str, Any])
 def list_my_notifications(
     unread_only: bool = Query(False),
@@ -272,3 +282,62 @@ def mark_all_notifications_read(
 ):
     """Mark all visible notifications read for the current user."""
     return NotificationService.mark_all_read(db, current_user)
+
+
+@router.get("/devices", response_model=Dict[str, Any])
+def list_fcm_devices(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """List the authenticated user's registered FCM push devices."""
+    from app.models.firebase import FCMDeviceToken
+
+    rows = (
+        db.query(FCMDeviceToken)
+        .filter(FCMDeviceToken.user_id == current_user.id, FCMDeviceToken.is_active == True)
+        .order_by(FCMDeviceToken.last_seen_at.desc())
+        .all()
+    )
+    return {
+        "devices": [
+            {
+                "id": r.id,
+                "device_platform": r.device_platform,
+                "device_label": r.device_label,
+                "last_seen_at": r.last_seen_at.isoformat() if r.last_seen_at else None,
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.post("/devices/register", response_model=Dict[str, Any], status_code=status.HTTP_201_CREATED)
+def register_fcm_device(
+    req: FCMDeviceRegisterRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Register or rotate an authenticated user's Firebase Cloud Messaging push token."""
+    from app.integrations.firebase_messaging import register_fcm_device_token
+
+    row = register_fcm_device_token(
+        db,
+        user=current_user,
+        token=req.token,
+        device_platform=req.device_platform,
+        device_label=req.device_label,
+    )
+    return {"registered": True, "device_id": row.id, "device_platform": row.device_platform}
+
+
+@router.post("/devices/revoke", response_model=Dict[str, Any])
+def revoke_fcm_device(
+    req: FCMDeviceRevokeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Revoke/deactivate a user's own Firebase Cloud Messaging token."""
+    from app.integrations.firebase_messaging import revoke_fcm_device_token
+
+    revoked = revoke_fcm_device_token(db, user=current_user, token=req.token)
+    return {"revoked": revoked}

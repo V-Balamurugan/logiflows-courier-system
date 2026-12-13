@@ -1,6 +1,7 @@
 """Phase 17 reliability, system health telemetry, transactional outbox, worker, exception & inbound n8n APIs."""
 from __future__ import annotations
 
+import hmac
 from datetime import datetime, timedelta, timezone
 import json
 from typing import Any, Dict, Optional
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.database.session import get_db
 from app.dependencies.auth_deps import require_branch_manager_or_higher, require_org_admin
+from app.integrations.firebase_admin import get_firebase_status
 from app.ml.registry import get_active_model
 from app.models.auto_dispatch import DispatchJob, DispatchRequest
 from app.models.dispatch_network import AgentPresence
@@ -198,6 +200,8 @@ def get_system_health_metrics(
             "delay_engine": delay_model.model_version if delay_model else "HEURISTIC_BASELINE",
         },
         "exceptions": {"open_count": open_exceptions},
+        "firebase": get_firebase_status(),
+        "background_worker_mode": (settings.BACKGROUND_WORKER_MODE or "in_process").strip().lower(),
     }
 
 
@@ -462,3 +466,55 @@ async def receive_signed_n8n_webhook(
         NotificationHub.enqueue_event_notifications(db, env)
         return {"accepted": True, "action": action}
     return {"accepted": True, "action": action or "ACK"}
+
+
+@router.post("/system/worker/tick", response_model=Dict[str, Any])
+def trigger_cloud_scheduler_worker_tick(
+    max_jobs: int = Query(25, ge=1, le=200),
+    x_worker_secret: Optional[str] = Header(None, alias="X-Worker-Secret"),
+    authorization: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
+):
+    """
+    Protected Cloud Run scale-to-zero compatible worker entrypoint invoked by Cloud Scheduler
+    or an authorized SUPER_ADMIN operator. Executes bounded outbox, FCM/email/webhook jobs, and escalations.
+    """
+    authorized = False
+    configured_secret = (settings.WORKER_TRIGGER_SECRET or "").strip()
+    if configured_secret and x_worker_secret and hmac.compare_digest(x_worker_secret, configured_secret):
+        authorized = True
+
+    if not authorized and authorization and authorization.startswith("Bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+        try:
+            from app.core.security import decode_token
+
+            payload = decode_token(token)
+            if payload.get("type") == "access":
+                uid = int(payload.get("sub") or 0)
+                u = db.query(User).filter(User.id == uid, User.is_active == True).first()
+                if u and u.role == UserRole.SUPER_ADMIN:
+                    authorized = True
+        except Exception:
+            if settings.AUTH_PROVIDER in {"firebase", "hybrid"}:
+                try:
+                    from app.integrations.firebase_auth import (
+                        resolve_user_for_firebase_identity,
+                        verify_firebase_id_token,
+                    )
+
+                    ident = verify_firebase_id_token(token, check_revoked=True)
+                    u = resolve_user_for_firebase_identity(db, ident)
+                    if u.role == UserRole.SUPER_ADMIN and u.is_active:
+                        authorized = True
+                except Exception:
+                    authorized = False
+
+    if not authorized:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Unauthorized worker trigger credentials.",
+        )
+
+    result = PlatformWorker.run_once(db, max_jobs=max_jobs)
+    return {"executed": True, "mode": settings.BACKGROUND_WORKER_MODE, "result": result}

@@ -7,22 +7,39 @@ export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { login } = useAuth();
+  const { login, authMode, sendPasswordReset } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setInfoMsg('');
     setLoading(true);
     try {
       await login({ email, password });
       navigate('/dashboard');
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Invalid email or password. Please try again.');
+      setError(err.response?.data?.detail || err?.message || 'Invalid email or password. Please try again.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!email.trim()) {
+      setError('Enter your email address above first to receive a password reset link.');
+      return;
+    }
+    setError('');
+    setInfoMsg('');
+    try {
+      await sendPasswordReset(email);
+      setInfoMsg('Password reset link sent to your email address via Firebase Authentication.');
+    } catch (err: any) {
+      setError(err?.message || 'Password reset failed.');
     }
   };
 
@@ -88,6 +105,11 @@ export const LoginPage: React.FC = () => {
               <span>{error}</span>
             </div>
           )}
+          {infoMsg && (
+            <div className="mb-5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+              {infoMsg}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
@@ -132,10 +154,21 @@ export const LoginPage: React.FC = () => {
               <span>{loading ? 'Authenticating...' : 'Sign In'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
+            {authMode !== 'jwt' && (
+              <div className="text-right">
+                <button
+                  type="button"
+                  onClick={handleForgotPassword}
+                  className="text-xs text-blue-600 hover:underline font-medium cursor-pointer"
+                >
+                  Forgot password?
+                </button>
+              </div>
+            )}
           </form>
 
-          {/* 1-Click Role Presets (strictly gated outside production builds) */}
-          {(import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_CREDENTIALS === 'true') && (
+          {/* 1-Click Role Presets (strictly excluded from production builds) */}
+          {!import.meta.env.PROD && (import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_CREDENTIALS === 'true') && (
           <div className="mt-6 pt-5 border-t border-slate-200">
             <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2.5 text-center">
               Quick Demo Credentials

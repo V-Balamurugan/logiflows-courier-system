@@ -1,8 +1,12 @@
 import axios from 'axios';
+import { getApiBaseOrigin, getAuthProviderMode } from '../lib/firebase';
+import { getFreshFirebaseIdToken } from '../services/firebaseAuth';
+
+const apiOrigin = getApiBaseOrigin();
 
 const api = axios.create({
-  baseURL: '/api/v1',
-  timeout: 20000,
+  baseURL: apiOrigin ? `${apiOrigin}/api/v1` : '/api/v1',
+  timeout: 25000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -25,9 +29,17 @@ export function getSelectedOrgHeaderStorage(): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-// Interceptor for attaching Access Token & authorized active company header
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('logiflows_token');
+// Interceptor for attaching Access Token (Firebase ID token or JWT) & active company header
+api.interceptors.request.use(async (config) => {
+  const mode = getAuthProviderMode();
+  let token: string | null = null;
+  if (mode === 'firebase') {
+    token = (await getFreshFirebaseIdToken(false)) || localStorage.getItem('logiflows_token');
+  } else if (mode === 'hybrid') {
+    token = localStorage.getItem('logiflows_token') || (await getFreshFirebaseIdToken(false));
+  } else {
+    token = localStorage.getItem('logiflows_token');
+  }
   if (token && config.headers) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -61,6 +73,21 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
     if (error.response?.status === 401 && !originalRequest._retry) {
+      const mode = getAuthProviderMode();
+      if (mode === 'firebase') {
+        originalRequest._retry = true;
+        const freshFbToken = await getFreshFirebaseIdToken(true);
+        if (freshFbToken) {
+          localStorage.setItem('logiflows_token', freshFbToken);
+          originalRequest.headers.Authorization = `Bearer ${freshFbToken}`;
+          return api(originalRequest);
+        }
+        localStorage.removeItem('logiflows_token');
+        localStorage.removeItem('logiflows_user');
+        window.location.href = '/login';
+        return Promise.reject(error);
+      }
+
       if (isRefreshing) {
         // Queue concurrent requests while refresh is in flight
         return new Promise<string>((resolve, reject) => {
@@ -87,7 +114,8 @@ api.interceptors.response.use(
       }
 
       try {
-        const res = await axios.post('/api/v1/auth/refresh', { refresh_token: refreshToken });
+        const refreshUrl = apiOrigin ? `${apiOrigin}/api/v1/auth/refresh` : '/api/v1/auth/refresh';
+        const res = await axios.post(refreshUrl, { refresh_token: refreshToken });
         const newToken = res.data.access_token;
         const newRefreshToken = res.data.refresh_token;
 

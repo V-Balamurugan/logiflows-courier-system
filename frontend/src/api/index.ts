@@ -138,6 +138,14 @@ export const authApi = {
     const res = await api.put('/auth/change-password', data);
     return res.data;
   },
+  linkFirebaseIdentity: async (firebaseIdToken: string) => {
+    const res = await api.post('/auth/firebase/link', { firebase_id_token: firebaseIdToken });
+    return res.data;
+  },
+  getFirebaseMigrationReport: async () => {
+    const res = await api.get('/auth/firebase/migration-report');
+    return res.data;
+  },
 };
 
 export const branchApi = {
@@ -475,7 +483,20 @@ export const trackingApi = {
     return res.data;
   },
   getLiveEventSourceUrl: (trackingNumber: string): string => {
-    return `/api/v1/tracking/live/${trackingNumber}`;
+    const origin = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+    return `${origin}/api/v1/tracking/live/${trackingNumber}`;
+  },
+  startLiveSession: async (data: { route_id: number; tracking_number?: string; is_simulated?: boolean }) => {
+    const res = await api.post('/tracking/live-session/start', data);
+    return res.data;
+  },
+  endLiveSession: async (routeId: number) => {
+    const res = await api.post(`/tracking/live-session/${routeId}/end`);
+    return res.data;
+  },
+  getAuthorizedLiveSession: async (trackingNumber: string) => {
+    const res = await api.get(`/tracking/live-session/${encodeURIComponent(trackingNumber)}`);
+    return res.data;
   },
 };
 
@@ -1592,6 +1613,18 @@ export const notificationsApi = {
   },
   getProvidersHealth: async () => {
     const res = await api.get('/notifications/providers/health');
+    return res.data;
+  },
+  listDevices: async () => {
+    const res = await api.get('/notifications/devices');
+    return res.data;
+  },
+  registerFcmDevice: async (payload: { token: string; device_platform?: 'WEB' | 'ANDROID' | 'IOS'; device_label?: string }) => {
+    const res = await api.post('/notifications/devices/register', payload);
+    return res.data;
+  },
+  revokeFcmDevice: async (token: string) => {
+    const res = await api.post('/notifications/devices/revoke', { token });
     return res.data;
   },
 };

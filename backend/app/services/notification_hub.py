@@ -585,7 +585,14 @@ class NotificationHub:
             )
             title = rec.title or "LogiFlows Notification"
             body = rec.message_body
-            meta = {"notification_id": rec.id, "category": rec.category, "parcel_id": rec.parcel_id}
+            meta = {
+                "notification_id": rec.id,
+                "category": rec.category,
+                "parcel_id": rec.parcel_id,
+                "target_user_id": rec.target_user_id,
+                "event_type": rec.category,
+                "action_path": rec.action_url,
+            }
             db.commit()
         finally:
             db.close()

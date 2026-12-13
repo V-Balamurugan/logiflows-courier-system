@@ -1,16 +1,36 @@
 from typing import Generator
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
+from sqlalchemy.pool import NullPool
 from app.core.config import settings
 
 connect_args = {}
 engine_kwargs = {"pool_pre_ping": True}
+
 if settings.DATABASE_URL.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
 else:
-    engine_kwargs["pool_size"] = int(settings.DB_POOL_SIZE or 10)
-    engine_kwargs["max_overflow"] = int(settings.DB_MAX_OVERFLOW or 20)
-    engine_kwargs["pool_recycle"] = int(settings.DB_POOL_RECYCLE_SECONDS or 1800)
+    if settings.DB_SSL_MODE:
+        connect_args["sslmode"] = settings.DB_SSL_MODE
+    elif "neon.tech" in settings.DATABASE_URL and "sslmode=" not in settings.DATABASE_URL:
+        # Neon requires TLS/SSL connections cleanly
+        connect_args["sslmode"] = "require"
+
+    pool_mode = (settings.DB_POOL_MODE or "standard").strip().lower()
+    # When using Neon's `-pooler` endpoint or serverless NullPool mode, avoid redundant client pooling
+    if pool_mode == "serverless_nullpool" or (
+        "-pooler." in settings.DATABASE_URL and pool_mode == "standard"
+    ):
+        engine_kwargs["poolclass"] = NullPool
+    elif pool_mode == "cloud_run_small":
+        engine_kwargs["pool_size"] = min(int(settings.DB_POOL_SIZE or 4), 5)
+        engine_kwargs["max_overflow"] = min(int(settings.DB_MAX_OVERFLOW or 5), 5)
+        engine_kwargs["pool_recycle"] = int(settings.DB_POOL_RECYCLE_SECONDS or 300)
+        engine_kwargs["pool_timeout"] = 15
+    else:
+        engine_kwargs["pool_size"] = int(settings.DB_POOL_SIZE or 10)
+        engine_kwargs["max_overflow"] = int(settings.DB_MAX_OVERFLOW or 20)
+        engine_kwargs["pool_recycle"] = int(settings.DB_POOL_RECYCLE_SECONDS or 1800)
 
 engine = create_engine(
     settings.DATABASE_URL,
@@ -30,4 +50,3 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
-
