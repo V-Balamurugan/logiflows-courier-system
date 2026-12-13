@@ -14,20 +14,51 @@ from app.services.audit_service import record_audit_log
 
 def serialize_vehicle(db: Session, vehicle: Vehicle) -> VehicleResponse:
     """Enrich a Vehicle ORM record with driver name, home branch name, and active route link."""
-    active_route = (
+    return serialize_vehicles_batch(db, [vehicle])[0]
+
+
+def serialize_vehicles_batch(db: Session, vehicles: List[Vehicle]) -> List[VehicleResponse]:
+    """Batch-enrich Vehicle ORM records without N+1 queries on remote PostgreSQL."""
+    if not vehicles:
+        return []
+    vehicle_ids = [v.id for v in vehicles]
+    driver_ids = {v.assigned_employee_id for v in vehicles if v.assigned_employee_id}
+    branch_ids = {v.branch_id for v in vehicles if v.branch_id}
+
+    active_routes_map: Dict[int, DeliveryRoute] = {}
+    for rt in (
         db.query(DeliveryRoute)
         .filter(
-            DeliveryRoute.vehicle_id == vehicle.id,
+            DeliveryRoute.vehicle_id.in_(vehicle_ids),
             DeliveryRoute.status.in_([RouteStatus.DISPATCHED, RouteStatus.IN_PROGRESS]),
         )
-        .first()
-    )
-    resp = VehicleResponse.model_validate(vehicle)
-    resp.assigned_driver_name = vehicle.assigned_driver.full_name if vehicle.assigned_driver else None
-    resp.branch_name = vehicle.branch.branch_name if vehicle.branch else None
-    resp.active_route_id = active_route.id if active_route else None
-    resp.active_route_code = active_route.route_code if active_route else None
-    return resp
+        .all()
+    ):
+        if rt.vehicle_id not in active_routes_map:
+            active_routes_map[rt.vehicle_id] = rt
+
+    drivers_map: Dict[int, str] = {}
+    if driver_ids:
+        for uid, fname in db.query(User.id, User.full_name).filter(User.id.in_(driver_ids)).all():
+            drivers_map[uid] = fname
+
+    branches_map: Dict[int, str] = {}
+    if branch_ids:
+        from app.models.branch import Branch
+
+        for bid, bname in db.query(Branch.id, Branch.branch_name).filter(Branch.id.in_(branch_ids)).all():
+            branches_map[bid] = bname
+
+    out: List[VehicleResponse] = []
+    for vehicle in vehicles:
+        active_route = active_routes_map.get(vehicle.id)
+        resp = VehicleResponse.model_validate(vehicle)
+        resp.assigned_driver_name = drivers_map.get(vehicle.assigned_employee_id) if vehicle.assigned_employee_id else None
+        resp.branch_name = branches_map.get(vehicle.branch_id) if vehicle.branch_id else None
+        resp.active_route_id = active_route.id if active_route else None
+        resp.active_route_code = active_route.route_code if active_route else None
+        out.append(resp)
+    return out
 
 
 class VehicleService:

@@ -347,6 +347,14 @@ def main() -> None:
     seed_reg_parser.add_argument("--validate-only", action="store_true")
     seed_reg_parser.add_argument("--skip-ml", action="store_true")
 
+    seed_feat_parser = subparsers.add_parser(
+        "seed-features",
+        help="Ensure at least N sample records across every platform feature in Virudhunagar prototype",
+    )
+    seed_feat_parser.add_argument("--min", type=int, default=10, help="Minimum records per operational feature (default: 10)")
+    seed_feat_parser.add_argument("--skip-ml", action="store_true")
+    seed_feat_parser.add_argument("--no-rtdb", action="store_true")
+
     args = parser.parse_args()
 
     if args.command == "seed-demo":
@@ -643,6 +651,28 @@ def main() -> None:
             sys.exit(0)
         except Exception as exc:
             print(f"ERROR: seed-region failed: {exc}", file=sys.stderr)
+            sys.exit(1)
+        finally:
+            db.close()
+    elif args.command == "seed-features":
+        import json
+        from app.services.feature_sample_seed import FeatureSampleSeeder
+
+        if (settings.ENVIRONMENT or "").strip().lower() == "production":
+            print("ERROR: seed-features is strictly prohibited in PRODUCTION environment.", file=sys.stderr)
+            sys.exit(1)
+        db = SessionLocal()
+        try:
+            res = FeatureSampleSeeder.seed_all_features(
+                db,
+                minimum_per_feature=args.min,
+                train_ml=not bool(args.skip_ml),
+                sync_firebase_rtdb=not bool(args.no_rtdb),
+            )
+            print(json.dumps(res, indent=2, default=str))
+            sys.exit(0)
+        except Exception as exc:
+            print(f"ERROR: seed-features failed: {exc}", file=sys.stderr)
             sys.exit(1)
         finally:
             db.close()

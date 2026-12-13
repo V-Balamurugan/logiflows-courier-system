@@ -33,6 +33,17 @@ def set_test_rtdb_sink(fn: Optional[Callable[[str, str, Optional[Dict[str, Any]]
     _test_rtdb_sink = fn
 
 
+def _has_admin_credentials() -> bool:
+    import os
+
+    return bool(
+        settings.FIREBASE_CREDENTIALS_JSON
+        or (settings.FIREBASE_CREDENTIALS_PATH and os.path.exists(settings.FIREBASE_CREDENTIALS_PATH))
+        or (os.getenv("GOOGLE_APPLICATION_CREDENTIALS") and os.path.exists(os.environ["GOOGLE_APPLICATION_CREDENTIALS"]))
+        or settings.FIREBASE_DATABASE_EMULATOR_HOST
+    )
+
+
 def _write_rtdb(op: str, path: str, payload: Optional[Dict[str, Any]] = None) -> bool:
     """Execute a fail-safe write to Firebase Realtime Database without compromising PostgreSQL transactions."""
     if _test_rtdb_sink is not None and (settings.ENVIRONMENT or "").strip().lower() == "test":
@@ -41,23 +52,49 @@ def _write_rtdb(op: str, path: str, payload: Optional[Dict[str, Any]] = None) ->
 
     if not settings.FIREBASE_REALTIME_GPS_ENABLED or not settings.FIREBASE_DATABASE_URL:
         return False
-    app = get_firebase_app()
-    if app is None:
+
+    if _has_admin_credentials():
+        app = get_firebase_app()
+        if app is None:
+            return False
+        try:
+            from firebase_admin import db as fb_rtdb
+
+            ref = fb_rtdb.reference(path, app=app, url=settings.FIREBASE_DATABASE_URL)
+            if op == "set":
+                ref.set(payload)
+            elif op == "update" and payload is not None:
+                ref.update(payload)
+            elif op == "delete":
+                ref.delete()
+            return True
+        except Exception as exc:
+            logger.warning("Firebase RTDB sync skipped/failed at path=%s: %s", path, type(exc).__name__)
+            return False
+
+    # Non-production REST sync fallback when RTDB URL is configured without service-account JSON
+    if settings.is_production:
         return False
-
     try:
-        from firebase_admin import db as fb_rtdb
+        import httpx
 
-        ref = fb_rtdb.reference(path, app=app, url=settings.FIREBASE_DATABASE_URL)
+        base_url = settings.FIREBASE_DATABASE_URL.rstrip("/")
+        clean_path = "/" + path.strip("/")
+        url = f"{base_url}{clean_path}.json"
         if op == "set":
-            ref.set(payload)
+            resp = httpx.put(url, json=payload, timeout=5.0)
         elif op == "update" and payload is not None:
-            ref.update(payload)
+            resp = httpx.patch(url, json=payload, timeout=5.0)
         elif op == "delete":
-            ref.delete()
-        return True
+            resp = httpx.delete(url, timeout=5.0)
+        else:
+            return False
+        if 200 <= resp.status_code < 300:
+            return True
+        logger.warning("Firebase RTDB REST sync returned status=%s at path=%s", resp.status_code, path)
+        return False
     except Exception as exc:
-        logger.warning("Firebase RTDB sync skipped/failed at path=%s: %s", path, type(exc).__name__)
+        logger.warning("Firebase RTDB REST sync failed at path=%s: %s", path, type(exc).__name__)
         return False
 
 

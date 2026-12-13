@@ -12,7 +12,7 @@ from app.schemas.vehicle import (
 )
 from app.models.user import User
 from app.models.enums import VehicleStatus
-from app.services.vehicle_service import VehicleService, serialize_vehicle
+from app.services.vehicle_service import VehicleService, serialize_vehicle, serialize_vehicles_batch
 from app.dependencies.auth_deps import require_branch_manager_or_higher, require_staff, resolve_scoped_org_id
 
 router = APIRouter(prefix="/vehicles", tags=["Vehicles"])
@@ -34,7 +34,7 @@ def list_vehicles(
         status=status,
         scoped_org_id=scoped_org_id,
     )
-    return [serialize_vehicle(db, v) for v in rows]
+    return serialize_vehicles_batch(db, rows)
 
 
 @router.post("", response_model=VehicleResponse, status_code=status.HTTP_201_CREATED)
