@@ -242,6 +242,18 @@ def test_firebase_auth_provider_mapping_security_and_rbacs(client, db_session, h
     # Attempt privilege escalation (admin endpoint rejected 403!)
     assert client.get("/api/v1/auth/firebase/migration-report", headers=_fb_auth("fb-customer")).status_code == 403
 
+    # Strict firebase-only mode rejects local /auth/login (400), whereas hybrid allows both /auth/login and Firebase tokens
+    fb_login_blocked = client.post("/api/v1/auth/login", json={"email": customer.email, "password": "Logi@123"})
+    assert fb_login_blocked.status_code == 400
+    assert fb_login_blocked.json()["error_code"] == "HTTP_400"
+
+    monkeypatch.setattr(settings, "AUTH_PROVIDER", "hybrid")
+    hybrid_login_ok = client.post("/api/v1/auth/login", json={"email": customer.email, "password": "Logi@123"})
+    assert hybrid_login_ok.status_code == 200, hybrid_login_ok.text
+    assert "access_token" in hybrid_login_ok.json()
+
+    monkeypatch.setattr(settings, "AUTH_PROVIDER", "firebase")
+
     # 2. Invalid / expired / wrong project / missing PG user rejected cleanly
     assert client.get("/api/v1/auth/me", headers=_fb_auth("fb-expired")).status_code == 401
     assert client.get("/api/v1/auth/me", headers=_fb_auth("fb-wrong-proj")).status_code == 401

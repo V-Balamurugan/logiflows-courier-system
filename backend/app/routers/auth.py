@@ -34,7 +34,7 @@ def register(req: RegisterCustomerRequest, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=Token)
 def login(req: LoginRequest, db: Session = Depends(get_db)):
-    """Authenticates credentials and returns JWT access and refresh tokens."""
+    """Authenticate email/password and issue JWT tokens (requires AUTH_PROVIDER=jwt or hybrid; returns 400 when firebase-only)."""
     if (settings.AUTH_PROVIDER or "jwt").strip().lower() == "firebase":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

@@ -63,6 +63,14 @@ API_V1_STR=/api/v1
 ALLOWED_HOSTS=logiflows-courier-system-1.onrender.com
 ```
 
+For `POST /api/v1/auth/login` (and Swagger password testing alongside Firebase ID tokens), set:
+
+```ini
+AUTH_PROVIDER=hybrid
+```
+
+*(Setting `AUTH_PROVIDER=firebase` intentionally disables `/api/v1/auth/login` and `/api/v1/auth/refresh` with HTTP `400`: `"Local JWT password login is disabled when AUTH_PROVIDER=firebase."`.)*
+
 > Never commit live `SECRET_KEY`, Neon PostgreSQL credentials, `WORKER_TRIGGER_SECRET`, or Firebase service-account JSON into Git.
 
 ---
