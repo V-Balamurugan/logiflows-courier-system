@@ -206,14 +206,38 @@ def test_firebase_auth_provider_mapping_security_and_rbacs(client, db_session, h
     monkeypatch.setattr(settings, "AUTH_PROVIDER", "firebase")
     monkeypatch.setattr(settings, "FIREBASE_ENABLED", True)
     monkeypatch.setattr(settings, "FIREBASE_PROJECT_ID", "logiflows-test-proj")
+    monkeypatch.setattr(settings, "FIREBASE_ALLOW_AUTO_LINK_ON_VERIFIED_EMAIL", False)
     set_test_token_verifier(_verifier)
 
-    # 1. Verified customer links automatically cleanly while retaining CUSTOMER role (ignoring spoofed claim!)
+    # 1. Default strict fail-closed: unlinked Firebase identity must NOT auto-link solely by matching email!
+    assert client.get("/api/v1/auth/me", headers=_fb_auth("fb-customer")).status_code == 401
+    db_session.refresh(customer)
+    assert customer.firebase_uid is None
+
+    # Explicit authorized identity linking via /auth/firebase/link in hybrid mode binds UID while preserving PostgreSQL CUSTOMER role
+    monkeypatch.setattr(settings, "AUTH_PROVIDER", "hybrid")
+    link_resp = client.post(
+        "/api/v1/auth/firebase/link",
+        headers=_jwt_auth(customer),
+        json={"firebase_id_token": "fb-customer"},
+    )
+    assert link_resp.status_code == 200, link_resp.text
+    db_session.refresh(customer)
+    assert customer.firebase_uid == "uid_cust_01"
+
+    assert (
+        client.post(
+            "/api/v1/auth/firebase/link",
+            headers=_jwt_auth(exp_admin),
+            json={"firebase_id_token": "fb-exp-admin"},
+        ).status_code
+        == 200
+    )
+
+    monkeypatch.setattr(settings, "AUTH_PROVIDER", "firebase")
     me_cust = client.get("/api/v1/auth/me", headers=_fb_auth("fb-customer"))
     assert me_cust.status_code == 200, me_cust.text
     assert me_cust.json()["role"] == "CUSTOMER"
-    db_session.refresh(customer)
-    assert customer.firebase_uid == "uid_cust_01"
 
     # Attempt privilege escalation (admin endpoint rejected 403!)
     assert client.get("/api/v1/auth/firebase/migration-report", headers=_fb_auth("fb-customer")).status_code == 403
@@ -490,9 +514,17 @@ def test_section28_sivakasi_to_rajapalayam_hybrid_cloud_lifecycle(client, db_ses
     )
 
     # Authentic RS256-header Firebase ID token shape (alg=RS256, kid=fb-vnr-1) for hybrid auth routing
-    fb_cust_hdr = {
-        "Authorization": "Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6ImZiLXZucjEtMSJ9.eyJzdWIiOiJ1aWRfc3ZrX2N1c3RvbWVyIn0.sig"
-    }
+    fb_cust_tok = "eyJhbGciOiJSUzI1NiIsImtpZCI6ImZiLXZucjEtMSJ9.eyJzdWIiOiJ1aWRfc3ZrX2N1c3RvbWVyIn0.sig"
+    fb_cust_hdr = {"Authorization": f"Bearer {fb_cust_tok}"}
+    if not customer.firebase_uid:
+        assert (
+            client.post(
+                "/api/v1/auth/firebase/link",
+                headers=_jwt_auth(customer),
+                json={"firebase_id_token": fb_cust_tok},
+            ).status_code
+            == 200
+        )
 
     # Stage 1: Quotation & Sivakasi -> Rajapalayam Parcel Booking
     quote = client.post(
@@ -699,3 +731,107 @@ def test_section28_sivakasi_to_rajapalayam_hybrid_cloud_lifecycle(client, db_ses
     client.post(f"/api/v1/tracking/live-session/{lm_route.id}/end", headers=_jwt_auth(rjp_agent))
     post_done_live = client.get(f"/api/v1/tracking/live-session/{tn}", headers=fb_cust_hdr).json()
     assert post_done_live["active"] is False and post_done_live["status"] == "COMPLETED"
+
+
+def test_isolated_district_expansion_configuration_proof(db_session, hybrid_virudhunagar_env, monkeypatch):
+    """Prove district-by-district scalability: activating MADURAI via DB/policy config without modifying core logic."""
+    from app.models.branch import Branch as BranchModel
+    from app.models.parcel import Parcel as ParcelModel
+    from app.models.region import OrganizationServiceRegion
+    from app.services.regional_service import RegionalActivationService
+
+    exp_org = db_session.query(Organization).filter(Organization.code == "LF-EXP").first()
+    svk = db_session.query(BranchModel).filter(BranchModel.branch_code == "EXP-SVK-BR01").first()
+    mdu_district = db_session.query(
+        __import__("app.models.region", fromlist=["GeoDistrict"]).GeoDistrict
+    ).filter_by(code="MADURAI").first()
+    assert mdu_district is not None
+
+    mdu_branch = db_session.query(BranchModel).filter(BranchModel.branch_code == "EXP-MDU-EXP01").first()
+    if mdu_branch is None:
+        mdu_branch = BranchModel(
+            organization_id=exp_org.id,
+            branch_code="EXP-MDU-EXP01",
+            branch_name="LogiFlows Express Madurai Expansion Branch",
+            address="12 West Masi Street, Madurai",
+            city="Madurai",
+            district="Madurai",
+            state="Tamil Nadu",
+            pincode="625001",
+            contact_email="mdu-exp@vnr-demo.logiflows.example",
+            contact_phone="+91-452-200101",
+            latitude=9.9252,
+            longitude=78.1198,
+            is_active=True,
+            is_demo=True,
+        )
+        db_session.add(mdu_branch)
+        db_session.flush()
+
+    # 1. With Virudhunagar-only policy active, Madurai coordinate booking is rejected 422
+    RegionalActivationService.ensure_policy(
+        db_session,
+        deployment_profile="virudhunagar_prototype",
+        active_districts=["VIRUDHUNAGAR"],
+        allow_inter_district=False,
+        enforcement_enabled=True,
+    )
+    with pytest.raises(Exception) as exc_blocked:
+        RegionalActivationService.validate_shipment_serviceability(
+            db_session,
+            organization_id=exp_org.id,
+            origin_branch=svk,
+            dest_branch=mdu_branch,
+            sender_lat=9.4533,
+            sender_lng=77.7980,
+            receiver_lat=9.9252,
+            receiver_lng=78.1198,
+        )
+    assert "422" in str(getattr(exc_blocked.value, "status_code", 422))
+
+    # 2. Activate MADURAI district purely via configuration & DB policy (no core logic rewrite)
+    mdu_district.is_active = True
+    mdu_district.is_serviceable = True
+    existing_osr = (
+        db_session.query(OrganizationServiceRegion)
+        .filter(
+            OrganizationServiceRegion.organization_id == exp_org.id,
+            OrganizationServiceRegion.district_id == mdu_district.id,
+        )
+        .first()
+    )
+    if existing_osr is None:
+        db_session.add(
+            OrganizationServiceRegion(
+                organization_id=exp_org.id,
+                district_id=mdu_district.id,
+                is_active=True,
+            )
+        )
+    else:
+        existing_osr.is_active = True
+    RegionalActivationService.ensure_policy(
+        db_session,
+        deployment_profile="tamil_nadu_expansion_test",
+        active_districts=["VIRUDHUNAGAR", "MADURAI"],
+        allow_inter_district=True,
+        enforcement_enabled=True,
+    )
+    db_session.commit()
+
+    allowed = RegionalActivationService.validate_shipment_serviceability(
+        db_session,
+        organization_id=exp_org.id,
+        origin_branch=svk,
+        dest_branch=mdu_branch,
+        sender_lat=9.4533,
+        sender_lng=77.7980,
+        receiver_lat=9.9252,
+        receiver_lng=78.1198,
+    )
+    assert allowed["enforced"] is True
+    assert "MADURAI" in allowed["active_districts"]
+    # Restore prototype district inactive state before fixture teardown
+    mdu_district.is_active = False
+    mdu_district.is_serviceable = False
+    db_session.commit()

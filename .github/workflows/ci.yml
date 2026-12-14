@@ -271,10 +271,36 @@ jobs:
           exit-code: '0'
           severity: CRITICAL,HIGH
 
+  firebase-rules-ci:
+    name: Firebase Emulator Security Rules Verification
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firebase
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java 21 (Required by Firebase RTDB Emulator)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install Rules Test Dependencies & Execute RTDB Rules Suite
+        run: |
+          npm install --no-audit --no-fund
+          npx -y firebase-tools@latest emulators:exec --only database "node --test tests/rules.test.mjs"
+
   ci-gate:
     name: CI Verification Gate
     runs-on: ubuntu-latest
-    needs: [secret-scan, backend-ci, frontend-ci, e2e, security-audit, docker-validation]
+    needs: [secret-scan, backend-ci, frontend-ci, e2e, security-audit, docker-validation, firebase-rules-ci]
     if: always()
     steps:
       - name: Evaluate Pipeline Status
@@ -284,7 +310,8 @@ jobs:
              [ "${{ needs.frontend-ci.result }}" != "success" ] || \
              [ "${{ needs.e2e.result }}" != "success" ] || \
              [ "${{ needs.security-audit.result }}" != "success" ] || \
-             [ "${{ needs.docker-validation.result }}" != "success" ]; then
+             [ "${{ needs.docker-validation.result }}" != "success" ] || \
+             [ "${{ needs.firebase-rules-ci.result }}" != "success" ]; then
             echo "CI pipeline failed one or more required verification gates."
             exit 1
           fi

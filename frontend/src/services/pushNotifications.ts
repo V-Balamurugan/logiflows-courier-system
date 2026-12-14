@@ -31,7 +31,18 @@ export async function requestAndRegisterPushToken(deviceLabel = 'Web Browser'): 
 
   const vapidKey = getFirebaseVapidKey();
   const messaging = getMessaging(app);
-  const fcmToken = await getToken(messaging, vapidKey ? { vapidKey } : undefined);
+  let swReg: ServiceWorkerRegistration | undefined;
+  if ('serviceWorker' in navigator) {
+    try {
+      swReg = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
+    } catch {
+      swReg = undefined;
+    }
+  }
+  const fcmToken = await getToken(messaging, {
+    ...(vapidKey ? { vapidKey } : {}),
+    ...(swReg ? { serviceWorkerRegistration: swReg } : {}),
+  });
   if (!fcmToken) {
     return { supported: true, permission, error: 'Unable to retrieve FCM registration token.' };
   }

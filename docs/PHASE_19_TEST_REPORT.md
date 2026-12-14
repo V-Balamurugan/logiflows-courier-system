@@ -10,8 +10,8 @@
 | Verification Gate | Exact Executed Command | Observed Outcome |
 |---|---|---|
 | **Alembic Upgrade / Drift / Downgrade / PG16 DDL** | `alembic upgrade head`, `alembic check`, `alembic downgrade 5e6f7a8b9c0d`, re-upgrade, PostgreSQL offline `--sql` (`6a7b8c9d0e1f`) | **PASSED** (`No new upgrade operations detected.`, clean rollback & re-upgrade on local SQLite; PostgreSQL DDL generated cleanly; live PostgreSQL 16 execution configured in GitHub Actions `backend-ci` job) |
-| **Full Backend Test Suite + Coverage** | `$env:ENVIRONMENT='test'; backend\venv\Scripts\pytest.exe -q --cov=app --cov-fail-under=80` | **PASSED** (**244 passed, 0 failed**, `16` warnings in `318.44s`; **`80.71%`** line coverage across `27,212` statements) |
-| **Phase 19 Hybrid Cloud Integration Suite** | `pytest -v backend/app/tests/test_phase19_hybrid_cloud.py` | **PASSED** (**4 passed** in `14.29s`: prod startup guards & Neon `NullPool`; Firebase Auth provider mapping & RBAC security; RTDB ACL/FCM/worker tick; full Sivakasi -> Rajapalayam hybrid lifecycle) |
+| **Full Backend Test Suite + Coverage** | `$env:ENVIRONMENT='test'; backend\venv\Scripts\pytest.exe -q --cov=app --cov-fail-under=80` | **PASSED** (**245 passed, 0 failed**, `18` warnings in `360.33s`; **`83.37%`** line coverage across `34,627` statements) |
+| **Phase 19 Hybrid Cloud Integration Suite** | `pytest -v backend/app/tests/test_phase19_hybrid_cloud.py` | **PASSED** (**5 passed** in `24.80s`: prod startup guards & Neon `NullPool`; strict fail-closed Firebase linking & RBAC; RTDB ACL/FCM/worker tick; Sivakasi -> Rajapalayam hybrid lifecycle; isolated Madurai district expansion config proof) |
 | **Frontend Static Typecheck (`tsc -b`)** | `cd frontend && npx tsc -b` | **PASSED** (exit `0`, `0` TypeScript errors) |
 | **Frontend Linter (`oxlint`)** | `cd frontend && npm run lint` | **PASSED** (exit `0`, `0` errors, `96` pre-existing React effect/export warnings across `135` files) |
 | **Frontend Component Tests (`vitest`)** | `cd frontend && npm test` | **PASSED** (**19 test files passed, 82 tests passed** in `20.48s`, including `src/tests/phase19HybridCloud.test.tsx`) |

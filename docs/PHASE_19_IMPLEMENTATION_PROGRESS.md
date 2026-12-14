@@ -10,4 +10,4 @@
 | **19.5** | Firebase Cloud Messaging (`FCMDeviceToken`, FCM adapter, Notifications UI button) | Completed | `test_firebase_rules_rtdb_gps_acl_fcm_and_worker_tick` + `phase19HybridCloud.test.tsx` passed |
 | **19.6** | Cloud Scheduler worker tick (`/api/v1/system/worker/tick`), `${PORT:-8000}` Dockerfile | Completed | Tested in `test_phase19_hybrid_cloud.py` |
 | **19.7** | Vercel (`vercel.json`, split `vendor-firebase` chunk) & Cloud Run manifests | Completed (configs ready; live cloud deploy pending external credentials) | `vite build` & `deploy/cloudrun/*` created |
-| **19.8–19.10** | Full regression, Sivakasi→Rajapalayam lifecycle, security scans & documentation | Completed | `244` backend (`80.71%`), `82` Vitest, `6/6` Playwright E2E, `0` CVEs/secrets, 15 `PHASE_19_*.md` docs |
+| **19.8–19.10** | Full regression, Sivakasi→Rajapalayam lifecycle, district expansion proof, 150–25k benchmarks, Neon maintenance & complete documentation | Completed | `245` backend (`83.37%`), `82` Vitest, `0` CVEs/secrets, live Neon `db-maintain`, 15+ Section 28 docs |

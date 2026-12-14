@@ -32,7 +32,7 @@
 ## 3. Recommended GCP & Firebase Budget Controls
 
 Before enabling Cloud Run + Blaze in an external owner account:
-1. Set a GCP Billing Budget with email/PubSub alerts at **₹200, ₹400, and ₹600**.
+1. Set a GCP Billing Budget with email/PubSub alerts at **₹200, ₹400, and ₹600** — **important caveat:** cloud budget alerts send notifications only and do not automatically impose hard spending caps or halt traffic/billing.
 2. Keep `autoscaling.knative.dev/maxScale: "3"` and `ENVIRONMENT=production` demo/simulation toggles disabled (`SIMULATED_GPS_ALLOWED=false`).
 3. Keep `BACKGROUND_WORKER_MODE=cloud_scheduler` and adjust Cloud Scheduler cron interval (`*/1` during live demo, `*/5` when idle) to eliminate unneeded Neon wakeups.
 4. Regularly run expired-session cleanup and never store historical parcel archives or PII inside Firebase RTDB.

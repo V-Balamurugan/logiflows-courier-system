@@ -93,7 +93,11 @@ def get_current_user(
         )
 
         identity = verify_firebase_id_token(token, check_revoked=True)
-        user = resolve_user_for_firebase_identity(db, identity)
+        user = resolve_user_for_firebase_identity(
+            db,
+            identity,
+            allow_verified_email_link=bool(settings.FIREBASE_ALLOW_AUTO_LINK_ON_VERIFIED_EMAIL),
+        )
     else:
         user = _resolve_jwt_user(token, db, credentials_exception)
 

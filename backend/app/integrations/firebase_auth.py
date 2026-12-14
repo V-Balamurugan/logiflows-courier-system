@@ -142,7 +142,7 @@ def resolve_user_for_firebase_identity(
     db: Session,
     identity: FirebaseIdentity,
     *,
-    allow_verified_email_link: bool = True,
+    allow_verified_email_link: bool = False,
 ) -> User:
     """
     Map a verified Firebase identity exclusively to an existing PostgreSQL User.

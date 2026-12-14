@@ -4,7 +4,7 @@
 
 - `AUTH_PROVIDER=jwt`: Legacy HS256 JWT tokens issued and refreshed by `/api/v1/auth/login` and `/api/v1/auth/refresh`.
 - `AUTH_PROVIDER=hybrid`: Staging migration mode. Inspects JWT header (`kid` / `alg`) in `backend/app/dependencies/auth_deps.py`:
-  - `RS256` Firebase ID tokens verify against `FIREBASE_PROJECT_ID` (`check_revoked=True`). Verified-email tokens bind automatically to matching unlinked PostgreSQL users (`users.firebase_uid`) while refusing hijack attempts if the email is already bound to a different UID (`HTTP 409`).
+  - `RS256` Firebase ID tokens verify against `FIREBASE_PROJECT_ID` (`check_revoked=True`). By default (`FIREBASE_ALLOW_AUTO_LINK_ON_VERIFIED_EMAIL=false`), unlinked Firebase identities are rejected (`401`) rather than auto-linked solely by email match; users or admins must explicitly bind accounts via authenticated `POST /api/v1/auth/firebase/link` (which refuses hijack attempts with `HTTP 409`).
   - Existing HS256 JWT tokens remain valid for not-yet-migrated operational accounts.
 - `AUTH_PROVIDER=firebase`: Strict production profile. Rejects legacy local HS256 tokens, disables `/auth/login` & `/auth/refresh`, and forces frontend `AuthContext.tsx` / `client.ts` to acquire and refresh tokens solely through the Firebase SDK.
 
