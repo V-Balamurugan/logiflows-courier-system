@@ -15,20 +15,28 @@ When deploying the LogiFlows FastAPI backend on Render, Swagger UI (`/docs`) and
    - With `ENVIRONMENT=production` and `EXPOSE_API_DOCS=false`, `FastAPI` initialized with `docs_url=None`, `redoc_url=None`, and `openapi_url=None`, causing `/docs`, `/redoc`, `/openapi.json`, `/api/v1/openapi.json`, and `/api/v1/docs` to all return **404 Not Found**.
 2. **OpenAPI Path Mismatch (`/openapi.json` vs `/api/v1/openapi.json`):**
    - `app/main.py` previously set `openapi_url=f"{settings.API_V1_STR}/openapi.json"`, so direct requests to `/openapi.json` (and `/api/v1/docs`) returned **404 Not Found** even when `EXPOSE_API_DOCS=true`.
-3. **Unwired `ALLOWED_HOSTS` Enforcement:**
+3. **Unwired `ALLOWED_HOSTS` Enforcement & Render Probe Safety:**
    - `Settings.ALLOWED_HOSTS` existed in configuration templates, but `TrustedHostMiddleware` was not attached in `backend/app/main.py`.
-4. **Scoped Content Security Policy & Deployment Templates:**
+   - `ProbeExemptTrustedHostMiddleware` enforces `ALLOWED_HOSTS` on API/docs routes while keeping Render internal `/live`, `/health`, and `/ready` container probes reachable.
+4. **Incompatible Swagger OAuth2 Form Modal (`Authorize` 422 Error):**
+   - `backend/app/dependencies/auth_deps.py` previously exposed `OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")`, causing Swagger's Authorize modal to send `x-www-form-urlencoded` requests to a JSON login endpoint (HTTP `422`) and blocking direct Firebase/JWT Bearer token entry.
+   - Switched OpenAPI authentication to `HTTPBearer(scheme_name="BearerAuth")` while preserving strict HTTP `401` responses for unauthenticated calls.
+5. **Scoped Content Security Policy & Deployment Templates:**
    - Explicit CSP headers were missing for documentation vs API JSON responses, and `render.yaml` / `backend/.env.render.example` omitted explicit `EXPOSE_API_DOCS` and `API_V1_STR` entries.
+6. **In-Process Worker Blocking FastAPI Event Loop (`/openapi.json` Timeout):**
+   - When `BACKGROUND_WORKER_MODE=in_process` was active, `_dispatch_worker_loop` executed synchronous SQLAlchemy/worker ticks directly on the FastAPI asyncio event loop, stalling `/openapi.json` and API responses during slow DB/network calls.
+   - Offloaded `_run_worker_tick` to `asyncio.to_thread(...)` so HTTP/docs traffic remains responsive.
 
 ---
 
 ## 2. Files Modified
 
 - [`backend/app/core/config.py`](../backend/app/core/config.py) — Added `Settings.allowed_host_list` (normalizing comma-separated or JSON host entries and stripping accidental URL schemes) while preserving `EXPOSE_API_DOCS` override semantics and fail-closed `production` defaults.
-- [`backend/app/main.py`](../backend/app/main.py) — Refactored initialization into `create_application(runtime_settings=...)`, wired `TrustedHostMiddleware`, configured canonical `/docs`, `/redoc`, and `/openapi.json` alongside backward-compatible `/api/v1/openapi.json` and `/api/v1/docs` redirect when `api_docs_enabled` is true, and applied route-scoped `Content-Security-Policy` headers allowing Swagger/ReDoc CDN assets while keeping strict `default-src 'none'` on JSON API responses.
+- [`backend/app/dependencies/auth_deps.py`](../backend/app/dependencies/auth_deps.py) — Replaced `OAuth2PasswordBearer` with `HTTPBearer(scheme_name="BearerAuth", auto_error=False)` + `get_current_token` so Swagger UI Authorize accepts JWT and Firebase Bearer tokens directly while keeping HTTP `401` behavior.
+- [`backend/app/main.py`](../backend/app/main.py) — Refactored initialization into `create_application(runtime_settings=...)`, offloaded `_run_worker_tick` via `asyncio.to_thread`, wired `ProbeExemptTrustedHostMiddleware`, configured canonical `/docs`, `/redoc`, and `/openapi.json` alongside backward-compatible `/api/v1/openapi.json` and `/api/v1/docs` redirect when `api_docs_enabled` is true, and applied route-scoped `Content-Security-Policy` headers allowing Swagger/ReDoc CDN assets while keeping strict `default-src 'none'` on JSON API responses.
 - [`render.yaml`](../render.yaml) — Added `EXPOSE_API_DOCS: "true"` (documented for staging demo; override to `"false"` for public production).
 - [`backend/.env.render.example`](../backend/.env.render.example) — Documented `API_V1_STR=/api/v1` and `EXPOSE_API_DOCS=true` alongside `ALLOWED_HOSTS`.
-- [`backend/app/tests/test_phase19_hybrid_cloud.py`](../backend/app/tests/test_phase19_hybrid_cloud.py) — Added Section 33 regression tests verifying enabled/disabled Swagger, OpenAPI, ReDoc, CSP headers, `TrustedHostMiddleware` host enforcement, and preserved auth protection on business routes.
+- [`backend/app/tests/test_phase19_hybrid_cloud.py`](../backend/app/tests/test_phase19_hybrid_cloud.py) — Added Section 33 regression tests verifying enabled/disabled Swagger, OpenAPI `BearerAuth`, ReDoc, CSP headers, `ProbeExemptTrustedHostMiddleware` host enforcement, and preserved auth protection on business routes.
 
 ---
 

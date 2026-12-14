@@ -1,7 +1,7 @@
 from datetime import timezone
 from typing import List, Optional
 from fastapi import Depends, Header, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 import jwt
 
@@ -15,12 +15,25 @@ from app.models.vehicle import Vehicle
 from app.models.revoked_token import RevokedToken
 from app.models.enums import UserRole
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login")
+bearer_scheme = HTTPBearer(
+    scheme_name="BearerAuth",
+    description="Paste a JWT access token from POST /api/v1/auth/login or a Firebase ID token.",
+    auto_error=False,
+)
+oauth2_scheme = bearer_scheme
 
 
-def get_current_token(token: str = Depends(oauth2_scheme)) -> str:
-    """Returns raw JWT string from Authorization Bearer header."""
-    return token
+def get_current_token(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+) -> str:
+    """Returns raw Bearer JWT/Firebase token from Authorization header, enforcing 401 when missing."""
+    if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return credentials.credentials
 
 
 def _resolve_jwt_user(token: str, db: Session, credentials_exception: HTTPException) -> User:
@@ -66,7 +79,7 @@ def _resolve_jwt_user(token: str, db: Session, credentials_exception: HTTPExcept
 
 
 def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    token: str = Depends(get_current_token),
     db: Session = Depends(get_db)
 ) -> User:
     credentials_exception = HTTPException(

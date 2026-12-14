@@ -61,18 +61,23 @@ from app.routers import (
 )
 
 
-async def _dispatch_worker_loop(stop_event: asyncio.Event):
+def _run_worker_tick() -> None:
+    """Execute one synchronous PlatformWorker tick off the main asyncio event loop."""
     from app.services.platform_worker import PlatformWorker
 
+    db = SessionLocal()
+    try:
+        PlatformWorker.run_once(db, max_jobs=20)
+    except Exception:
+        pass
+    finally:
+        db.close()
+
+
+async def _dispatch_worker_loop(stop_event: asyncio.Event):
     poll_s = max(0.5, float(settings.DISPATCH_WORKER_POLL_SECONDS or 1.0))
     while not stop_event.is_set():
-        db = SessionLocal()
-        try:
-            PlatformWorker.run_once(db, max_jobs=20)
-        except Exception:
-            pass
-        finally:
-            db.close()
+        await asyncio.to_thread(_run_worker_tick)
         try:
             await asyncio.wait_for(stop_event.wait(), timeout=poll_s)
         except asyncio.TimeoutError:
@@ -84,11 +89,27 @@ _SWAGGER_CSP = (
     "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
     "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
     "font-src 'self' data: https://fonts.gstatic.com; "
-    "img-src 'self' data: https://fastapi.tiangolo.com https://cdn.jsdelivr.net; "
-    "connect-src 'self'; "
+    "img-src 'self' data: https://fastapi.tiangolo.com https://cdn.jsdelivr.net https://validator.swagger.io; "
+    "connect-src 'self' https://cdn.jsdelivr.net; "
     "worker-src 'self' blob:"
 )
 _API_CSP = "default-src 'none'; frame-ancestors 'none'"
+
+
+class ProbeExemptTrustedHostMiddleware:
+    """Enforce ALLOWED_HOSTS on traffic/docs while allowing internal Render health probes."""
+
+    _PROBE_PATHS = {"/live", "/health", "/ready"}
+
+    def __init__(self, app, allowed_hosts: list[str]) -> None:
+        self._inner = TrustedHostMiddleware(app, allowed_hosts=allowed_hosts)
+        self._passthrough = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope.get("type") == "http" and scope.get("path") in self._PROBE_PATHS:
+            await self._passthrough(scope, receive, send)
+            return
+        await self._inner(scope, receive, send)
 
 
 def create_application(runtime_settings: Optional[Settings] = None) -> FastAPI:
@@ -96,7 +117,15 @@ def create_application(runtime_settings: Optional[Settings] = None) -> FastAPI:
     cfg = runtime_settings or settings
     api_prefix = (cfg.API_V1_STR or "/api/v1").rstrip("/") or "/api/v1"
     docs_enabled = cfg.api_docs_enabled
-    docs_paths = {"/docs", "/redoc", "/docs/oauth2-redirect", f"{api_prefix}/docs"}
+    docs_paths = {
+        "/docs",
+        "/docs/",
+        "/redoc",
+        "/redoc/",
+        "/docs/oauth2-redirect",
+        f"{api_prefix}/docs",
+        f"{api_prefix}/docs/",
+    }
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -221,9 +250,9 @@ def create_application(runtime_settings: Optional[Settings] = None) -> FastAPI:
         allow_headers=["*"],
     )
 
-    # Trusted Host validation (enforces ALLOWED_HOSTS when explicitly configured)
+    # Trusted Host validation (enforces ALLOWED_HOSTS while keeping Render probe paths healthy)
     application.add_middleware(
-        TrustedHostMiddleware,
+        ProbeExemptTrustedHostMiddleware,
         allowed_hosts=cfg.allowed_host_list,
     )
 

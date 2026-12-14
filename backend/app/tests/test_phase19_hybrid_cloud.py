@@ -1138,6 +1138,7 @@ def test_section33_swagger_openapi_csp_and_trusted_host_validation():
         csp = docs.headers.get("Content-Security-Policy", "")
         assert "https://cdn.jsdelivr.net" in csp
         assert "'unsafe-inline'" in csp
+        assert "connect-src 'self' https://cdn.jsdelivr.net" in csp
 
         redoc = tc_on.get("/redoc")
         assert redoc.status_code == 200
@@ -1148,6 +1149,9 @@ def test_section33_swagger_openapi_csp_and_trusted_host_validation():
         assert "/api/v1/parcels" in schema_json.get("paths", {}) or any(
             p.startswith("/api/v1/parcels") for p in schema_json.get("paths", {})
         )
+        sec_schemes = schema_json.get("components", {}).get("securitySchemes", {})
+        assert sec_schemes.get("BearerAuth", {}).get("type") == "http"
+        assert sec_schemes.get("BearerAuth", {}).get("scheme") == "bearer"
 
         schema_v1 = tc_on.get("/api/v1/openapi.json")
         assert schema_v1.status_code == 200
@@ -1159,15 +1163,18 @@ def test_section33_swagger_openapi_csp_and_trusted_host_validation():
 
         # Protected business routes stay locked even when docs are enabled
         unauth_parcels = tc_on.get("/api/v1/parcels")
-        assert unauth_parcels.status_code in (401, 403)
+        assert unauth_parcels.status_code == 401
         assert "default-src 'none'" in unauth_parcels.headers.get("Content-Security-Policy", "")
 
-        # Untrusted Host header rejected cleanly (400 Invalid host header)
-        bad_host = tc_on.get("/live", headers={"Host": "evil.example.com"})
-        assert bad_host.status_code == 400
+        # Untrusted Host header rejected cleanly (400 Invalid host header) on docs & API routes
+        assert tc_on.get("/docs", headers={"Host": "evil.example.com"}).status_code == 400
+        assert tc_on.get("/api/v1/parcels", headers={"Host": "evil.example.com"}).status_code == 400
 
-        # Secondary configured Render host succeeds
-        alt_host = tc_on.get("/live", headers={"Host": "custom.onrender.com"})
+        # Render internal container health probes remain reachable regardless of internal Host IP
+        assert tc_on.get("/live", headers={"Host": "10.20.30.40:10000"}).status_code == 200
+
+        # Secondary configured Render host succeeds on docs & API
+        alt_host = tc_on.get("/docs", headers={"Host": "custom.onrender.com"})
         assert alt_host.status_code == 200
 
     # 2. EXPOSE_API_DOCS=False (and production default None): all documentation endpoints return 404
