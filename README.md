@@ -271,3 +271,63 @@ Phase 17 upgrades LogiFlows into a fault-tolerant, horizontally scalable real-ti
 - **Horizontal Multi-Instance & n8n Blueprints:** Includes `docker-compose.multi.yml`, `deploy/nginx/nginx.multi.conf` (`least_conn` + SSE buffer bypass), and HMAC/replay-protected `deploy/n8n/*.json` workflow templates.
 - **Measured Performance & Responsive Workspaces:** Batch query + `CacheService` single-flight optimization cut `GET /api/v1/branches/` median latency from `1410.90 ms` to `150.37 ms` (`40`-worker load throughput `13.15` -> `31.31 req/s`), alongside responsive `/notifications`, `/exceptions`, `/system-health`, and weak-network `useNetworkResilience` field queueing.
 - **Detailed Documentation:** See `docs/PHASE_17_ARCHITECTURE_AUDIT.md`, `docs/EVENT_DRIVEN_ARCHITECTURE.md`, `docs/TRANSACTIONAL_OUTBOX_GUIDE.md`, `docs/BACKGROUND_WORKER_GUIDE.md`, `docs/NOTIFICATION_ARCHITECTURE.md`, `docs/NOTIFICATION_PROVIDER_SETUP.md`, `docs/N8N_WORKFLOW_GUIDE.md`, `docs/AUTOMATIC_DISPATCH_POLICY.md`, `docs/SCALABILITY_GUIDE.md`, `docs/PERFORMANCE_BENCHMARKS.md`, `docs/MOBILE_RESPONSIVENESS_GUIDE.md`, `docs/FAILURE_RECOVERY_GUIDE.md`, and `docs/PHASE_17_VERIFICATION_REPORT.md`.
+
+---
+
+## Clean Architecture, Tooling & Deployment Reference (Phase 19)
+
+### Repository Structure Overview
+
+```text
+.
+├── backend/
+│   ├── alembic/                 # PostgreSQL schema migrations
+│   ├── app/
+│   │   ├── core/                # Config, security, logging, standardized exceptions.py
+│   │   ├── routers/             # FastAPI HTTP routers (29 modules)
+│   │   ├── schemas/             # Pydantic request/response contracts (16 modules)
+│   │   ├── models/              # SQLAlchemy ORM models (28 modules)
+│   │   ├── services/            # Business logic + analytics/, finance/, gpfd/, routing/
+│   │   ├── ml/                  # Delay & ETA ML pipelines + models/
+│   │   ├── integrations/        # Firebase Auth/RTDB/FCM & n8n adapters
+│   │   └── tests/               # Pytest automated test suite (50 modules)
+│   ├── scripts/                 # migrate.py, run_worker.py, secret_scan.py
+│   ├── pyproject.toml           # Ruff lint/import config
+│   └── pytest.ini               # Pytest settings
+├── frontend/
+│   ├── src/
+│   │   ├── api/                 # client.ts, errors.ts, auth.ts, parcels.ts, routes.ts, dispatch.ts, platform.ts, regions.ts, index.ts barrel
+│   │   ├── components/          # Reusable UI & map widgets (+ ui/)
+│   │   ├── contexts/            # AuthContext, CompanyContext, ThemeContext
+│   │   ├── pages/               # Route views (37 modules)
+│   │   ├── routes/              # Role-protected AppRoutes
+│   │   └── tests/               # Vitest + React Testing Library specs (20 modules)
+│   └── .oxlintrc.json           # Frontend Oxlint rules
+├── deploy/                      # Ubuntu worker, Oracle Compose, Nginx & n8n blueprints
+├── render.yaml                  # Render Free FastAPI deployment blueprint
+└── .prettierrc                  # Repository formatting defaults
+```
+
+### Standardized API Error Contract
+
+All FastAPI HTTP (`StarletteHTTPException` / `HTTPException`), validation (`422`), and unexpected (`500`) responses flow through `backend/app/core/exceptions.py`, preserving `detail` while emitting `error_code` and `request_id` (plus `errors` on `422`). Frontend callers can read these uniformly with `formatApiError` and `getApiErrorCode` exported from `frontend/src/api/client.ts` (and `frontend/src/api`).
+
+### Run, Lint, Test, Build & Deploy Commands
+
+```bash
+# Backend run (from repo root or backend/)
+uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000
+
+# Backend migrations & worker CLI
+python backend/scripts/migrate.py
+python backend/scripts/run_worker.py
+
+# Backend verification & secret scan
+python backend/scripts/secret_scan.py
+cd backend && ENVIRONMENT=test python -m pytest -q --cov=app --cov-fail-under=80
+
+# Frontend lint, typecheck, unit tests & production build
+cd frontend && npm run lint && npx tsc -b && npm test && npm run build
+```
+
+- **Cloud Hosting:** Backend deploys via `render.yaml` (`deploy/backend-render`) connected to Neon PostgreSQL and Firebase Auth/RTDB/FCM (`docs/RENDER_DEPLOYMENT_GUIDE.md`); frontend deploys to Vercel (`deploy/frontend-vercel`, `docs/VERCEL_DEPLOYMENT_GUIDE.md`).

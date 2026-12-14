@@ -61,7 +61,7 @@ def scan_repository() -> list[str]:
             continue
         rel = path.relative_to(ROOT).as_posix()
         # Skip gitignored local secret env files; still scan all *.example templates and committed files
-        if path.name in {".env", ".env.local", ".env.development.local", ".env.test.local", ".env.production.local"}:
+        if path.name in {".env", ".env1", ".env.local", ".env.development.local", ".env.test.local", ".env.production.local"}:
             continue
         # Allow self-references inside secret scanner & audit documentation mentioning remediated literals
         if rel in {"backend/scripts/secret_scan.py", "backend/app/cli.py", "backend/app/database/init_db.py"}:

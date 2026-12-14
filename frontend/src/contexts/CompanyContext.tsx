@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { branchApi, organizationApi } from '../api';
-import { getSelectedOrgHeaderStorage, setSelectedOrgHeaderStorage } from '../api/client';
+import { setSelectedOrgHeaderStorage } from '../api/client';
 import { Branch, Organization } from '../types';
 import { useAuth } from './AuthContext';
 

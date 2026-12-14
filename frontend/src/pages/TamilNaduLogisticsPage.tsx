@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Building2,
@@ -83,7 +82,7 @@ export const TamilNaduLogisticsPage: React.FC = () => {
   const [provider, setProvider] = useState<'osrm' | 'openrouteservice' | 'local'>('osrm');
   const [allowFallbackSim, setAllowFallbackSim] = useState(false);
   const [strictTamilNadu, setStrictTamilNadu] = useState(true);
-  const [cargoWeightKg, setCargoWeightKg] = useState(150);
+  const [cargoWeightKg] = useState(150);
 
   const [nearestResult, setNearestResult] = useState<NearestCompaniesResponse | null>(null);
   const [routeResult, setRouteResult] = useState<CompanyRouteResponse | null>(null);

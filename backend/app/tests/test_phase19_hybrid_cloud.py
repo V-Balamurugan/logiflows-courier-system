@@ -1063,3 +1063,36 @@ def test_section31_env_templates_and_staging_validators(monkeypatch):
             CORS_ORIGINS=["https://logiflows-app.vercel.app"],
             ROUTING_PROVIDER="invalid_provider",
         )
+
+
+def test_section32_standardized_error_response_contract(client):
+    """Verify 404, 422, and 500 exception handlers preserve detail and emit error_code + request_id."""
+    import asyncio
+    from types import SimpleNamespace
+    from app.core.exceptions import unhandled_exception_handler
+
+    not_found = client.get("/api/v1/does-not-exist-anywhere")
+    assert not_found.status_code == 404
+    body_404 = not_found.json()
+    assert "detail" in body_404
+    assert body_404["error_code"] == "HTTP_404"
+    assert isinstance(body_404["request_id"], str) and body_404["request_id"]
+
+    invalid = client.post("/api/v1/auth/login", json={})
+    assert invalid.status_code == 422
+    body_422 = invalid.json()
+    assert body_422["error_code"] == "VALIDATION_ERROR"
+    assert isinstance(body_422.get("errors"), list)
+    assert body_422["detail"] == body_422["errors"]
+    assert body_422["request_id"]
+
+    fake_req = SimpleNamespace(state=SimpleNamespace(request_id="req_test_500"))
+    resp_500 = asyncio.run(unhandled_exception_handler(fake_req, RuntimeError("boom")))
+    assert resp_500.status_code == 500
+    assert resp_500.headers.get("X-Request-Id") == "req_test_500"
+    import json
+
+    body_500 = json.loads(resp_500.body.decode("utf-8"))
+    assert body_500["error_code"] == "INTERNAL_SERVER_ERROR"
+    assert body_500["request_id"] == "req_test_500"
+    assert "boom" not in body_500["detail"]

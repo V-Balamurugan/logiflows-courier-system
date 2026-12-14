@@ -27,7 +27,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
   trend,
   trendPositive,
   color = 'rust',
-  accent,
+  accent: _accent,
   badge,
   onClick,
   className = '',

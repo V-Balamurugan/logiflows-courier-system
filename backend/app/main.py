@@ -4,13 +4,20 @@ import logging
 import sys
 import time
 import uuid
-from fastapi import FastAPI, Depends, Request, Response, status
+from fastapi import FastAPI, Depends, HTTPException, Request, Response, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
 from app.core.config import settings
+from app.core.exceptions import (
+    http_exception_handler,
+    unhandled_exception_handler,
+    validation_exception_handler,
+)
 from app.core.logging_config import configure_structured_logging
 from app.database.session import engine, Base, SessionLocal, get_db
 from app.database.init_db import init_db
@@ -171,27 +178,10 @@ async def structured_request_logging_middleware(request: Request, call_next):
     return response
 
 
-@app.exception_handler(Exception)
-async def sanitized_unhandled_exception_handler(request: Request, exc: Exception):
-    """Fail safely without exposing raw tracebacks, SQL errors, or secrets to clients."""
-    request_id = getattr(request.state, "request_id", None) or uuid.uuid4().hex[:16]
-    access_logger.exception(
-        "Unhandled application exception [%s]: %s",
-        request_id,
-        type(exc).__name__,
-    )
-    return JSONResponse(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        content={
-            "detail": "An internal server error occurred. Please retry or contact support.",
-            "request_id": request_id,
-        },
-        headers={
-            "X-Request-Id": request_id,
-            "X-Content-Type-Options": "nosniff",
-            "X-Frame-Options": "DENY",
-        },
-    )
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+app.add_exception_handler(HTTPException, http_exception_handler)
+app.add_exception_handler(RequestValidationError, validation_exception_handler)
+app.add_exception_handler(Exception, unhandled_exception_handler)
 
 # Rate Limiting Middleware
 app.add_middleware(

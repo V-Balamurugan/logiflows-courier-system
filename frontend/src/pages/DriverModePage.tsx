@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   AlertCircle,
   Compass,
-  Phone,
   Camera,
   PenTool,
   RotateCcw,
@@ -19,7 +18,7 @@ import {
   Bike,
 } from 'lucide-react';
 import { routeApi } from '../api';
-import { DeliveryRoute, RouteStop, RouteStopStatus } from '../types';
+import { DeliveryRoute, RouteStop } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { Modal } from '../components/Modal';
 import { Badge } from '../components/Badge';

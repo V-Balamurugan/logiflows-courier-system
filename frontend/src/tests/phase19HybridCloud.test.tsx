@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { getApiBaseOrigin, getAuthProviderMode, isFirebaseConfigured } from '../lib/firebase';
-import { isIdempotentRequestConfig } from '../api/client';
+import { isIdempotentRequestConfig, formatApiError, getApiErrorCode } from '../api/client';
 import { isLiveGpsStale } from '../services/liveLocation';
 import { NotificationsPage } from '../pages/NotificationsPage';
 import * as AuthContext from '../contexts/AuthContext';
@@ -87,5 +87,25 @@ describe('Phase 19 Hybrid Cloud Frontend Integration', () => {
     expect(
       isIdempotentRequestConfig({ method: 'post', headers: { 'Idempotency-Key': 'booking-req-1' } }),
     ).toBe(true);
+  });
+
+  it('extracts standardized error codes and formats Pydantic/HTTP error details cleanly', () => {
+    const httpErr = {
+      response: { data: { detail: 'Parcel not found', error_code: 'HTTP_404', request_id: 'abc123' } },
+    };
+    expect(getApiErrorCode(httpErr)).toBe('HTTP_404');
+    expect(formatApiError(httpErr, 'Fallback')).toBe('Parcel not found');
+
+    const validationErr = {
+      response: {
+        data: {
+          error_code: 'VALIDATION_ERROR',
+          detail: [{ loc: ['body', 'weight_kg'], msg: 'Input should be greater than 0' }],
+        },
+      },
+    };
+    expect(getApiErrorCode(validationErr)).toBe('VALIDATION_ERROR');
+    expect(formatApiError(validationErr, 'Fallback')).toBe('weight_kg: Input should be greater than 0');
+    expect(formatApiError(new Error('Request failed with status code 500'), 'Safe fallback')).toBe('Safe fallback');
   });
 });

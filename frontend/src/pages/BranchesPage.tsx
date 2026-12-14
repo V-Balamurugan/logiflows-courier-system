@@ -5,7 +5,6 @@ import {
   Edit3,
   GitBranch,
   Mail,
-  MapPin,
   Package,
   Phone,
   Plus,

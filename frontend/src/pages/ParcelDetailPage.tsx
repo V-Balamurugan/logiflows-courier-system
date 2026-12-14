@@ -1,15 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { 
-  ArrowLeft, 
   Download, 
   ShieldCheck, 
   CheckCircle2, 
   AlertTriangle, 
-  X, 
-  Hash, 
-  Package, 
-  Truck, 
   Compass,
   Edit3
 } from 'lucide-react';
@@ -107,7 +102,7 @@ export const ParcelDetailPage: React.FC = () => {
     if (!trackingNumber) return;
     try {
       await parcelApi.downloadLabel(trackingNumber);
-    } catch (err) {
+    } catch {
       alert('Error downloading PDF label');
     }
   };

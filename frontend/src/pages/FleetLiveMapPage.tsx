@@ -53,7 +53,6 @@ export const FleetLiveMapPage: React.FC = () => {
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const trailLayerRef = useRef<L.Polyline | null>(null);
-  const routeLayerRef = useRef<L.Polyline | null>(null);
 
   // Fetch initial fleet routes and branches
   const fetchData = async () => {

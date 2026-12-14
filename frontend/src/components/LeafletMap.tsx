@@ -303,7 +303,7 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
       if (mapInstanceRef.current) {
         try {
           mapInstanceRef.current.remove();
-        } catch (e) {
+        } catch {
           // ignore cleanup error
         }
         mapInstanceRef.current = null;

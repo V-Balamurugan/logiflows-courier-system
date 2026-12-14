@@ -3,16 +3,12 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Search,
   AlertTriangle,
-  Radio,
   Compass,
-  MapPin,
   Clock,
-  ArrowRight,
   Truck,
   Bike,
   ShieldCheck,
   CheckCircle2,
-  PenTool,
   Camera,
 } from 'lucide-react';
 import { trackingApi } from '../api';
