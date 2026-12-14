@@ -37,7 +37,7 @@ else:
         "-pooler." in RESOLVED_DATABASE_URL and pool_mode == "standard"
     ):
         engine_kwargs["poolclass"] = NullPool
-    elif pool_mode == "cloud_run_small":
+    elif pool_mode in {"cloud_run_small", "render_small", "free_small"}:
         engine_kwargs["pool_size"] = min(int(settings.DB_POOL_SIZE or 4), 5)
         engine_kwargs["max_overflow"] = min(int(settings.DB_MAX_OVERFLOW or 5), 5)
         engine_kwargs["pool_recycle"] = int(settings.DB_POOL_RECYCLE_SECONDS or 300)

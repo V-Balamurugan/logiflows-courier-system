@@ -301,9 +301,9 @@ class PlatformWorker:
                     db.commit()
                 failed += 1
 
-        # 3. Delegate to domain GPFD DispatchWorker & MLWorker when enabled
+        # 3. Delegate to domain GPFD DispatchWorker & MLWorker when enabled AND continuous worker mode active
         dispatch_stats: Dict[str, Any] = {}
-        if include_dispatch:
+        if include_dispatch and settings.worker_supports_continuous_dispatch:
             should_run = (not settings.is_manual_mode) or settings.AUTO_PICKUP_ASSIGNMENT_ENABLED
             if not should_run:
                 should_run = (
@@ -339,4 +339,83 @@ class PlatformWorker:
             "jobs_failed": failed,
             "dispatch": dispatch_stats,
             "ml": ml_stats,
+        }
+
+    @classmethod
+    def is_dispatch_worker_ready(cls, db: Session, *, now_utc: Optional[datetime] = None) -> bool:
+        """
+        Return True only when an execution profile can reliably execute GPFD automatic dispatch
+        (either in-process worker or an external Ubuntu/worker node with a fresh heartbeat).
+        """
+        mode = (settings.BACKGROUND_WORKER_MODE or "in_process").strip().lower()
+        if mode in {"disabled", "request_bounded", "cloud_scheduler"}:
+            return False
+        if mode == "in_process":
+            return bool(settings.DISPATCH_ENABLE_BACKGROUND_WORKER or settings.ENVIRONMENT == "test")
+        if mode in {"external_worker", "external_ubuntu"}:
+            now = _to_utc(now_utc)
+            cutoff = now - timedelta(seconds=max(30, int(settings.WORKER_HEARTBEAT_STALE_SECONDS or 90)))
+            fresh = (
+                db.query(WorkerHeartbeat.id)
+                .filter(WorkerHeartbeat.last_heartbeat_at >= cutoff)
+                .first()
+            )
+            return fresh is not None
+        return False
+
+    @classmethod
+    def run_bounded_noncritical(
+        cls,
+        db: Session,
+        *,
+        worker_id: Optional[str] = None,
+        max_outbox: int = 10,
+        max_jobs: int = 3,
+        now_utc: Optional[datetime] = None,
+    ) -> Dict[str, Any]:
+        """
+        Execute a fast, bounded request-driven pass for noncritical outbox events and notification jobs
+        without running long dispatch waves or blocking ML training loops.
+        """
+        wid = worker_id or f"request-bounded-{socket.gethostname()[:40]}-{os.getpid()}"
+        now = _to_utc(now_utc)
+        outbox_stats = OutboxService.claim_and_publish_batch(db, worker_id=wid, batch_size=max_outbox, now_utc=now)
+        processed = 0
+        failed = 0
+        for _ in range(max_jobs):
+            job = cls.claim_next_job(db, wid, now_utc=now)
+            if not job:
+                break
+            if str(job.job_type or "").upper() in {"ML_TRAINING", "GPFD_WAVE"}:
+                # Never execute heavy jobs inline on a free-tier HTTP request worker
+                j_requeue = db.query(PlatformBackgroundJob).filter(PlatformBackgroundJob.id == job.id).first()
+                if j_requeue:
+                    j_requeue.status = "QUEUED"
+                    j_requeue.lease_expires_at = None
+                    db.commit()
+                continue
+            try:
+                cls._execute_job(job, now)
+                j_done = db.query(PlatformBackgroundJob).filter(PlatformBackgroundJob.id == job.id).first()
+                if j_done:
+                    j_done.status = "COMPLETED"
+                    j_done.completed_at = now
+                    j_done.lease_expires_at = None
+                    db.commit()
+                processed += 1
+            except Exception as exc:
+                db.rollback()
+                j_err = db.query(PlatformBackgroundJob).filter(PlatformBackgroundJob.id == job.id).first()
+                if j_err:
+                    j_err.last_error = str(exc)[:500]
+                    j_err.lease_expires_at = None
+                    j_err.status = "QUEUED"
+                    db.commit()
+                failed += 1
+        return {
+            "mode": "request_bounded",
+            "worker_id": wid,
+            "outbox": outbox_stats,
+            "jobs_processed": processed,
+            "jobs_failed": failed,
         }

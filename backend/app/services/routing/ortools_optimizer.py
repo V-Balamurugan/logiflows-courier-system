@@ -1,18 +1,40 @@
 """Constraint-aware route optimizer utilizing Google OR-Tools Vehicle Routing Problem (VRP) solver."""
 from datetime import datetime, timezone
+import importlib.util
 import logging
 import math
 import time
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-try:
-    import ortools
-    from ortools.constraint_solver import pywrapcp, routing_enums_pb2
-    HAS_ORTOOLS = True
-except ImportError:
-    HAS_ORTOOLS = False
-    pywrapcp = None
-    routing_enums_pb2 = None
+from app.core.config import settings
+
+HAS_ORTOOLS = importlib.util.find_spec("ortools") is not None
+ortools: Any = None
+pywrapcp: Any = None
+routing_enums_pb2: Any = None
+
+
+def _load_ortools() -> bool:
+    """Lazily import OR-Tools only when an OR-Tools route solve is actually executed."""
+    global HAS_ORTOOLS, ortools, pywrapcp, routing_enums_pb2
+    if pywrapcp is not None and routing_enums_pb2 is not None and ortools is not None:
+        HAS_ORTOOLS = True
+        return True
+    try:
+        import ortools as _ortools
+        from ortools.constraint_solver import pywrapcp as _pywrapcp, routing_enums_pb2 as _routing_enums_pb2
+
+        ortools = _ortools
+        pywrapcp = _pywrapcp
+        routing_enums_pb2 = _routing_enums_pb2
+        HAS_ORTOOLS = True
+        return True
+    except ImportError:
+        HAS_ORTOOLS = False
+        ortools = None
+        pywrapcp = None
+        routing_enums_pb2 = None
+        return False
 
 from app.models.enums import VehicleType
 from app.schemas.route_plan import (
@@ -57,7 +79,7 @@ class ORToolsRoutingOptimizer(BaseRoutingProvider):
         objective: str = "FASTEST",
         return_to_hub: bool = True,
         max_vehicle_payload_kg: float = 1000.0,
-        time_limit_seconds: float = DEFAULT_SOLVER_TIME_LIMIT_SECONDS,
+        time_limit_seconds: Optional[float] = None,
     ) -> RoutePlanResult:
         """
         Solve constrained VRP using OR-Tools RoutingModel.
@@ -71,7 +93,7 @@ class ORToolsRoutingOptimizer(BaseRoutingProvider):
         if n == 0:
             return LocalHaversineOptimizer.compute_route(start, waypoints, vehicle_type, objective, return_to_hub)
 
-        if not HAS_ORTOOLS or pywrapcp is None:
+        if not _load_ortools() or pywrapcp is None:
             logger.warning("OR-Tools is not installed or available; falling back to 2-opt heuristic")
             res = LocalHaversineOptimizer.compute_route(start, waypoints, vehicle_type, objective, return_to_hub)
             res.warnings.append("OR-Tools dependency not available; fallback heuristic used.")
@@ -194,7 +216,12 @@ class ORToolsRoutingOptimizer(BaseRoutingProvider):
         search_params.local_search_metaheuristic = (
             routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
         )
-        search_params.time_limit.seconds = max(1, int(time_limit_seconds))
+        eff_limit = (
+            float(time_limit_seconds)
+            if time_limit_seconds is not None
+            else float(settings.ROUTING_SOLVER_TIME_LIMIT_SECONDS or DEFAULT_SOLVER_TIME_LIMIT_SECONDS)
+        )
+        search_params.time_limit.seconds = max(1, int(eff_limit))
 
         t0 = time.perf_counter()
         solution = routing.SolveWithParameters(search_params)
@@ -308,7 +335,7 @@ class ORToolsRoutingOptimizer(BaseRoutingProvider):
         waypoints: Sequence[Waypoint],
         objective: str = "FASTEST",
         return_to_hub: bool = True,
-        time_limit_seconds: float = DEFAULT_SOLVER_TIME_LIMIT_SECONDS,
+        time_limit_seconds: Optional[float] = None,
     ) -> Dict[str, Any]:
         """
         Solve multi-vehicle Capacitated Vehicle Routing Problem (CVRP) with optional time windows,
@@ -328,6 +355,10 @@ class ORToolsRoutingOptimizer(BaseRoutingProvider):
                 "solver_status": "NO_WORK",
                 "solve_time_ms": 0.0,
             }
+
+        if not _load_ortools() or pywrapcp is None:
+            logger.warning("OR-Tools unavailable for multi-vehicle VRP; falling back to greedy partition")
+            return cls._greedy_partition_vrp(depot, vehicles, waypoints, return_to_hub)
 
         # Check limit
         if n > MAX_ORTOOLS_STOPS:
@@ -422,7 +453,12 @@ class ORToolsRoutingOptimizer(BaseRoutingProvider):
         search_params = pywrapcp.DefaultRoutingSearchParameters()
         search_params.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PARALLEL_CHEAPEST_INSERTION
         search_params.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
-        search_params.time_limit.seconds = max(1, int(time_limit_seconds))
+        eff_vrp_limit = (
+            float(time_limit_seconds)
+            if time_limit_seconds is not None
+            else float(settings.ROUTING_SOLVER_TIME_LIMIT_SECONDS or DEFAULT_SOLVER_TIME_LIMIT_SECONDS)
+        )
+        search_params.time_limit.seconds = max(1, int(eff_vrp_limit))
 
         t0 = time.perf_counter()
         solution = routing.SolveWithParameters(search_params)

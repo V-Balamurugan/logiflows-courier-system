@@ -6,11 +6,44 @@ const apiOrigin = getApiBaseOrigin();
 
 const api = axios.create({
   baseURL: apiOrigin ? `${apiOrigin}/api/v1` : '/api/v1',
-  timeout: 25000,
+  timeout: 45000,
   headers: {
     'Content-Type': 'application/json',
   },
 });
+
+export const BACKEND_STATUS_EVENT = 'logiflows:backend-status';
+
+export type BackendWakeStatus = 'waking' | 'ready' | 'unavailable';
+
+export function emitBackendStatus(status: BackendWakeStatus, detail?: Record<string, unknown>): void {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent(BACKEND_STATUS_EVENT, { detail: { status, ...(detail || {}) } }));
+  }
+}
+
+export function isIdempotentRequestConfig(config: any): boolean {
+  const method = String(config?.method || 'get').toLowerCase();
+  if (method === 'get' || method === 'head' || method === 'options') {
+    return true;
+  }
+  const headers = config?.headers || {};
+  const idempKey = headers['Idempotency-Key'] ?? headers['idempotency-key'];
+  return typeof idempKey === 'string' && idempKey.trim().length > 0;
+}
+
+function isColdStartTransientError(error: any): boolean {
+  const status = error?.response?.status;
+  if (status === 502 || status === 503 || status === 504) return true;
+  if (
+    import.meta.env?.MODE !== 'test' &&
+    !error?.response &&
+    (error?.code === 'ECONNABORTED' || error?.code === 'ERR_NETWORK' || error?.message === 'Network Error')
+  ) {
+    return true;
+  }
+  return false;
+}
 
 const SELECTED_ORG_STORAGE_KEY = 'logiflows_selected_org_id';
 
@@ -69,9 +102,31 @@ const processQueue = (error: any, token: string | null = null) => {
 };
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    emitBackendStatus('ready');
+    return response;
+  },
   async (error) => {
     const originalRequest = error.config;
+    if (
+      originalRequest &&
+      isColdStartTransientError(error) &&
+      (originalRequest._coldStartRetryCount || 0) < 2
+    ) {
+      if (isIdempotentRequestConfig(originalRequest)) {
+        originalRequest._coldStartRetryCount = (originalRequest._coldStartRetryCount || 0) + 1;
+        emitBackendStatus('waking', {
+          method: originalRequest.method,
+          attempt: originalRequest._coldStartRetryCount,
+        });
+        await new Promise((resolve) => setTimeout(resolve, 1500 * originalRequest._coldStartRetryCount));
+        return api(originalRequest);
+      }
+      emitBackendStatus('unavailable', {
+        method: originalRequest.method,
+        reason: 'non_idempotent_mutation',
+      });
+    }
     if (error.response?.status === 401 && !originalRequest._retry) {
       const mode = getAuthProviderMode();
       if (mode === 'firebase') {

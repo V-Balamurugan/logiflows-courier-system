@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { getApiBaseOrigin, getAuthProviderMode, isFirebaseConfigured } from '../lib/firebase';
+import { isIdempotentRequestConfig } from '../api/client';
 import { isLiveGpsStale } from '../services/liveLocation';
 import { NotificationsPage } from '../pages/NotificationsPage';
 import * as AuthContext from '../contexts/AuthContext';
@@ -76,5 +77,15 @@ describe('Phase 19 Hybrid Cloud Frontend Integration', () => {
     await waitFor(() =>
       expect(screen.getByText(/Browser Firebase Cloud Messaging \(FCM\) push notifications registered/i)).toBeInTheDocument(),
     );
+  });
+
+  it('allows cold-start retries strictly on idempotent requests and blocks unguarded POST retries', () => {
+    expect(isIdempotentRequestConfig({ method: 'get' })).toBe(true);
+    expect(isIdempotentRequestConfig({ method: 'HEAD' })).toBe(true);
+    expect(isIdempotentRequestConfig({ method: 'options' })).toBe(true);
+    expect(isIdempotentRequestConfig({ method: 'post', headers: {} })).toBe(false);
+    expect(
+      isIdempotentRequestConfig({ method: 'post', headers: { 'Idempotency-Key': 'booking-req-1' } }),
+    ).toBe(true);
   });
 });

@@ -15,7 +15,6 @@ from app.core.config import settings
 from app.database.session import get_db
 from app.dependencies.auth_deps import require_branch_manager_or_higher, require_org_admin
 from app.integrations.firebase_admin import get_firebase_status
-from app.ml.registry import get_active_model
 from app.models.auto_dispatch import DispatchJob, DispatchRequest
 from app.models.dispatch_network import AgentPresence
 from app.models.enums import NotificationStatus, UserRole
@@ -137,6 +136,8 @@ def get_system_health_metrics(
     online_agents = apq.filter(AgentPresence.is_online == True).count()  # noqa: E712
     fresh_gps_agents = apq.filter(AgentPresence.is_online == True, AgentPresence.last_gps_at >= fresh_cutoff).count()  # noqa: E712
 
+    from app.ml.registry import get_active_model
+
     providers_health = RoutingEngine.get_providers_health()
     eta_model = get_active_model(db, task_type="END_TO_END_ETA", organization_id=org_scope)
     delay_model = get_active_model(db, task_type="DELAY_CLASSIFICATION", organization_id=org_scope)
@@ -202,6 +203,8 @@ def get_system_health_metrics(
         "exceptions": {"open_count": open_exceptions},
         "firebase": get_firebase_status(),
         "background_worker_mode": (settings.BACKGROUND_WORKER_MODE or "in_process").strip().lower(),
+        "worker_available": PlatformWorker.is_dispatch_worker_ready(db, now_utc=now),
+        "delayed_jobs_count": queued_platform_jobs + queued_dispatch_jobs + pending_outbox,
     }
 
 
@@ -469,15 +472,15 @@ async def receive_signed_n8n_webhook(
 
 
 @router.post("/system/worker/tick", response_model=Dict[str, Any])
-def trigger_cloud_scheduler_worker_tick(
+def trigger_scheduled_worker_tick(
     max_jobs: int = Query(25, ge=1, le=200),
     x_worker_secret: Optional[str] = Header(None, alias="X-Worker-Secret"),
     authorization: Optional[str] = Header(None),
     db: Session = Depends(get_db),
 ):
     """
-    Protected Cloud Run scale-to-zero compatible worker entrypoint invoked by Cloud Scheduler
-    or an authorized SUPER_ADMIN operator. Executes bounded outbox, FCM/email/webhook jobs, and escalations.
+    Protected provider-neutral worker tick entrypoint (Render external worker, Ubuntu cron,
+    Oracle cron, Cloud Scheduler, or SUPER_ADMIN). Executes bounded outbox, FCM/email/webhook jobs, and escalations.
     """
     authorized = False
     configured_secret = (settings.WORKER_TRIGGER_SECRET or "").strip()
@@ -516,5 +519,14 @@ def trigger_cloud_scheduler_worker_tick(
             detail="Unauthorized worker trigger credentials.",
         )
 
-    result = PlatformWorker.run_once(db, max_jobs=max_jobs)
-    return {"executed": True, "mode": settings.BACKGROUND_WORKER_MODE, "result": result}
+    mode = (settings.BACKGROUND_WORKER_MODE or "in_process").strip().lower()
+    if mode == "request_bounded":
+        result = PlatformWorker.run_bounded_noncritical(db, max_jobs=min(max_jobs, 5))
+    else:
+        result = PlatformWorker.run_once(db, max_jobs=max_jobs)
+    return {
+        "executed": True,
+        "mode": settings.BACKGROUND_WORKER_MODE,
+        "worker_available": PlatformWorker.is_dispatch_worker_ready(db),
+        "result": result,
+    }

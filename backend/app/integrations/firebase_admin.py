@@ -45,8 +45,12 @@ def get_firebase_app() -> Optional[Any]:
         if _cached_app is not None:
             return _cached_app
 
-        import firebase_admin
-        from firebase_admin import credentials
+        try:
+            import firebase_admin
+            from firebase_admin import credentials
+        except ImportError:
+            logger.warning("firebase-admin package is not installed; Firebase Admin SDK unavailable.")
+            return None
 
         _propagate_emulator_env()
 
@@ -100,6 +104,7 @@ def get_firebase_status() -> Dict[str, Any]:
         "project_id": settings.FIREBASE_PROJECT_ID or None,
         "realtime_gps_enabled": bool(settings.FIREBASE_REALTIME_GPS_ENABLED),
         "push_enabled": bool(settings.FIREBASE_PUSH_ENABLED),
+        "storage_enabled": bool(settings.FIREBASE_STORAGE_ENABLED),
         "emulator_auth": bool(settings.FIREBASE_AUTH_EMULATOR_HOST),
         "emulator_rtdb": bool(settings.FIREBASE_DATABASE_EMULATOR_HOST),
         "sdk_initialized": is_firebase_ready(),

@@ -259,12 +259,20 @@ class Settings(BaseSettings):
     FIREBASE_ALLOW_AUTO_LINK_ON_VERIFIED_EMAIL: bool = False
     FIREBASE_REALTIME_GPS_ENABLED: bool = False
     FIREBASE_PUSH_ENABLED: bool = False
+    FIREBASE_STORAGE_ENABLED: bool = False
     GPS_UPDATE_INTERVAL_SECONDS: int = 30
-    DB_POOL_MODE: str = "standard"  # "standard" | "cloud_run_small" | "serverless_nullpool"
+    ROUTING_SOLVER_TIME_LIMIT_SECONDS: float = 3.0
+    DB_POOL_MODE: str = "standard"  # "standard" | "render_small" | "cloud_run_small" | "serverless_nullpool"
     DB_SSL_MODE: str = ""
-    BACKGROUND_WORKER_MODE: str = "in_process"  # "in_process" | "cloud_scheduler" | "disabled"
+    BACKGROUND_WORKER_MODE: str = "in_process"  # "in_process" | "external_worker" | "external_ubuntu" | "request_bounded" | "cloud_scheduler" | "disabled"
+    WORKER_HEARTBEAT_STALE_SECONDS: int = 90
     WORKER_TRIGGER_SECRET: str = ""
     CLOUD_SCHEDULER_ALLOW_OIDC: bool = False
+
+    @property
+    def worker_supports_continuous_dispatch(self) -> bool:
+        mode = (self.BACKGROUND_WORKER_MODE or "in_process").strip().lower()
+        return mode in {"in_process", "external_worker", "external_ubuntu"}
 
     model_config = SettingsConfigDict(
         env_file=None if os.getenv("ENVIRONMENT", "").strip().lower() == "test" else (".env", "../.env"),
@@ -336,6 +344,16 @@ class Settings(BaseSettings):
                 raise ValueError("FIREBASE_ENABLED=true requires FIREBASE_PROJECT_ID in production.")
             if self.FIREBASE_REALTIME_GPS_ENABLED and not self.FIREBASE_DATABASE_URL:
                 raise ValueError("FIREBASE_REALTIME_GPS_ENABLED=true requires FIREBASE_DATABASE_URL in production.")
+            valid_worker_modes = {
+                "in_process",
+                "external_worker",
+                "external_ubuntu",
+                "request_bounded",
+                "cloud_scheduler",
+                "disabled",
+            }
+            if (self.BACKGROUND_WORKER_MODE or "in_process").strip().lower() not in valid_worker_modes:
+                raise ValueError(f"Unsupported BACKGROUND_WORKER_MODE={self.BACKGROUND_WORKER_MODE!r}")
             if self.BACKGROUND_WORKER_MODE == "cloud_scheduler" and not (
                 self.WORKER_TRIGGER_SECRET or self.CLOUD_SCHEDULER_ALLOW_OIDC
             ):

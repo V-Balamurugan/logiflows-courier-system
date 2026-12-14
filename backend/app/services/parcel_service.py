@@ -1,6 +1,9 @@
 from datetime import datetime, timezone, timedelta
+import logging
 import secrets
 from typing import List, Optional
+
+logger = logging.getLogger(__name__)
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
@@ -294,12 +297,14 @@ class ParcelService:
 
         from app.services.gpfd.dispatch_service import DispatchService
         from app.services.notification_service import NotificationService
+        from app.services.platform_worker import PlatformWorker
 
         pol = DispatchService.get_effective_policy(db, origin_branch.organization_id)
         auto_enabled = bool(pol and pol.auto_dispatch_enabled) or (
             not settings.is_manual_mode and settings.AUTO_PICKUP_ASSIGNMENT_ENABLED
         )
-        if auto_enabled and not parcel.dispatch_held_for_payment:
+        worker_ready_for_dispatch = PlatformWorker.is_dispatch_worker_ready(db) if auto_enabled else False
+        if auto_enabled and worker_ready_for_dispatch and not parcel.dispatch_held_for_payment:
             DispatchService.enqueue_for_parcel(
                 db=db,
                 parcel=parcel,
@@ -307,6 +312,15 @@ class ParcelService:
                 commit=False,
             )
         else:
+            if auto_enabled and not worker_ready_for_dispatch:
+                logger.warning(
+                    "Auto-dispatch deferred to manual manager review for parcel %s (worker mode=%s not continuous/active)",
+                    parcel.tracking_number,
+                    settings.BACKGROUND_WORKER_MODE,
+                )
+                parcel.review_notes = (
+                    (parcel.review_notes + " | ") if parcel.review_notes else ""
+                ) + "Auto-dispatch deferred to manual review (no continuous dispatch worker active)."
             # Manual-first mode: notify org/branch managers for booking review without auto-assigning
             org_obj = db.query(Organization).filter(Organization.id == origin_branch.organization_id).first()
             comp_label = org_obj.name if org_obj else origin_branch.branch_name

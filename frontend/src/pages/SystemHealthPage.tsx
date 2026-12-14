@@ -165,11 +165,23 @@ export const SystemHealthPage: React.FC = () => {
                 <span>WORKERS & QUEUES</span>
                 <Server className="w-4 h-4 text-[#1558C9]" />
               </div>
-              <div className="text-xl font-bold text-slate-900">
-                {metrics.workers?.alive_last_60s ?? 0} Alive
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xl font-bold text-slate-900">
+                  {metrics.workers?.alive_last_60s ?? 0} Alive
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
+                    metrics.worker_available === false
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-emerald-100 text-emerald-800'
+                  }`}
+                >
+                  {String(metrics.background_worker_mode || 'in_process').replace(/_/g, ' ')}
+                </span>
               </div>
               <div className="text-xs text-slate-600">
-                Queued Jobs: {metrics.queues?.platform_jobs_queued ?? 0} · Oldest:{' '}
+                Queued Jobs: {metrics.queues?.platform_jobs_queued ?? 0} · Delayed:{' '}
+                {metrics.delayed_jobs_count ?? 0} · Oldest:{' '}
                 {metrics.queues?.oldest_pending_job_age_seconds ?? 0}s
               </div>
             </div>

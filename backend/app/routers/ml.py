@@ -18,19 +18,12 @@ from app.dependencies.auth_deps import (
     resolve_scoped_org_id,
 )
 from app.ml.config import FEATURE_SCHEMA_VERSION
-from app.ml.data_extraction import get_dataset_inventory
-from app.ml.inference import predict_for_parcel
-from app.ml.monitoring import compute_and_record_monitoring_snapshot
-from app.ml.recommendations import rank_eligible_agents_with_ml, recommend_vehicles_with_ml
-from app.ml.registry import activate_model_version, get_active_model
 from app.ml.schemas import (
     BatchRecalculateRequest,
     MLStatusResponse,
     ModelActivationRequest,
     TrainingRunCreateRequest,
 )
-from app.ml.training import execute_training_run
-from app.ml.worker import MLWorker
 from app.models.branch import Branch
 from app.models.enums import ParcelStatus, UserRole
 from app.models.ml import (
@@ -132,6 +125,9 @@ def get_ml_status(
     scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
 ):
     """Return active ML models, dataset inventory, MLOps snapshot & safety flags for operational roles."""
+    from app.ml.data_extraction import get_dataset_inventory
+    from app.ml.registry import get_active_model
+
     org_id = scoped_org_id if current_user.role == UserRole.SUPER_ADMIN else current_user.organization_id
     eta_m = get_active_model(db, task_type="END_TO_END_ETA", organization_id=org_id)
     delay_m = get_active_model(db, task_type="DELAY_CLASSIFICATION", organization_id=org_id)
@@ -284,6 +280,8 @@ def start_training_run(
         "allow_cross_company": payload.allow_cross_company,
         "auto_activate_if_better": payload.auto_activate_if_better,
     }
+    from app.ml.worker import MLWorker
+
     job = MLWorker.enqueue_training_job(db, training_run=run, payload=job_payload)
 
     if not payload.run_async:
@@ -347,6 +345,8 @@ def activate_ml_model(
     current_user: User = Depends(require_org_admin),
 ):
     """Promote an integrity-verified candidate model to ACTIVE."""
+    from app.ml.registry import activate_model_version
+
     m = activate_model_version(
         db,
         actor=current_user,
@@ -365,6 +365,8 @@ def rollback_ml_model(
     current_user: User = Depends(require_org_admin),
 ):
     """Roll back active inference safely to a prior compatible verified artifact."""
+    from app.ml.registry import activate_model_version
+
     m = activate_model_version(
         db,
         actor=current_user,
@@ -382,6 +384,8 @@ def get_shipment_prediction(
     current_user: User = Depends(require_staff),
 ):
     """Return latest intelligent ETA, delay probability, stage breakdown & explanation for a parcel."""
+    from app.ml.inference import predict_for_parcel
+
     parcel = _get_scoped_parcel_for_staff(db, current_user, tracking_number)
     return predict_for_parcel(db, parcel, trigger_event="STAFF_VIEW", force_recalculate=False)
 
@@ -393,6 +397,8 @@ def recalculate_shipment_prediction(
     current_user: User = Depends(require_staff),
 ):
     """Force fresh point-in-time recalculation of ETA & delay risk bypassing cooldown."""
+    from app.ml.inference import predict_for_parcel
+
     parcel = _get_scoped_parcel_for_staff(db, current_user, tracking_number)
     return predict_for_parcel(db, parcel, trigger_event="MANUAL_RECALCULATE", force_recalculate=True)
 
@@ -443,6 +449,8 @@ def get_shipment_recommendations(
         company_id=org_id,
         scoped_org_id=scoped_org_id,
     )
+    from app.ml.recommendations import rank_eligible_agents_with_ml, recommend_vehicles_with_ml
+
     ranked_agents = rank_eligible_agents_with_ml(parcel, elig.get("agents", []))[:10]
 
     branch_id = parcel.current_branch_id or parcel.origin_branch_id
@@ -546,6 +554,8 @@ def list_delay_risks(
                 continue
             inline_synced += 1
             # Generate persisted baseline/ML prediction on demand for active parcels missing one
+            from app.ml.inference import predict_for_parcel
+
             pred_dict = predict_for_parcel(db, p, trigger_event="RISK_DASHBOARD_SYNC", force_recalculate=False)
             p_stage = pred_dict["shipment_stage"]
             r_lvl = pred_dict["risk_level"]
@@ -738,6 +748,8 @@ def get_ml_monitoring(
     current_user: User = Depends(require_manager),
     scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
 ):
+    from app.ml.monitoring import compute_and_record_monitoring_snapshot
+
     eff_org = scoped_org_id if current_user.role == UserRole.SUPER_ADMIN else current_user.organization_id
     live_snap = compute_and_record_monitoring_snapshot(db, organization_id=eff_org, window_hours=window_hours, persist=False)
     history = (
@@ -775,6 +787,8 @@ def trigger_monitoring_sweep(
     current_user: User = Depends(require_org_admin),
     scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
 ):
+    from app.ml.monitoring import compute_and_record_monitoring_snapshot
+
     eff_org = scoped_org_id if current_user.role == UserRole.SUPER_ADMIN else current_user.organization_id
     return compute_and_record_monitoring_snapshot(db, organization_id=eff_org, persist=True)
 
@@ -800,6 +814,8 @@ def batch_recalculate_predictions(
         pq = pq.filter(
             (Parcel.origin_branch_id == payload.branch_id) | (Parcel.current_branch_id == payload.branch_id)
         )
+    from app.ml.inference import predict_for_parcel
+
     parcels = pq.order_by(Parcel.created_at.desc()).limit(payload.limit).all()
     for p in parcels:
         predict_for_parcel(db, p, trigger_event="BATCH_RECALCULATE", force_recalculate=True, publish_events=False)

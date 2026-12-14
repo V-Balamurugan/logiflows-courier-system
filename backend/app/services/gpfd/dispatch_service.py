@@ -554,6 +554,17 @@ class DispatchService:
         if not force_enable and not pol.auto_dispatch_enabled:
             return None
 
+        if not force_enable:
+            from app.services.platform_worker import PlatformWorker
+
+            if not PlatformWorker.is_dispatch_worker_ready(db, now_utc=now_utc):
+                logger.warning(
+                    "GPFD auto-dispatch skipped for parcel #%s: worker mode=%s is not continuously active",
+                    parcel.id,
+                    settings.BACKGROUND_WORKER_MODE,
+                )
+                return None
+
         if idempotency_key:
             existing_idem = db.query(DispatchRequest).filter(DispatchRequest.idempotency_key == idempotency_key).first()
             if existing_idem:

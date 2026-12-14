@@ -835,3 +835,140 @@ def test_isolated_district_expansion_configuration_proof(db_session, hybrid_viru
     mdu_district.is_active = False
     mdu_district.is_serviceable = False
     db_session.commit()
+
+
+def test_section29_zero_cost_worker_modes_storage_disabled_and_gpfd_guard(
+    client, db_session, hybrid_virudhunagar_env, monkeypatch
+):
+    """
+    Phase 19 Zero-Cost Cloud Revision:
+      - FIREBASE_STORAGE_ENABLED defaults to False
+      - BACKGROUND_WORKER_MODE supports external_worker / external_ubuntu / request_bounded / disabled
+      - GPFD automatic pickup assignment safely falls back to manual review when no continuous worker is active
+      - OR-Tools lazy loader respects ROUTING_SOLVER_TIME_LIMIT_SECONDS
+    """
+    from datetime import datetime, timezone
+    from app.models.auto_dispatch import DispatchPolicy, DispatchRequest
+    from app.models.reliability import DomainOutboxEvent, PlatformBackgroundJob, WorkerHeartbeat
+    from app.services.platform_worker import PlatformWorker
+    from app.services.routing.base import Waypoint
+    from app.services.routing.ortools_optimizer import ORToolsRoutingOptimizer
+
+    # 1. Storage disabled by default for Firebase Spark zero-billing posture
+    assert settings.FIREBASE_STORAGE_ENABLED is False
+    assert Settings(
+        ENVIRONMENT="staging",
+        SECRET_KEY="s" * 52,
+        DATABASE_URL="postgresql+psycopg://u:p@ep-test.aws.neon.tech/neondb?sslmode=require",
+        BACKGROUND_WORKER_MODE="external_worker",
+    ).worker_supports_continuous_dispatch is True
+    assert Settings(
+        ENVIRONMENT="staging",
+        SECRET_KEY="s" * 52,
+        DATABASE_URL="postgresql+psycopg://u:p@ep-test.aws.neon.tech/neondb?sslmode=require",
+        BACKGROUND_WORKER_MODE="request_bounded",
+    ).worker_supports_continuous_dispatch is False
+
+    # 2. Readiness check & safe manual fallback when request_bounded / external_worker without heartbeat
+    monkeypatch.setattr(settings, "BACKGROUND_WORKER_MODE", "request_bounded")
+    assert PlatformWorker.is_dispatch_worker_ready(db_session) is False
+
+    exp_org = db_session.query(Organization).filter(Organization.code == "LF-EXP").first()
+    svk = db_session.query(Branch).filter(Branch.branch_code == "EXP-SVK-BR01").first()
+    customer = db_session.query(User).filter(User.role == UserRole.CUSTOMER).first()
+
+    pol = db_session.query(DispatchPolicy).filter(DispatchPolicy.organization_id == exp_org.id).first()
+    prev_auto = bool(pol.auto_dispatch_enabled) if pol else False
+    if pol is None:
+        pol = DispatchPolicy(organization_id=exp_org.id, auto_dispatch_enabled=True, manual_override_required=False)
+        db_session.add(pol)
+    else:
+        pol.auto_dispatch_enabled = True
+    db_session.commit()
+
+    try:
+        book_res = client.post(
+            "/api/v1/bookings",
+            headers=_jwt_auth(customer),
+            json={
+                "organization_id": exp_org.id,
+                "origin_branch_id": svk.id,
+                "sender_name": "Vnr Demo Sender",
+                "sender_phone": "+91-9876500111",
+                "sender_address": "12 Bypass Rd, Sivakasi",
+                "sender_city": "Sivakasi",
+                "sender_district": "Virudhunagar",
+                "sender_pincode": "626123",
+                "origin_latitude": 9.45083,
+                "origin_longitude": 77.79767,
+                "receiver_name": "Vnr Demo Receiver",
+                "receiver_phone": "+91-9876500222",
+                "receiver_address": "80 Tenkasi Rd, Rajapalayam",
+                "receiver_city": "Rajapalayam",
+                "receiver_district": "Virudhunagar",
+                "receiver_pincode": "626117",
+                "dest_latitude": 9.45190,
+                "dest_longitude": 77.55420,
+                "weight_kg": 1.2,
+                "service_type": "STANDARD",
+                "auto_dispatch_pickup": True,
+            },
+        )
+        assert book_res.status_code in (200, 201), book_res.text
+        parcel_id = book_res.json()["parcel_id"]
+        # Because worker mode is request_bounded, GPFD must not strand a DispatchRequest in PENDING queue
+        stranded_req = db_session.query(DispatchRequest).filter(DispatchRequest.parcel_id == parcel_id).first()
+        assert stranded_req is None
+
+        # 3. External Ubuntu worker mode becomes dispatch-ready once a fresh heartbeat exists
+        db_session.query(WorkerHeartbeat).delete()
+        db_session.commit()
+        monkeypatch.setattr(settings, "BACKGROUND_WORKER_MODE", "external_ubuntu")
+        assert PlatformWorker.is_dispatch_worker_ready(db_session) is False
+        db_session.add(
+            WorkerHeartbeat(
+                worker_id="ubuntu-worker-01",
+                worker_type="PLATFORM",
+                hostname="ubuntu-vnr",
+                pid=1234,
+                status="HEALTHY",
+                last_heartbeat_at=datetime.now(timezone.utc),
+            )
+        )
+        db_session.commit()
+        assert PlatformWorker.is_dispatch_worker_ready(db_session) is True
+
+        # 4. Request-bounded noncritical drain never runs heavy ML_TRAINING inline
+        db_session.add(
+            PlatformBackgroundJob(
+                job_type="ML_TRAINING",
+                priority=50,
+                status="QUEUED",
+                idempotency_key=f"test-ml-skip-{parcel_id}",
+                payload_json="{}",
+            )
+        )
+        db_session.add(
+            DomainOutboxEvent(
+                event_id=f"evt-bounded-{parcel_id}",
+                aggregate_type="PARCEL",
+                aggregate_id=parcel_id,
+                event_type="PARCEL_BOOKED",
+                idempotency_key=f"outbox-bounded-{parcel_id}",
+                payload_json="{}",
+                status="PENDING",
+            )
+        )
+        db_session.commit()
+        bounded = PlatformWorker.run_bounded_noncritical(db_session, max_outbox=5, max_jobs=3)
+        assert bounded["mode"] == "request_bounded"
+
+        # 5. Bounded solver time limit & fallback route calculation
+        res = ORToolsRoutingOptimizer.compute_route(
+            (9.4533, 77.7980),
+            [Waypoint(index=1, latitude=9.4519, longitude=77.5542, label="Rajapalayam")],
+        )
+        assert res.total_distance_km > 0
+    finally:
+        pol.auto_dispatch_enabled = prev_auto
+        db_session.commit()

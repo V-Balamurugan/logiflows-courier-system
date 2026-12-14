@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 import threading
 from typing import Any, Dict, Optional
-import joblib
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -45,6 +44,8 @@ def save_verified_artifact(bundle: Any, filename: str) -> tuple[str, str, str]:
     target = (root / safe_name).resolve()
     if target.parent != root:
         raise ValueError("Artifact path escapes configured ML_ARTIFACT_DIR")
+    import joblib
+
     joblib.dump(bundle, target, compress=3)
     sha, sig = compute_file_hashes(target)
     return str(target), sha, sig
@@ -77,6 +78,8 @@ def load_verified_artifact(reg: MLModelRegistry) -> Any:
         raise PermissionError("Artifact SHA-256 integrity verification failed")
     if not hmac.compare_digest(sig, reg.artifact_hmac_signature):
         raise PermissionError("Artifact HMAC signature verification failed")
+
+    import joblib
 
     loaded = joblib.load(target)
     with _CACHE_LOCK:
