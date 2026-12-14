@@ -995,6 +995,11 @@ def test_section30_render_deploy_branch_liveness_migration_and_worker_cli(client
     assert "firebase_ready" in body
     assert "alembic_revision" in body
 
+    import main as backend_root_main
+    from app.main import app as app_main
+
+    assert backend_root_main.app is app_main
+
     cfg = Settings(
         ENVIRONMENT="production",
         SECRET_KEY="r" * 52,
