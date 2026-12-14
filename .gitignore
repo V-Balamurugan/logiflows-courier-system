@@ -44,4 +44,16 @@ lerna-debug.log*
 .coverage
 htmlcov/
 .vitest/
+test-results/
+playwright-report/
+
+# Local private credentials & DB backups (never commit secrets or binary dumps)
+artifacts/private/
+artifacts/backups/
+*Branch_Employee*.csv
+
+# Phase 16 ML trained binaries & local benchmark dumps (artifacts stored in protected storage)
+ml_artifacts/
+*.joblib
+ml_benchmark_results.json
 

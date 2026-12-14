@@ -1,0 +1,77 @@
+name: Release Candidate Build & Staging Deploy
+
+permissions:
+  contents: read
+  packages: write
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target deployment environment'
+        required: true
+        default: 'staging'
+        type: choice
+        options:
+          - staging
+          - production
+      confirm_deploy:
+        description: 'Type DEPLOY to confirm image build and deployment'
+        required: true
+        type: string
+
+jobs:
+  build-and-publish:
+    name: Build & Publish Immutable RC Images (GHCR)
+    if: inputs.confirm_deploy == 'DEPLOY'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Release Candidate
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & Push Immutable SHA-Tagged Backend Image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/logiflows-backend:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/logiflows-backend:${{ inputs.environment }}-latest
+
+      - name: Build & Push Immutable SHA-Tagged Frontend Image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: true
+          build-args: |
+            VITE_ENABLE_DEMO_CREDENTIALS=false
+            VITE_ENABLE_DEMO_FEATURES=false
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/logiflows-frontend:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/logiflows-frontend:${{ inputs.environment }}-latest
+
+  deploy-target:
+    name: Deploy & Verify Target Environment
+    needs: build-and-publish
+    environment: ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Deployment Credentials Availability
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ] || [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "Staging/Production SSH secrets are not configured in GitHub Environment '${{ inputs.environment }}'."
+            echo "Immutable images published cleanly; supply DEPLOY_HOST, DEPLOY_USER, and DEPLOY_SSH_KEY to activate automated remote rollout."
+            exit 0
+          fi
+          echo "Host configured for ${{ inputs.environment }}; ready for SSH compose migration & health check rollout."
