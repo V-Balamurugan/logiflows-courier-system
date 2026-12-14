@@ -279,7 +279,7 @@ class Settings(BaseSettings):
         return mode in {"in_process", "external", "external_worker", "external_ubuntu"}
 
     model_config = SettingsConfigDict(
-        env_file=None if os.getenv("ENVIRONMENT", "").strip().lower() == "test" else (".env", "../.env"),
+        env_file=None if os.getenv("ENVIRONMENT", "").strip().lower() == "test" else (".env", "backend/.env", "../.env"),
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore"
