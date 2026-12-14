@@ -10,6 +10,11 @@ LogiFlows Global Limited is a centralized, production-oriented Courier and Logis
 
 ---
 
+### 16. Phase 19 — Zero-Cost Hybrid Cloud Integration (Render Free + Vercel Hobby + Neon PostgreSQL + Firebase Spark)
+- **Zero-Cost Cloud Profile (`phase-19/hybrid-cloud-firebase-integration`, `deploy/backend-render`, `deploy/frontend-vercel`):** Targets ₹0/month academic evaluation within free-tier allowances across **Render Free** (`render.yaml`, `512 MB` RAM, dynamic `$PORT`, `--workers 1`, `/live` liveness + `/health` + `/ready`), **Vercel Hobby** (`frontend/vercel.json`, `45s` cold-start timeout, strictly idempotent retries, `ColdStartStatusBanner`), **Neon PostgreSQL Free** (`serverless_nullpool` + TLS + direct `DATABASE_MIGRATION_URL` via `backend/scripts/migrate.py`, Alembic head `6a7b8c9d0e1f`), **Firebase Spark** (`logflows-73798` Auth, ephemeral RTDB GPS sessions + rules, FCM Web Push, `FIREBASE_STORAGE_ENABLED=false`), and external local/Ubuntu background worker (`backend/scripts/run_worker.py` / `deploy/ubuntu/run_worker.sh`), with optional **Oracle Cloud Always Free** ARM64 Compose ([`deploy/oracle/docker-compose.oracle.yml`](deploy/oracle/docker-compose.oracle.yml)).
+- **Startup RAM Optimization:** Deferred `scikit-learn`, `pandas`, `numpy`, `joblib`, and `ortools` imports inside ML and routing handlers — lowering `from app.main import app` Working Set from `283.11 MB` to **`140.36 MB`** (`-50.4%`) and post-`/health` to **`150.46 MB`** (`-52.7%`), leaving **`361.43 MB`** headroom under Render Free's `512 MB` limit.
+- **Canonical Phase 19 & Deployment Docs:** See [`docs/REPOSITORY_MANAGEMENT.md`](docs/REPOSITORY_MANAGEMENT.md), [`docs/RENDER_DEPLOYMENT_GUIDE.md`](docs/RENDER_DEPLOYMENT_GUIDE.md), [`docs/VERCEL_DEPLOYMENT_GUIDE.md`](docs/VERCEL_DEPLOYMENT_GUIDE.md), [`docs/RENDER_DATABASE_MIGRATION.md`](docs/RENDER_DATABASE_MIGRATION.md), [`docs/RENDER_FIREBASE_INTEGRATION.md`](docs/RENDER_FIREBASE_INTEGRATION.md), [`docs/RENDER_EXTERNAL_WORKER_GUIDE.md`](docs/RENDER_EXTERNAL_WORKER_GUIDE.md), [`docs/RENDER_RESOURCE_BENCHMARK.md`](docs/RENDER_RESOURCE_BENCHMARK.md), [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CHANGELOG.md`](CHANGELOG.md), and [`SECURITY.md`](SECURITY.md).
+
 ### 15. Phase 18.2 — Virudhunagar Consolidation, UI/UX Redesign, Security Hardening & Scalability Verification
 - **Governance & Safe Cleanup (`CONSOL-001`–`CONSOL-006`, `DATA-001`–`DATA-002`):** Audited 30 routers, 37 pages, 39 components, and datasets in [docs/PROJECT_AUDIT_REPORT.md](docs/PROJECT_AUDIT_REPORT.md); documented all Category C/D consolidation proposals safely as `AWAITING_APPROVAL` in [docs/FEATURE_CONSOLIDATION_DECISIONS.md](docs/FEATURE_CONSOLIDATION_DECISIONS.md) and [docs/DATA_CLEANUP_PLAN.md](docs/DATA_CLEANUP_PLAN.md).
 - **UI/UX Brand & Customer Trust Refinement:** Centralized Midnight Black (`#030407`), Electric Cobalt Blue (`#1558C9`), and Acid Lime (`#D4FF24`) tokens in `frontend/src/styles/tokens.css`; fixed public footer claims/scope/support copy; added partner showcase, FAQ accordion, 6-step booking progress bar (`Sivakasi -> Sattur` Virudhunagar default), and district-aware dashboard titles.
@@ -120,33 +125,37 @@ LogiFlows Global Limited is a centralized, production-oriented Courier and Logis
 
 ## 🛠️ Technology Stack
 
-- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, React Router v7, TanStack Query, Axios, Lucide React, Leaflet.js with OpenStreetMap.
-- **Backend:** Python 3.12+, FastAPI, SQLAlchemy 2.x, Pydantic v2, Alembic, PyJWT, Bcrypt, ReportLab, QRCode.
-- **Databases:** PostgreSQL 16 (Production) / SQLite with WAL & StaticPool (Local Dev / Pytest).
-- **Testing:** Pytest (Backend: 202 tests, 84.59% coverage), Vitest & RTL (Frontend: 63 tests across 13 files), Playwright (Multi-role automated lifecycle E2E verified on Chromium).
-- **Security & Quality:** pip-audit (0 vulnerabilities), npm audit (0 high/critical vulnerabilities), Oxlint (0 errors), tsc (0 errors).
-- **DevOps:** Docker Compose with automated one-shot migration service, Nginx reverse proxy with security headers (CSP, HSTS, X-Frame-Options), GitHub Actions CI.
+- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4, React Router v7, TanStack Query, Axios, Leaflet.js with OpenStreetMap, Firebase JS SDK (`Vercel Hobby` target).
+- **Backend:** Python 3.12+, FastAPI, SQLAlchemy 2.x, Pydantic v2, Alembic (`6a7b8c9d0e1f`), PyJWT, Bcrypt, ReportLab, QRCode, OSRM / OpenRouteService / OR-Tools (`Render Free` / `Docker` / optional `Oracle Cloud Always Free`).
+- **Databases:** Neon PostgreSQL (`serverless_nullpool` + `DATABASE_MIGRATION_URL`) in staging/cloud; SQLite in-memory/file for isolated unit/E2E runs.
+- **Firebase Spark (`logflows-73798`):** Firebase Authentication (`jwt`/`hybrid`/`firebase`), Realtime Database ephemeral GPS sessions (`asia-southeast1`), Firebase Cloud Messaging (`firebase-messaging-sw.js`), with Storage disabled (`FIREBASE_STORAGE_ENABLED=false`).
+- **Testing & Quality:** Pytest (`246` passing / `1` Python 3.14-specific OR-Tools wheel limitation locally, `82.87%` coverage; full `ortools` runs on CI Python 3.12), Vitest & RTL (`83` tests across `19` files), Playwright, `oxlint` (`0` errors), `tsc -b`, `secret_scan.py` (`0` findings), `npm audit --audit-level=high` (`0` vulnerabilities).
+- **Branch Strategy:** `main` (stable) · `phase-18.2/virudhunagar-platform-consolidation` (prototype baseline) · `phase-19/hybrid-cloud-firebase-integration` (active integration) · `deploy/backend-render` (Render) · `deploy/frontend-vercel` (Vercel).
 
 ---
 
 ## 💻 Local Development Setup
 
-### 1. Backend Setup
+### 1. Backend Setup (Windows & Ubuntu)
 ```bash
 cd backend
 python -m venv venv
 
-# Windows
-.\venv\Scripts\activate
-# Linux / macOS
+# Windows PowerShell
+.\venv\Scripts\Activate.ps1
+# Ubuntu / Linux
 source venv/bin/activate
 
 pip install -r requirements.txt
-alembic upgrade head
-python -m app.cli seed-demo
+cp .env.example .env  # Configure local DATABASE_URL (Neon or Postgres) & SECRET_KEY
+python scripts/migrate.py
+python -m app.cli seed-region --profile virudhunagar_prototype
 uvicorn app.main:app --reload --port 8000
+
+# Optional external background worker (separate terminal)
+python scripts/run_worker.py --interval 2.0
 ```
-API Documentation will be live at `http://localhost:8000/docs`.
+API Documentation (in non-production mode) is at `http://localhost:8000/docs`. Health endpoints: `/live` (liveness), `/health`, `/ready`.
 
 ### 2. Frontend Setup
 ```bash
