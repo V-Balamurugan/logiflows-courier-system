@@ -1177,6 +1177,27 @@ def test_section33_swagger_openapi_csp_and_trusted_host_validation():
         alt_host = tc_on.get("/docs", headers={"Host": "custom.onrender.com"})
         assert alt_host.status_code == 200
 
+    # Render runtime env vars auto-trust RENDER_EXTERNAL_HOSTNAME & allow same-origin Swagger CORS even if placeholder exists
+    import os
+
+    prev_host = os.environ.get("RENDER_EXTERNAL_HOSTNAME")
+    prev_url = os.environ.get("RENDER_EXTERNAL_URL")
+    try:
+        os.environ["RENDER_EXTERNAL_HOSTNAME"] = "logiflows-live.onrender.com"
+        os.environ["RENDER_EXTERNAL_URL"] = "https://logiflows-live.onrender.com"
+        render_cfg = Settings(**{**base_prod_kwargs, "ALLOWED_HOSTS": "<YOUR_RENDER_SERVICE>.onrender.com"})
+        assert render_cfg.allowed_host_list == ["logiflows-live.onrender.com"]
+        assert "https://logiflows-live.onrender.com" in render_cfg.effective_cors_origins
+    finally:
+        if prev_host is None:
+            os.environ.pop("RENDER_EXTERNAL_HOSTNAME", None)
+        else:
+            os.environ["RENDER_EXTERNAL_HOSTNAME"] = prev_host
+        if prev_url is None:
+            os.environ.pop("RENDER_EXTERNAL_URL", None)
+        else:
+            os.environ["RENDER_EXTERNAL_URL"] = prev_url
+
     # 2. EXPOSE_API_DOCS=False (and production default None): all documentation endpoints return 404
     for docs_flag in (False, None):
         cfg_off = Settings(**base_prod_kwargs, EXPOSE_API_DOCS=docs_flag)

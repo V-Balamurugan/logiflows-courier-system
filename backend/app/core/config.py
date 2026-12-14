@@ -164,10 +164,25 @@ class Settings(BaseSettings):
             items = [part.strip() for part in raw.split(",") if part.strip()]
         cleaned: List[str] = []
         for host in items:
+            if "<" in host or ">" in host:
+                continue
             normalized = host.removeprefix("https://").removeprefix("http://").split("/", 1)[0].strip()
-            if normalized:
+            if normalized and normalized not in cleaned:
                 cleaned.append(normalized)
+        render_host = (os.getenv("RENDER_EXTERNAL_HOSTNAME") or "").strip()
+        if render_host:
+            norm_render = render_host.removeprefix("https://").removeprefix("http://").split("/", 1)[0].strip()
+            if norm_render and "*" not in cleaned and norm_render not in cleaned:
+                cleaned.append(norm_render)
         return cleaned or ["*"]
+
+    @property
+    def effective_cors_origins(self) -> List[str]:
+        origins = [o.strip().rstrip("/") for o in (self.CORS_ORIGINS or []) if isinstance(o, str) and o.strip()]
+        render_url = (os.getenv("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
+        if render_url and "*" not in origins and render_url not in origins:
+            origins.append(render_url)
+        return origins
 
     @property
     def is_manual_mode(self) -> bool:

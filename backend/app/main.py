@@ -244,7 +244,7 @@ def create_application(runtime_settings: Optional[Settings] = None) -> FastAPI:
     # CORS Middleware
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=cfg.CORS_ORIGINS,
+        allow_origins=cfg.effective_cors_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
