@@ -1,6 +1,6 @@
 import importlib.util
 from typing import Generator
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 from sqlalchemy.pool import NullPool
 from app.core.config import settings
@@ -26,6 +26,8 @@ if RESOLVED_DATABASE_URL.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
 else:
     connect_args["connect_timeout"] = max(2, int(settings.DB_CONNECT_TIMEOUT_SECONDS or 5))
+    if int(settings.DB_QUERY_TIMEOUT_MS or 0) > 0 and "-pooler." not in RESOLVED_DATABASE_URL:
+        connect_args["options"] = f"-c statement_timeout={int(settings.DB_QUERY_TIMEOUT_MS)}"
     if settings.DB_SSL_MODE:
         connect_args["sslmode"] = settings.DB_SSL_MODE
     elif "neon.tech" in RESOLVED_DATABASE_URL and "sslmode=" not in RESOLVED_DATABASE_URL:
@@ -53,6 +55,21 @@ engine = create_engine(
     connect_args=connect_args,
     **engine_kwargs,
 )
+
+if (
+    not RESOLVED_DATABASE_URL.startswith("sqlite")
+    and "-pooler." in RESOLVED_DATABASE_URL
+    and int(settings.DB_QUERY_TIMEOUT_MS or 0) > 0
+):
+    _stmt_timeout_ms = int(settings.DB_QUERY_TIMEOUT_MS)
+
+    @event.listens_for(engine, "connect")
+    def _apply_neon_pooler_statement_timeout(dbapi_connection, _connection_record):
+        cur = dbapi_connection.cursor()
+        try:
+            cur.execute(f"SET statement_timeout = {_stmt_timeout_ms}")
+        finally:
+            cur.close()
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 

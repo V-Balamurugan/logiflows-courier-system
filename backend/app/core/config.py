@@ -265,6 +265,7 @@ class Settings(BaseSettings):
     ROUTING_SOLVER_TIME_LIMIT_SECONDS: float = 3.0
     DATABASE_MIGRATION_URL: str = ""
     DB_CONNECT_TIMEOUT_SECONDS: int = 5
+    DB_QUERY_TIMEOUT_MS: int = 0
     DB_POOL_MODE: str = "standard"  # "standard" | "render_small" | "cloud_run_small" | "serverless_nullpool"
     DB_SSL_MODE: str = ""
     BACKGROUND_WORKER_MODE: str = "in_process"  # "in_process" | "external" | "external_worker" | "external_ubuntu" | "request_bounded" | "cloud_scheduler" | "disabled"
@@ -364,11 +365,43 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "BACKGROUND_WORKER_MODE='cloud_scheduler' requires WORKER_TRIGGER_SECRET or CLOUD_SCHEDULER_ALLOW_OIDC."
                 )
+            if (self.ROUTING_PROVIDER or "local").strip().lower() not in {"local", "openrouteservice", "osrm"}:
+                raise ValueError(f"Unsupported ROUTING_PROVIDER={self.ROUTING_PROVIDER!r}")
+            if (self.DEPLOYMENT_PROFILE or "virudhunagar_prototype").strip().lower() not in {
+                "virudhunagar_prototype",
+                "tamil_nadu_statewide",
+            }:
+                raise ValueError(f"Unsupported DEPLOYMENT_PROFILE={self.DEPLOYMENT_PROFILE!r}")
         elif env == "staging":
             if self.DATABASE_URL.startswith("sqlite"):
                 raise ValueError("Staging environment requires PostgreSQL; SQLite is not allowed.")
+            if "sslmode=disable" in self.DATABASE_URL.lower():
+                raise ValueError("Staging DATABASE_URL must not disable TLS/SSL.")
             if not self.SECRET_KEY or "<" in self.SECRET_KEY or len(self.SECRET_KEY) < 32:
                 raise ValueError("Staging environment requires an explicit SECRET_KEY >= 32 characters.")
+            if "*" in self.CORS_ORIGINS:
+                raise ValueError("Staging environment does not allow wildcard '*' in CORS_ORIGINS.")
+            auth_mode = (self.AUTH_PROVIDER or "jwt").strip().lower()
+            if auth_mode not in {"jwt", "firebase", "hybrid"}:
+                raise ValueError(f"Unsupported AUTH_PROVIDER '{self.AUTH_PROVIDER}'.")
+            if auth_mode in {"firebase", "hybrid"} and not self.FIREBASE_ENABLED:
+                raise ValueError("AUTH_PROVIDER='firebase'/'hybrid' requires FIREBASE_ENABLED=true in staging.")
+            if self.FIREBASE_ENABLED and not self.FIREBASE_PROJECT_ID:
+                raise ValueError("FIREBASE_ENABLED=true requires FIREBASE_PROJECT_ID in staging.")
+            if self.FIREBASE_REALTIME_GPS_ENABLED and not self.FIREBASE_DATABASE_URL:
+                raise ValueError("FIREBASE_REALTIME_GPS_ENABLED=true requires FIREBASE_DATABASE_URL in staging.")
+            if (self.BACKGROUND_WORKER_MODE or "in_process").strip().lower() not in {
+                "in_process",
+                "external",
+                "external_worker",
+                "external_ubuntu",
+                "request_bounded",
+                "cloud_scheduler",
+                "disabled",
+            }:
+                raise ValueError(f"Unsupported BACKGROUND_WORKER_MODE={self.BACKGROUND_WORKER_MODE!r}")
+            if (self.ROUTING_PROVIDER or "local").strip().lower() not in {"local", "openrouteservice", "osrm"}:
+                raise ValueError(f"Unsupported ROUTING_PROVIDER={self.ROUTING_PROVIDER!r}")
         return self
 
 

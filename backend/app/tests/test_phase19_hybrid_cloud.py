@@ -1017,7 +1017,49 @@ def test_section30_render_deploy_branch_liveness_migration_and_worker_cli(client
         BACKGROUND_WORKER_MODE="external",
         DB_POOL_MODE="serverless_nullpool",
         DB_CONNECT_TIMEOUT_SECONDS=5,
+        DB_QUERY_TIMEOUT_MS=15000,
     )
     assert cfg.worker_supports_continuous_dispatch is True
+    assert cfg.DB_QUERY_TIMEOUT_MS == 15000
     assert resolve_sqlalchemy_database_url(cfg.DATABASE_MIGRATION_URL).startswith("postgresql+psycopg://")
     assert cfg.FIREBASE_CREDENTIALS_FILE == "/etc/secrets/firebase-credentials.json"
+
+
+def test_section31_env_templates_and_staging_validators(monkeypatch):
+    """Verify .env.render.example/.env.test.example load cleanly and staging fails closed on unsafe config."""
+    from pathlib import Path
+
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+    backend_dir = Path(__file__).resolve().parents[2]
+    test_cfg = Settings(_env_file=str(backend_dir / ".env.test.example"))
+    assert test_cfg.ENVIRONMENT == "test"
+    assert test_cfg.FIREBASE_STORAGE_ENABLED is False
+    assert test_cfg.ACTIVE_DISTRICTS == "VIRUDHUNAGAR"
+
+    render_cfg = Settings(
+        _env_file=str(backend_dir / ".env.render.example"),
+        SECRET_KEY="x" * 52,
+        DATABASE_URL="postgresql+psycopg://u:p@ep-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require",
+        CORS_ORIGINS=["https://logiflows-app.vercel.app"],
+        ALLOWED_HOSTS="logiflows-backend.onrender.com",
+        WORKER_TRIGGER_SECRET="w" * 40,
+    )
+    assert render_cfg.is_staging is True
+    assert render_cfg.BACKGROUND_WORKER_MODE == "external"
+    assert render_cfg.DB_QUERY_TIMEOUT_MS == 15000
+
+    with pytest.raises(Exception):
+        Settings(
+            ENVIRONMENT="staging",
+            SECRET_KEY="s" * 52,
+            DATABASE_URL="postgresql+psycopg://u:p@ep-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require",
+            CORS_ORIGINS=["*"],
+        )
+    with pytest.raises(Exception):
+        Settings(
+            ENVIRONMENT="staging",
+            SECRET_KEY="s" * 52,
+            DATABASE_URL="postgresql+psycopg://u:p@ep-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require",
+            CORS_ORIGINS=["https://logiflows-app.vercel.app"],
+            ROUTING_PROVIDER="invalid_provider",
+        )

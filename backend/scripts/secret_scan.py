@@ -42,6 +42,7 @@ PROD_TEMPLATE_FILES = {
     ".env.staging.example",
     ".env.hybrid-cloud.example",
     "backend/.env.example",
+    "backend/.env.render.example",
 }
 
 PROD_FORBIDDEN_PATTERNS = [
