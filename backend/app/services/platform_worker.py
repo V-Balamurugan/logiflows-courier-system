@@ -246,7 +246,7 @@ class PlatformWorker:
         include_ml: bool = True,
     ) -> Dict[str, Any]:
         """Run one full deterministic sweep: outbox publication, unified jobs, GPFD waves, ML worker, heartbeat."""
-        wid = worker_id or f"platform-worker-{uuid.uuid4().hex[:8]}"
+        wid = worker_id or f"platform-worker-{socket.gethostname()[:48]}-{os.getpid()}"
         now = _to_utc(now_utc)
 
         # 1. Publish pending transactional domain outbox events first

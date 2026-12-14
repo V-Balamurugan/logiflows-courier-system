@@ -355,6 +355,13 @@ def main() -> None:
     seed_feat_parser.add_argument("--skip-ml", action="store_true")
     seed_feat_parser.add_argument("--no-rtdb", action="store_true")
 
+    db_maint_parser = subparsers.add_parser(
+        "db-maintain",
+        help="Verify Neon/PostgreSQL schema alignment, prune heartbeat bloat, sync sequences, and run VACUUM ANALYZE",
+    )
+    db_maint_parser.add_argument("--keep-heartbeats", type=int, default=10)
+    db_maint_parser.add_argument("--no-vacuum", action="store_true")
+
     args = parser.parse_args()
 
     if args.command == "seed-demo":
@@ -674,6 +681,21 @@ def main() -> None:
         except Exception as exc:
             print(f"ERROR: seed-features failed: {exc}", file=sys.stderr)
             sys.exit(1)
+        finally:
+            db.close()
+    elif args.command == "db-maintain":
+        import json
+        from app.services.database_maintenance import DatabaseMaintenanceService
+
+        db = SessionLocal()
+        try:
+            res = DatabaseMaintenanceService.run_maintenance(
+                db,
+                keep_heartbeats=args.keep_heartbeats,
+                vacuum_analyze=not bool(args.no_vacuum),
+            )
+            print(json.dumps(res, indent=2))
+            sys.exit(0)
         finally:
             db.close()
     else:

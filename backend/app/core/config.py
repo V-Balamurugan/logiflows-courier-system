@@ -1,7 +1,8 @@
 from typing import List, Optional, Union
+import json
+import os
 from pydantic import AnyHttpUrl, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-import json
 
 
 class Settings(BaseSettings):
@@ -265,7 +266,7 @@ class Settings(BaseSettings):
     CLOUD_SCHEDULER_ALLOW_OIDC: bool = False
 
     model_config = SettingsConfigDict(
-        env_file=(".env", "../.env"),
+        env_file=None if os.getenv("ENVIRONMENT", "").strip().lower() == "test" else (".env", "../.env"),
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore"
