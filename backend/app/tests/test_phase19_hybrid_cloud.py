@@ -1208,3 +1208,23 @@ def test_section33_swagger_openapi_csp_and_trusted_host_validation():
             assert tc_off.get("/").json()["docs_url"] is None
             for hidden in ("/docs", "/redoc", "/openapi.json", "/api/v1/docs", "/api/v1/openapi.json"):
                 assert tc_off.get(hidden).status_code == 404
+
+    # 3. Dedicated ENABLE_DOCS controls docs independently of DEBUG & ENVIRONMENT (and overrides EXPOSE_API_DOCS)
+    cfg_enable_docs = Settings(**base_prod_kwargs, DEBUG=False, ENABLE_DOCS=True, EXPOSE_API_DOCS=False)
+    assert cfg_enable_docs.api_docs_enabled is True
+    with TestClient(create_application(cfg_enable_docs), base_url="https://logiflows-backend.onrender.com") as tc_ed:
+        assert tc_ed.get("/docs").status_code == 200
+        assert tc_ed.get("/redoc").status_code == 200
+        assert tc_ed.get("/openapi.json").status_code == 200
+        assert tc_ed.get("/api/v1/openapi.json").status_code == 200
+        assert tc_ed.get("/api/v1/parcels").status_code == 401
+
+    cfg_disable_dev = Settings(ENVIRONMENT="development", DEBUG=True, ENABLE_DOCS=False)
+    assert cfg_disable_dev.api_docs_enabled is False
+    with TestClient(create_application(cfg_disable_dev)) as tc_dev_off:
+        assert tc_dev_off.get("/docs").status_code == 404
+        assert tc_dev_off.get("/redoc").status_code == 404
+        assert tc_dev_off.get("/openapi.json").status_code == 404
+
+    with pytest.raises(ValueError, match="DEBUG"):
+        Settings(**base_prod_kwargs, DEBUG=True)

@@ -25,7 +25,9 @@ services:
         value: INFO
       - key: API_V1_STR
         value: /api/v1
-      # Staging academic demo exposes /docs; set EXPOSE_API_DOCS="false" before public production launch
+      # Enable interactive Swagger/ReDoc/OpenAPI independently of DEBUG/ENVIRONMENT; set "false" to lock docs down
+      - key: ENABLE_DOCS
+        value: "true"
       - key: EXPOSE_API_DOCS
         value: "true"
       - key: SECRET_KEY

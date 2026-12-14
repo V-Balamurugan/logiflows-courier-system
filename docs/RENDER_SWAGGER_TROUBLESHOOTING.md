@@ -10,9 +10,9 @@
 
 When deploying the LogiFlows FastAPI backend on Render, Swagger UI (`/docs`) and OpenAPI schema discovery failed due to a combination of environment policy, OpenAPI route configuration, and host/CSP hardening:
 
-1. **Documentation Explicitly Disabled in Environment (`HTTP 404`):**
-   - `backend/app/core/config.py` computes `Settings.api_docs_enabled`, which returns `False` whenever `EXPOSE_API_DOCS=false` **or** when `ENVIRONMENT=production` with `EXPOSE_API_DOCS` unset.
-   - With `ENVIRONMENT=production` and `EXPOSE_API_DOCS=false`, `FastAPI` initialized with `docs_url=None`, `redoc_url=None`, and `openapi_url=None`, causing `/docs`, `/redoc`, `/openapi.json`, `/api/v1/openapi.json`, and `/api/v1/docs` to all return **404 Not Found**.
+1. **Documentation Disabled in Production Environment (`HTTP_404` on `https://logiflows-courier-system-1.onrender.com/`):**
+   - `backend/app/core/config.py` computes `Settings.api_docs_enabled`, which defaults to `False` when `ENVIRONMENT=production` unless `ENABLE_DOCS=true` (or legacy `EXPOSE_API_DOCS=true`) is explicitly set.
+   - Live probes against `https://logiflows-courier-system-1.onrender.com/` returned `200` on `/` (`{"docs_url": null, "openapi_url": null}`), `/live`, and `/health`, while `/docs`, `/redoc`, and `/openapi.json` returned `{"detail": "Not Found", "error_code": "HTTP_404", "request_id": "..."}` via `http_exception_handler` in `backend/app/core/exceptions.py`.
 2. **OpenAPI Path Mismatch (`/openapi.json` vs `/api/v1/openapi.json`):**
    - `app/main.py` previously set `openapi_url=f"{settings.API_V1_STR}/openapi.json"`, so direct requests to `/openapi.json` (and `/api/v1/docs`) returned **404 Not Found** even when `EXPOSE_API_DOCS=true`.
 3. **Unwired `ALLOWED_HOSTS` Enforcement & Render Probe Safety:**
@@ -52,13 +52,15 @@ ALLOWED_HOSTS=<your-render-service>.onrender.com
 CORS_ORIGINS=["https://<your-vercel-app>.vercel.app"]
 ```
 
-If running with `ENVIRONMENT=production` for controlled evaluation and Swagger access is explicitly required:
+If running with `ENVIRONMENT=production` (keeping `DEBUG=false`) and Swagger access is intentionally enabled:
 
 ```ini
 ENVIRONMENT=production
+DEBUG=false
+ENABLE_DOCS=true
 EXPOSE_API_DOCS=true
 API_V1_STR=/api/v1
-ALLOWED_HOSTS=<your-render-service>.onrender.com
+ALLOWED_HOSTS=logiflows-courier-system-1.onrender.com
 ```
 
 > Never commit live `SECRET_KEY`, Neon PostgreSQL credentials, `WORKER_TRIGGER_SECRET`, or Firebase service-account JSON into Git.

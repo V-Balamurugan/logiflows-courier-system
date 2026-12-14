@@ -297,14 +297,7 @@ def create_application(runtime_settings: Optional[Settings] = None) -> FastAPI:
         @application.get(f"{api_prefix}/docs", include_in_schema=False)
         def versioned_swagger_redirect():
             return RedirectResponse(url="/docs")
-    app = FastAPI(
-        title="LogiFlows Courier Management System",
-        description="Courier and Logistics Management API",
-        version="1.0.0",
-        docs_url="/docs",
-        redoc_url="/redoc",
-        openapi_url="/openapi.json"
-    )
+
     @application.get("/", tags=["Health"])
     def root_status():
         return {

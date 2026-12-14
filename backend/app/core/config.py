@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     API_V1_STR: str = "/api/v1"
     ENVIRONMENT: str = "development"
+    DEBUG: bool = False
     ALLOWED_HOSTS: str = "*"
     
     SECRET_KEY: str = "logiflows-production-super-secret-key-32-chars-minimum-needed-for-jwt-signing"
@@ -85,6 +86,7 @@ class Settings(BaseSettings):
     DEMO_FEATURES_ENABLED: Optional[bool] = None
     EXPOSE_TEST_OTP: bool = False
     SIMULATED_GPS_ALLOWED: Optional[bool] = None
+    ENABLE_DOCS: Optional[bool] = None
     EXPOSE_API_DOCS: Optional[bool] = None
     EXTERNAL_COURIER_INTEGRATIONS_ENABLED: bool = True
     EMAIL_NOTIFICATIONS_ENABLED: bool = False
@@ -148,6 +150,9 @@ class Settings(BaseSettings):
 
     @property
     def api_docs_enabled(self) -> bool:
+        """Control Swagger/OpenAPI/ReDoc independently of DEBUG and ENVIRONMENT when ENABLE_DOCS is set."""
+        if self.ENABLE_DOCS is not None:
+            return bool(self.ENABLE_DOCS)
         if self.EXPOSE_API_DOCS is not None:
             return bool(self.EXPOSE_API_DOCS)
         return not self.is_production
@@ -352,6 +357,8 @@ class Settings(BaseSettings):
                 raise ValueError("Production environment requires PostgreSQL; SQLite is not allowed.")
             if "logiflows_pass" in self.DATABASE_URL or "<" in self.DATABASE_URL:
                 raise ValueError("Production DATABASE_URL cannot use default or placeholder credentials.")
+            if self.DEBUG:
+                raise ValueError("DEBUG must be disabled in production.")
             if self.EXPOSE_TEST_OTP:
                 raise ValueError("EXPOSE_TEST_OTP must be disabled in production.")
             if self.DEMO_FEATURES_ENABLED is True or self.DEMO_DATA_ENABLED is True:
