@@ -352,7 +352,7 @@ class PlatformWorker:
             return False
         if mode == "in_process":
             return bool(settings.DISPATCH_ENABLE_BACKGROUND_WORKER or settings.ENVIRONMENT == "test")
-        if mode in {"external_worker", "external_ubuntu"}:
+        if mode in {"external", "external_worker", "external_ubuntu"}:
             now = _to_utc(now_utc)
             cutoff = now - timedelta(seconds=max(30, int(settings.WORKER_HEARTBEAT_STALE_SECONDS or 90)))
             fresh = (

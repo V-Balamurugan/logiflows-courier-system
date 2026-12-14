@@ -51,6 +51,11 @@ playwright-report/
 artifacts/private/
 artifacts/backups/
 *Branch_Employee*.csv
+*firebase-adminsdk*.json
+*service-account*.json
+*.pem
+*.key
+*.sqlite
 
 # Phase 16 ML trained binaries & local benchmark dumps (artifacts stored in protected storage)
 ml_artifacts/

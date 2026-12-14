@@ -28,14 +28,20 @@ FORBIDDEN_GLOBAL_PATTERNS = [
     (re.compile(r"AKIA[0-9A-Z]{16}"), "AWS access key ID"),
     (re.compile(r"xkeysib-[A-Za-z0-9\-]{20,}"), "Brevo API key"),
     (re.compile(r"ghp_[A-Za-z0-9]{30,}"), "GitHub PAT token"),
+    (re.compile(r'"type"\s*:\s*"service_account"'), "Firebase / GCP service account JSON"),
+    (re.compile(r"npg_[A-Za-z0-9]{10,}"), "Live Neon PostgreSQL password token"),
 ]
 
 # Strictly forbidden fallback patterns inside production Compose or production/staging env templates
 PROD_TEMPLATE_FILES = {
     "docker-compose.prod.yml",
     "docker-compose.staging.yml",
+    "deploy/oracle/docker-compose.oracle.yml",
+    "render.yaml",
     ".env.production.example",
     ".env.staging.example",
+    ".env.hybrid-cloud.example",
+    "backend/.env.example",
 }
 
 PROD_FORBIDDEN_PATTERNS = [
@@ -53,6 +59,9 @@ def scan_repository() -> list[str]:
         if any(part in SKIP_DIRS for part in path.parts):
             continue
         rel = path.relative_to(ROOT).as_posix()
+        # Skip gitignored local secret env files; still scan all *.example templates and committed files
+        if path.name in {".env", ".env.local", ".env.development.local", ".env.test.local", ".env.production.local"}:
+            continue
         # Allow self-references inside secret scanner & audit documentation mentioning remediated literals
         if rel in {"backend/scripts/secret_scan.py", "backend/app/cli.py", "backend/app/database/init_db.py"}:
             continue

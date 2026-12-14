@@ -252,6 +252,16 @@ def root_status():
     }
 
 
+@app.get("/live", tags=["Health"])
+def liveness_check():
+    """Lightweight Render liveness probe requiring zero database queries or secret access."""
+    return {
+        "status": "ok",
+        "service": settings.SERVICE_NAME,
+        "environment": settings.ENVIRONMENT,
+    }
+
+
 @app.get("/health", tags=["Health"])
 def health_check(response: Response, db: Session = Depends(get_db)):
     """Active health check validating database connectivity without leaking secrets."""
@@ -299,6 +309,10 @@ def readiness_check(response: Response, db: Session = Depends(get_db)):
         except Exception:
             redis_status = "unavailable"
 
+    from app.integrations.firebase_admin import get_firebase_status
+
+    fb_status = get_firebase_status()
+    fb_ok = (not fb_status["firebase_enabled"]) or bool(fb_status["sdk_initialized"])
     ready = db_ok and (redis_status in {"not_configured", "connected"})
     if not ready:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
@@ -307,4 +321,6 @@ def readiness_check(response: Response, db: Session = Depends(get_db)):
         "database": "connected" if db_ok else "unavailable",
         "alembic_revision": migration_rev,
         "redis": redis_status,
+        "firebase_ready": fb_ok,
+        "firebase": fb_status,
     }

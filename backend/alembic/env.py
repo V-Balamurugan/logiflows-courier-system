@@ -23,7 +23,8 @@ def get_url():
     url = config.get_main_option("sqlalchemy.url")
     if url and not url.startswith("driver://"):
         return resolve_sqlalchemy_database_url(url)
-    return resolve_sqlalchemy_database_url(settings.DATABASE_URL)
+    mig_url = (settings.DATABASE_MIGRATION_URL or "").strip()
+    return resolve_sqlalchemy_database_url(mig_url or settings.DATABASE_URL)
 
 
 def run_migrations_offline() -> None:

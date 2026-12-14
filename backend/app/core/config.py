@@ -253,6 +253,7 @@ class Settings(BaseSettings):
     FIREBASE_STORAGE_BUCKET: str = ""
     FIREBASE_CREDENTIALS_JSON: str = ""
     FIREBASE_CREDENTIALS_PATH: str = ""
+    FIREBASE_CREDENTIALS_FILE: str = ""
     FIREBASE_AUTH_EMULATOR_HOST: str = ""
     FIREBASE_DATABASE_EMULATOR_HOST: str = ""
     FIREBASE_REQUIRE_EMAIL_VERIFIED: bool = False
@@ -262,9 +263,11 @@ class Settings(BaseSettings):
     FIREBASE_STORAGE_ENABLED: bool = False
     GPS_UPDATE_INTERVAL_SECONDS: int = 30
     ROUTING_SOLVER_TIME_LIMIT_SECONDS: float = 3.0
+    DATABASE_MIGRATION_URL: str = ""
+    DB_CONNECT_TIMEOUT_SECONDS: int = 5
     DB_POOL_MODE: str = "standard"  # "standard" | "render_small" | "cloud_run_small" | "serverless_nullpool"
     DB_SSL_MODE: str = ""
-    BACKGROUND_WORKER_MODE: str = "in_process"  # "in_process" | "external_worker" | "external_ubuntu" | "request_bounded" | "cloud_scheduler" | "disabled"
+    BACKGROUND_WORKER_MODE: str = "in_process"  # "in_process" | "external" | "external_worker" | "external_ubuntu" | "request_bounded" | "cloud_scheduler" | "disabled"
     WORKER_HEARTBEAT_STALE_SECONDS: int = 90
     WORKER_TRIGGER_SECRET: str = ""
     CLOUD_SCHEDULER_ALLOW_OIDC: bool = False
@@ -272,7 +275,7 @@ class Settings(BaseSettings):
     @property
     def worker_supports_continuous_dispatch(self) -> bool:
         mode = (self.BACKGROUND_WORKER_MODE or "in_process").strip().lower()
-        return mode in {"in_process", "external_worker", "external_ubuntu"}
+        return mode in {"in_process", "external", "external_worker", "external_ubuntu"}
 
     model_config = SettingsConfigDict(
         env_file=None if os.getenv("ENVIRONMENT", "").strip().lower() == "test" else (".env", "../.env"),
@@ -346,6 +349,7 @@ class Settings(BaseSettings):
                 raise ValueError("FIREBASE_REALTIME_GPS_ENABLED=true requires FIREBASE_DATABASE_URL in production.")
             valid_worker_modes = {
                 "in_process",
+                "external",
                 "external_worker",
                 "external_ubuntu",
                 "request_bounded",

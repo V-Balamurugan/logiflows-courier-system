@@ -972,3 +972,52 @@ def test_section29_zero_cost_worker_modes_storage_disabled_and_gpfd_guard(
     finally:
         pol.auto_dispatch_enabled = prev_auto
         db_session.commit()
+
+
+def test_section30_render_deploy_branch_liveness_migration_and_worker_cli(client, db_session, monkeypatch):
+    """
+    Phase 19-R Render Deployment Verification:
+      - Lightweight GET /live liveness probe & enriched GET /ready probe
+      - BACKGROUND_WORKER_MODE='external' supported in staging/production
+      - DATABASE_MIGRATION_URL direct connection normalization & FIREBASE_CREDENTIALS_FILE support
+    """
+    from app.database.session import resolve_sqlalchemy_database_url
+
+    live = client.get("/live")
+    assert live.status_code == 200
+    assert live.json()["status"] == "ok"
+    assert "service" in live.json()
+
+    ready = client.get("/ready")
+    assert ready.status_code in (200, 503)
+    body = ready.json()
+    assert "database" in body
+    assert "firebase_ready" in body
+    assert "alembic_revision" in body
+
+    cfg = Settings(
+        ENVIRONMENT="production",
+        SECRET_KEY="r" * 52,
+        DATABASE_URL="postgresql+psycopg://u:p@ep-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require",
+        DATABASE_MIGRATION_URL="postgres://u:p@ep-direct.us-east-2.aws.neon.tech/neondb?sslmode=require",
+        CORS_ORIGINS=["https://logiflows.vercel.app"],
+        EXPOSE_TEST_OTP=False,
+        DEMO_DATA_ENABLED=False,
+        DEMO_FEATURES_ENABLED=False,
+        SIMULATED_GPS_ALLOWED=False,
+        ML_SYNTHETIC_TRAINING_ALLOWED=False,
+        PAYMENT_SANDBOX_ENABLED=False,
+        AUTH_PROVIDER="firebase",
+        FIREBASE_ENABLED=True,
+        FIREBASE_PROJECT_ID="logflows-73798",
+        FIREBASE_DATABASE_URL="https://logflows-73798-default-rtdb.asia-southeast1.firebasedatabase.app",
+        FIREBASE_REALTIME_GPS_ENABLED=True,
+        FIREBASE_STORAGE_ENABLED=False,
+        FIREBASE_CREDENTIALS_FILE="/etc/secrets/firebase-credentials.json",
+        BACKGROUND_WORKER_MODE="external",
+        DB_POOL_MODE="serverless_nullpool",
+        DB_CONNECT_TIMEOUT_SECONDS=5,
+    )
+    assert cfg.worker_supports_continuous_dispatch is True
+    assert resolve_sqlalchemy_database_url(cfg.DATABASE_MIGRATION_URL).startswith("postgresql+psycopg://")
+    assert cfg.FIREBASE_CREDENTIALS_FILE == "/etc/secrets/firebase-credentials.json"

@@ -25,6 +25,7 @@ engine_kwargs = {"pool_pre_ping": True}
 if RESOLVED_DATABASE_URL.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
 else:
+    connect_args["connect_timeout"] = max(2, int(settings.DB_CONNECT_TIMEOUT_SECONDS or 5))
     if settings.DB_SSL_MODE:
         connect_args["sslmode"] = settings.DB_SSL_MODE
     elif "neon.tech" in RESOLVED_DATABASE_URL and "sslmode=" not in RESOLVED_DATABASE_URL:

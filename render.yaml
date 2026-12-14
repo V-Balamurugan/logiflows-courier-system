@@ -8,10 +8,11 @@ services:
     name: logiflows-backend
     runtime: python
     plan: free
+    branch: deploy/backend-render
     rootDir: backend
     buildCommand: pip install --no-cache-dir -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips="*"
-    healthCheckPath: /health
+    healthCheckPath: /live
     autoDeploy: false
     envVars:
       - key: PYTHON_VERSION
@@ -57,7 +58,7 @@ services:
       - key: DEMO_FEATURES_ENABLED
         value: "false"
       - key: BACKGROUND_WORKER_MODE
-        value: external_worker
+        value: external
       - key: WORKER_HEARTBEAT_STALE_SECONDS
         value: "90"
       - key: WORKER_TRIGGER_SECRET
@@ -71,6 +72,8 @@ services:
       - key: FIREBASE_DATABASE_URL
         sync: false
       - key: FIREBASE_CREDENTIALS_JSON
+        sync: false
+      - key: FIREBASE_CREDENTIALS_FILE
         sync: false
       - key: FIREBASE_REQUIRE_EMAIL_VERIFIED
         value: "false"

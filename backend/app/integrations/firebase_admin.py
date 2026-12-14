@@ -67,11 +67,12 @@ def get_firebase_app() -> Optional[Any]:
             options["storageBucket"] = settings.FIREBASE_STORAGE_BUCKET
 
         cred = None
+        cred_file = (settings.FIREBASE_CREDENTIALS_FILE or settings.FIREBASE_CREDENTIALS_PATH or "").strip()
         if settings.FIREBASE_CREDENTIALS_JSON:
             parsed = json.loads(settings.FIREBASE_CREDENTIALS_JSON)
             cred = credentials.Certificate(parsed)
-        elif settings.FIREBASE_CREDENTIALS_PATH and os.path.exists(settings.FIREBASE_CREDENTIALS_PATH):
-            cred = credentials.Certificate(settings.FIREBASE_CREDENTIALS_PATH)
+        elif cred_file and os.path.exists(cred_file):
+            cred = credentials.Certificate(cred_file)
         elif os.getenv("GOOGLE_APPLICATION_CREDENTIALS") and os.path.exists(
             os.environ["GOOGLE_APPLICATION_CREDENTIALS"]
         ):
