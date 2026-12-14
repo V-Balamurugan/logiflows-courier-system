@@ -153,6 +153,23 @@ class Settings(BaseSettings):
         return not self.is_production
 
     @property
+    def allowed_host_list(self) -> List[str]:
+        raw = (self.ALLOWED_HOSTS or "*").strip()
+        if not raw or raw == "*":
+            return ["*"]
+        if raw.startswith("["):
+            parsed = json.loads(raw)
+            items = [str(item).strip() for item in parsed if str(item).strip()]
+        else:
+            items = [part.strip() for part in raw.split(",") if part.strip()]
+        cleaned: List[str] = []
+        for host in items:
+            normalized = host.removeprefix("https://").removeprefix("http://").split("/", 1)[0].strip()
+            if normalized:
+                cleaned.append(normalized)
+        return cleaned or ["*"]
+
+    @property
     def is_manual_mode(self) -> bool:
         return (self.LOGISTICS_WORKFLOW_MODE or "manual").strip().lower() != "auto"
 

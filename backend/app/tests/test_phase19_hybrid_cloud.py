@@ -1101,3 +1101,82 @@ def test_section32_standardized_error_response_contract(client):
     assert body_500["error_code"] == "INTERNAL_SERVER_ERROR"
     assert body_500["request_id"] == "req_test_500"
     assert "boom" not in body_500["detail"]
+
+
+def test_section33_swagger_openapi_csp_and_trusted_host_validation():
+    """Verify EXPOSE_API_DOCS toggle, canonical/v1 OpenAPI & Swagger routes, CSP, and ALLOWED_HOSTS enforcement."""
+    from fastapi.testclient import TestClient
+    from app.main import create_application
+
+    base_prod_kwargs = dict(
+        ENVIRONMENT="production",
+        SECRET_KEY="r" * 56,
+        DATABASE_URL="postgresql+psycopg://u:p@ep-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require",
+        CORS_ORIGINS=["https://logiflows.vercel.app"],
+        ALLOWED_HOSTS="https://logiflows-backend.onrender.com,custom.onrender.com",
+        AUTH_PROVIDER="jwt",
+        FIREBASE_ENABLED=False,
+    )
+
+    # 1. EXPOSE_API_DOCS=True (explicitly authorized): Swagger, ReDoc, OpenAPI & trusted hosts work
+    cfg_on = Settings(**base_prod_kwargs, EXPOSE_API_DOCS=True)
+    assert cfg_on.api_docs_enabled is True
+    assert cfg_on.allowed_host_list == ["logiflows-backend.onrender.com", "custom.onrender.com"]
+
+    app_on = create_application(cfg_on)
+    with TestClient(app_on, base_url="https://logiflows-backend.onrender.com") as tc_on:
+        assert tc_on.get("/live").status_code == 200
+        root = tc_on.get("/")
+        assert root.status_code == 200
+        assert root.json()["docs_url"] == "/docs"
+        assert root.json()["openapi_url"] == "/openapi.json"
+
+        docs = tc_on.get("/docs")
+        assert docs.status_code == 200
+        assert "swagger-ui" in docs.text
+        assert "/openapi.json" in docs.text
+        csp = docs.headers.get("Content-Security-Policy", "")
+        assert "https://cdn.jsdelivr.net" in csp
+        assert "'unsafe-inline'" in csp
+
+        redoc = tc_on.get("/redoc")
+        assert redoc.status_code == 200
+
+        schema_root = tc_on.get("/openapi.json")
+        assert schema_root.status_code == 200
+        schema_json = schema_root.json()
+        assert "/api/v1/parcels" in schema_json.get("paths", {}) or any(
+            p.startswith("/api/v1/parcels") for p in schema_json.get("paths", {})
+        )
+
+        schema_v1 = tc_on.get("/api/v1/openapi.json")
+        assert schema_v1.status_code == 200
+        assert schema_v1.json()["info"]["title"] == cfg_on.PROJECT_NAME
+
+        docs_v1 = tc_on.get("/api/v1/docs", follow_redirects=False)
+        assert docs_v1.status_code in (302, 307)
+        assert docs_v1.headers.get("location") == "/docs"
+
+        # Protected business routes stay locked even when docs are enabled
+        unauth_parcels = tc_on.get("/api/v1/parcels")
+        assert unauth_parcels.status_code in (401, 403)
+        assert "default-src 'none'" in unauth_parcels.headers.get("Content-Security-Policy", "")
+
+        # Untrusted Host header rejected cleanly (400 Invalid host header)
+        bad_host = tc_on.get("/live", headers={"Host": "evil.example.com"})
+        assert bad_host.status_code == 400
+
+        # Secondary configured Render host succeeds
+        alt_host = tc_on.get("/live", headers={"Host": "custom.onrender.com"})
+        assert alt_host.status_code == 200
+
+    # 2. EXPOSE_API_DOCS=False (and production default None): all documentation endpoints return 404
+    for docs_flag in (False, None):
+        cfg_off = Settings(**base_prod_kwargs, EXPOSE_API_DOCS=docs_flag)
+        assert cfg_off.api_docs_enabled is False
+        app_off = create_application(cfg_off)
+        with TestClient(app_off, base_url="https://logiflows-backend.onrender.com") as tc_off:
+            assert tc_off.get("/live").status_code == 200
+            assert tc_off.get("/").json()["docs_url"] is None
+            for hidden in ("/docs", "/redoc", "/openapi.json", "/api/v1/docs", "/api/v1/openapi.json"):
+                assert tc_off.get(hidden).status_code == 404
