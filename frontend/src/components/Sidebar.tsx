@@ -82,6 +82,24 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
           roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT', 'CUSTOMER'],
         },
         {
+          label: 'Book Shipment',
+          path: '/book-parcel',
+          icon: Package,
+          roles: ['CUSTOMER', 'BRANCH_MANAGER', 'ORG_ADMIN', 'SUPER_ADMIN'],
+        },
+        {
+          label: 'Agent Operations',
+          path: '/driver',
+          icon: Truck,
+          roles: ['DELIVERY_AGENT', 'BRANCH_MANAGER', 'ORG_ADMIN', 'SUPER_ADMIN'],
+        },
+        {
+          label: 'QR Scanner',
+          path: '/qr-scanner',
+          icon: ClipboardCheck,
+          roles: ['DELIVERY_AGENT', 'BRANCH_MANAGER', 'ORG_ADMIN', 'SUPER_ADMIN'],
+        },
+        {
           label: 'Route Planner',
           path: '/route-planner',
           icon: Navigation,
@@ -169,6 +187,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
           label: 'Transfers and Manifests',
           path: '/linehaul',
           icon: ArrowRightLeft,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT'],
+        },
+        {
+          label: 'TN Corridor Network',
+          path: '/tn-logistics',
+          icon: Network,
           roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
         },
         {

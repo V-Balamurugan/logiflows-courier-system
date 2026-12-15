@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { IndianRupee, Receipt, RefreshCw, Send } from 'lucide-react';
-import { financeApi } from '../api';
+import { branchApi, financeApi, parcelApi } from '../api';
+import { Branch, Parcel } from '../types';
 
 export const AgentCashCodPanel: React.FC = () => {
   const [summary, setSummary] = useState<any>({ cod_collections: [], cash_collections: [], remittances: [] });
+  const [parcels, setParcels] = useState<Parcel[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
   const [parcelId, setParcelId] = useState('');
   const [collectMode, setCollectMode] = useState<'COD' | 'CASH_SHIPPING'>('COD');
   const [merchantCod, setMerchantCod] = useState('0.00');
@@ -15,8 +18,14 @@ export const AgentCashCodPanel: React.FC = () => {
 
   const loadSummary = useCallback(async () => {
     try {
-      const res = await financeApi.getCodSummary();
+      const [res, plist, blist] = await Promise.all([
+        financeApi.getCodSummary(),
+        parcelApi.list().catch(() => []),
+        branchApi.list().catch(() => []),
+      ]);
       setSummary(res);
+      setParcels(Array.isArray(plist) ? plist : []);
+      setBranches(Array.isArray(blist) ? blist : []);
     } catch {
       // ignore if unauthorized
     }
@@ -120,14 +129,31 @@ export const AgentCashCodPanel: React.FC = () => {
           <option value="COD">Merchant COD Handover</option>
           <option value="CASH_SHIPPING">Shipping Cash Only</option>
         </select>
-        <input
-          type="number"
-          required
-          placeholder="Parcel ID"
-          value={parcelId}
-          onChange={(e) => setParcelId(e.target.value)}
-          className="px-2.5 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-paper)]"
-        />
+        {parcels.length > 0 ? (
+          <select
+            aria-label="Select Parcel"
+            required
+            value={parcelId}
+            onChange={(e) => setParcelId(e.target.value)}
+            className="px-2.5 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-paper)]"
+          >
+            <option value="">Select Assigned / Active Parcel</option>
+            {parcels.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.tracking_number} · {p.receiver_city} (#{p.id})
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input
+            type="number"
+            required
+            placeholder="Parcel ID"
+            value={parcelId}
+            onChange={(e) => setParcelId(e.target.value)}
+            className="px-2.5 py-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-paper)]"
+          />
+        )}
         {collectMode === 'COD' && (
           <input
             type="number"
@@ -174,14 +200,31 @@ export const AgentCashCodPanel: React.FC = () => {
           <span className="font-mono text-[var(--color-ink-2)]">
             Pending Handover: {pendingCodIds.length} COD + {pendingCashIds.length} Cash receipts
           </span>
-          <input
-            type="number"
-            required
-            placeholder="Branch ID"
-            value={branchId}
-            onChange={(e) => setBranchId(e.target.value)}
-            className="px-2.5 py-1.5 rounded-xl border border-[var(--color-line)] w-28"
-          />
+          {branches.length > 0 ? (
+            <select
+              aria-label="Receiving Branch"
+              required
+              value={branchId}
+              onChange={(e) => setBranchId(e.target.value)}
+              className="px-2.5 py-1.5 rounded-xl border border-[var(--color-line)] bg-[var(--color-paper)] min-w-[180px]"
+            >
+              <option value="">Select Receiving Hub/Branch</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.branch_name} ({b.branch_code})
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              type="number"
+              required
+              placeholder="Branch ID"
+              value={branchId}
+              onChange={(e) => setBranchId(e.target.value)}
+              className="px-2.5 py-1.5 rounded-xl border border-[var(--color-line)] w-28"
+            />
+          )}
           <button
             type="submit"
             className="px-3 py-1.5 rounded-xl bg-[#1558C9] text-white font-semibold inline-flex items-center gap-1 cursor-pointer"

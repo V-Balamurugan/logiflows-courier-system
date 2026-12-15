@@ -33,6 +33,9 @@ class ConfirmPickupRequest(BaseModel):
     longitude: Optional[float] = None
     notes: Optional[str] = None
     confirmed_acknowledgment: bool = True
+    pickup_otp_code: Optional[str] = Field(None, min_length=6, max_length=6)
+    verified_weight_kg: Optional[float] = Field(None, gt=0.0, le=5000.0)
+    condition_notes: Optional[str] = Field(None, max_length=500)
 
 
 class AuthorizeDirectDeliveryRequest(BaseModel):
@@ -246,6 +249,9 @@ def confirm_pickup_from_sender(
         longitude=payload.longitude,
         notes=payload.notes,
         confirmed_acknowledgment=payload.confirmed_acknowledgment,
+        pickup_otp_code=payload.pickup_otp_code,
+        verified_weight_kg=payload.verified_weight_kg,
+        condition_notes=payload.condition_notes,
     )
 
 

@@ -295,6 +295,14 @@ class ParcelService:
         )
         db.add(tracking_event)
 
+        from app.services.hub_orchestration_service import HubOrchestrationService
+        from app.services.journey_service import JourneyService
+        from app.services.pickup_otp_service import PickupOtpService
+
+        HubOrchestrationService.allocate_origin_and_dest_hubs(db, parcel)
+        PickupOtpService.issue_pickup_otp(db, parcel, recipient_user=current_user, commit=False)
+        JourneyService.create_journey_for_parcel(db, parcel, commit=False)
+
         from app.services.gpfd.dispatch_service import DispatchService
         from app.services.notification_service import NotificationService
         from app.services.platform_worker import PlatformWorker

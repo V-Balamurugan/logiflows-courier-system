@@ -217,3 +217,59 @@ def build_decision_summary(winner: Dict[str, Any], ranked: Sequence[Dict[str, An
         if abs(winner["decision_score"] - runner_up["decision_score"]) < 1e-4:
             parts.append("won deterministic fairness/idle tie-breaker")
     return "; ".join(parts) + "."
+
+
+def evaluate_route_insertion_detour(
+    existing_stops: Sequence[Tuple[float, float]],
+    candidate_lat: float,
+    candidate_lng: float,
+    agent_lat: Optional[float] = None,
+    agent_lng: Optional[float] = None,
+    vehicle_type: VehicleType = VehicleType.BIKE,
+    max_detour_km: float = 4.5,
+) -> Dict[str, Any]:
+    """
+    Level-1 greedy stop insertion heuristic: evaluate inserting a new stop into an active route
+    and compute minimal incremental detour distance (km) and marginal ETA (seconds).
+    """
+    pts = list(existing_stops)
+    if agent_lat is not None and agent_lng is not None:
+        pts = [(float(agent_lat), float(agent_lng))] + pts
+
+    speed_kmh = max(12.0, VEHICLE_SPEED_KMH.get(vehicle_type, 28.0))
+    if len(pts) == 0:
+        return {
+            "insert_index": 0,
+            "marginal_detour_km": 0.0,
+            "marginal_eta_seconds": 60.0,
+            "feasible": True,
+        }
+    if len(pts) == 1:
+        km = estimate_road_distance_km(pts[0][0], pts[0][1], candidate_lat, candidate_lng)
+        return {
+            "insert_index": 1,
+            "marginal_detour_km": round(km, 2),
+            "marginal_eta_seconds": round((km / speed_kmh) * 3600.0, 1),
+            "feasible": km <= max(max_detour_km, 10.0),
+        }
+
+    best_idx = len(pts)
+    best_detour = estimate_road_distance_km(pts[-1][0], pts[-1][1], candidate_lat, candidate_lng)
+    for i in range(len(pts) - 1):
+        a_lat, a_lng = pts[i]
+        b_lat, b_lng = pts[i + 1]
+        direct = estimate_road_distance_km(a_lat, a_lng, b_lat, b_lng)
+        via = estimate_road_distance_km(a_lat, a_lng, candidate_lat, candidate_lng) + estimate_road_distance_km(
+            candidate_lat, candidate_lng, b_lat, b_lng
+        )
+        detour = max(0.0, via - direct)
+        if detour < best_detour:
+            best_detour = detour
+            best_idx = i + 1
+
+    return {
+        "insert_index": best_idx,
+        "marginal_detour_km": round(best_detour, 2),
+        "marginal_eta_seconds": round((best_detour / speed_kmh) * 3600.0, 1),
+        "feasible": best_detour <= max_detour_km,
+    }

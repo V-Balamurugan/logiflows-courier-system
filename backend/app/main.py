@@ -58,6 +58,7 @@ from app.routers import (
     reliability,
     finance,
     regions,
+    orchestration,
 )
 
 
@@ -287,6 +288,7 @@ def create_application(runtime_settings: Optional[Settings] = None) -> FastAPI:
     application.include_router(reliability.router, prefix=api_prefix)
     application.include_router(finance.router, prefix=api_prefix)
     application.include_router(regions.router, prefix=api_prefix)
+    application.include_router(orchestration.router, prefix=api_prefix)
 
     if docs_enabled:
 

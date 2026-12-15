@@ -374,6 +374,9 @@ export const lifecycleApi = {
       longitude?: number;
       notes?: string;
       confirmed_acknowledgment?: boolean;
+      pickup_otp_code?: string;
+      verified_weight_kg?: number;
+      condition_notes?: string;
     },
   ) => {
     const res = await api.post(`/lifecycle/parcels/${encodeURIComponent(trackingNumber)}/confirm-pickup`, payload);

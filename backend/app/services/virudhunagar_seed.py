@@ -15,7 +15,7 @@ from app.models.assignment import DeliveryAssignment
 from app.models.auto_dispatch import DispatchPolicy
 from app.models.branch import Branch
 from app.models.custody import CustodyScan
-from app.models.dispatch_network import AgentPresence, ServiceArea
+from app.models.dispatch_network import AgentPresence, HubConnection, HubInventory, ServiceArea
 from app.models.ecosystem import Invoice
 from app.models.enums import (
     AssignmentStatus,
@@ -1028,6 +1028,51 @@ class VirudhunagarPrototypeSeeder:
 
                 parcels_created += 1
 
+        # Seed bidirectional weighted HubConnection edges across each company's facilities cleanly
+        hub_connections_seeded = 0
+        seen_conn_keys = set()
+        for rec in org_records:
+            o_id = rec["org"].id
+            facs = [rec["hub"]] + list(rec["branches"])
+            for a in facs:
+                for b in facs:
+                    if a.id == b.id:
+                        continue
+                    key = (o_id, a.id, b.id)
+                    if key in seen_conn_keys:
+                        continue
+                    seen_conn_keys.add(key)
+                    exists_conn = (
+                        db.query(HubConnection.id)
+                        .filter(
+                            HubConnection.organization_id == o_id,
+                            HubConnection.origin_hub_id == a.id,
+                            HubConnection.dest_hub_id == b.id,
+                        )
+                        .first()
+                    )
+                    if not exists_conn and a.latitude and a.longitude and b.latitude and b.longitude:
+                        road_km = round(haversine_km(float(a.latitude), float(a.longitude), float(b.latitude), float(b.longitude)) * 1.28, 2)
+                        dur_min = round(max(15.0, (road_km / 42.0) * 60.0), 1)
+                        db.add(
+                            HubConnection(
+                                organization_id=o_id,
+                                origin_hub_id=a.id,
+                                dest_hub_id=b.id,
+                                road_distance_km=road_km,
+                                estimated_duration_min=dur_min,
+                                transportation_cost_inr=Decimal(str(round(road_km * 14.5, 2))),
+                                handling_delay_min=20.0,
+                                departure_times_json=json.dumps(["07:30", "11:30", "15:30", "19:30"]),
+                                max_weight_kg=1800.0,
+                                max_volume_cbm=14.0,
+                                allowed_vehicle_types_json=json.dumps(["VAN", "MINI_TRUCK", "TRUCK"]),
+                                reliability_score=0.96,
+                                is_active=True,
+                            )
+                        )
+                        hub_connections_seeded += 1
+
         db.commit()
 
         # Optional isolated synthetic ML dataset training for Virudhunagar prototype
@@ -1089,6 +1134,111 @@ class VirudhunagarPrototypeSeeder:
                 "parcels": db.query(Parcel).filter(Parcel.tracking_number.like("LF-VNR-%")).count(),
                 "localities": db.query(GeoLocality).filter(GeoLocality.district_id == vnr_district.id).count(),
                 "service_zones": len(zone_by_code),
+                "hub_connections": db.query(HubConnection).count(),
             },
             "ml_prototype": ml_summary,
         }
+
+
+VIRUDHUNAGAR_8_HUB_NODES: Tuple[Dict[str, Any], ...] = (
+    {"code": "VNR-HUB", "city": "Virudhunagar", "pincode": "626001", "lat": 9.5851, "lng": 77.9553, "hub_type": "REGIONAL_HUB"},
+    {"code": "SVK-HUB", "city": "Sivakasi", "pincode": "626123", "lat": 9.4500, "lng": 77.8000, "hub_type": "DISTRICT_HUB"},
+    {"code": "RJP-HUB", "city": "Rajapalayam", "pincode": "626117", "lat": 9.4519, "lng": 77.5535, "hub_type": "DISTRICT_HUB"},
+    {"code": "STR-HUB", "city": "Sattur", "pincode": "626203", "lat": 9.3547, "lng": 77.9167, "hub_type": "LOCAL_HUB"},
+    {"code": "APK-HUB", "city": "Aruppukkottai", "pincode": "626101", "lat": 9.5096, "lng": 78.0980, "hub_type": "DISTRICT_HUB"},
+    {"code": "SRP-HUB", "city": "Srivilliputhur", "pincode": "626125", "lat": 9.5121, "lng": 77.6335, "hub_type": "LOCAL_HUB"},
+    {"code": "WTP-HUB", "city": "Watrap", "pincode": "626132", "lat": 9.6344, "lng": 77.6383, "hub_type": "SPOKE_HUB"},
+    {"code": "TCL-HUB", "city": "Tiruchuli", "pincode": "626129", "lat": 9.5280, "lng": 78.1940, "hub_type": "SPOKE_HUB"},
+)
+
+# Sparse realistic Tamil Nadu Virudhunagar highway/corridor edges ensuring BOTH direct hops & multi-hop paths
+VIRUDHUNAGAR_8_HUB_EDGES: Tuple[Tuple[str, str, float, float, float], ...] = (
+    ("VNR-HUB", "SVK-HUB", 23.0, 34.0, 290.0),
+    ("SVK-HUB", "RJP-HUB", 29.0, 42.0, 340.0),
+    ("SVK-HUB", "SRP-HUB", 21.0, 31.0, 260.0),
+    ("SRP-HUB", "RJP-HUB", 12.0, 18.0, 180.0),
+    ("SRP-HUB", "WTP-HUB", 18.0, 26.0, 230.0),
+    ("VNR-HUB", "STR-HUB", 28.0, 38.0, 320.0),
+    ("STR-HUB", "SVK-HUB", 20.0, 30.0, 250.0),
+    ("VNR-HUB", "APK-HUB", 22.0, 32.0, 275.0),
+    ("APK-HUB", "TCL-HUB", 16.0, 24.0, 210.0),
+    ("APK-HUB", "STR-HUB", 31.0, 44.0, 360.0),
+)
+
+
+def seed_virudhunagar_8hub_topology(db: Session, organization_id: int) -> Dict[str, Branch]:
+    """
+    Create or reuse an isolated 8-hub Virudhunagar logistics corridor graph (bidirectional HubConnection edges)
+    supporting same-hub, direct hub-to-hub, and multi-hop shortest earliest-arrival routing.
+    """
+    org = db.query(Organization).filter(Organization.id == organization_id).first()
+    if not org:
+        raise ValueError(f"Organization #{organization_id} not found")
+
+    hubs_by_code: Dict[str, Branch] = {}
+    for node in VIRUDHUNAGAR_8_HUB_NODES:
+        bcode = f"O{organization_id}-{node['code']}"
+        branch = db.query(Branch).filter(Branch.branch_code == bcode).first()
+        if not branch:
+            branch = Branch(
+                organization_id=organization_id,
+                branch_code=bcode,
+                branch_name=f"{org.code} {node['city']} Hub",
+                is_hub=True,
+                hub_type=node["hub_type"],
+                facility_type="HUB",
+                serviceable_pincodes=node["pincode"],
+                address=f"{node['city']} Logistics Park, Virudhunagar District, TN {node['pincode']}",
+                pincode=node["pincode"],
+                city=node["city"],
+                district="Virudhunagar",
+                state="Tamil Nadu",
+                country="India",
+                contact_email=f"{node['code'].lower()}@vnr.logiflows.example",
+                contact_phone="+91-4562-210000",
+                latitude=node["lat"],
+                longitude=node["lng"],
+                operating_status=OperatingStatus.ACTIVE,
+                is_active=True,
+                handling_capacity_kg=3000.0,
+                sorting_capacity_per_hr=250.0,
+                storage_capacity_kg=6000.0,
+                is_demo=True,
+            )
+            db.add(branch)
+            db.flush()
+        hubs_by_code[node["code"]] = branch
+
+    for u_code, v_code, dist_km, dur_min, cost_inr in VIRUDHUNAGAR_8_HUB_EDGES:
+        u_b = hubs_by_code[u_code]
+        v_b = hubs_by_code[v_code]
+        for src, dst in ((u_b, v_b), (v_b, u_b)):
+            existing = (
+                db.query(HubConnection.id)
+                .filter(
+                    HubConnection.organization_id == organization_id,
+                    HubConnection.origin_hub_id == src.id,
+                    HubConnection.dest_hub_id == dst.id,
+                )
+                .first()
+            )
+            if not existing:
+                db.add(
+                    HubConnection(
+                        organization_id=organization_id,
+                        origin_hub_id=src.id,
+                        dest_hub_id=dst.id,
+                        road_distance_km=dist_km,
+                        estimated_duration_min=dur_min,
+                        transportation_cost_inr=Decimal(str(cost_inr)),
+                        handling_delay_min=15.0,
+                        departure_times_json=json.dumps(["07:30", "11:30", "15:30", "19:30"]),
+                        max_weight_kg=2000.0,
+                        max_volume_cbm=15.0,
+                        allowed_vehicle_types_json=json.dumps(["VAN", "MINI_TRUCK", "TRUCK"]),
+                        reliability_score=0.97,
+                        is_active=True,
+                    )
+                )
+    db.flush()
+    return hubs_by_code

@@ -8,7 +8,7 @@ import {
   Compass,
   Edit3
 } from 'lucide-react';
-import { parcelApi, custodyApi, financeApi, gpfdDispatchApi, mlApi } from '../api';
+import { parcelApi, custodyApi, financeApi, gpfdDispatchApi, mlApi, orchestrationApi } from '../api';
 import { formatApiError } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 import { Parcel, CustodyChainVerification, MLShipmentPrediction } from '../types';
@@ -29,6 +29,8 @@ export const ParcelDetailPage: React.FC = () => {
   const [recalcBusy, setRecalcBusy] = useState(false);
   const [financeMsg, setFinanceMsg] = useState<string | null>(null);
   const [financeBusy, setFinanceBusy] = useState(false);
+  const [issuedPickupOtp, setIssuedPickupOtp] = useState<string | null>(null);
+  const [ieloeBusy, setIeloeBusy] = useState(false);
   const [_custodyLogs, setCustodyLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -350,6 +352,61 @@ export const ParcelDetailPage: React.FC = () => {
                 {pickupStatus.assigned_agent.last_location_update_ist || 'Awaiting live location'}
                 {pickupStatus.assigned_agent.gps_stale ? ' (Stale)' : ''}
               </span>
+            </div>
+          )}
+          {['BOOKED', 'PICKUP_SCHEDULED'].includes(parcel.delivery_status) && (
+            <div className="pt-2 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[11px] font-mono text-slate-700">
+                Sender Pickup OTP:{' '}
+                {issuedPickupOtp ? (
+                  <strong className="px-2 py-0.5 rounded bg-[#030407] text-[#D4FF24] tracking-widest">
+                    {issuedPickupOtp}
+                  </strong>
+                ) : (
+                  <span>Issued privately to sender upon booking</span>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(user?.role === 'CUSTOMER' || canManageDispatch) && (
+                  <button
+                    type="button"
+                    disabled={ieloeBusy}
+                    onClick={async () => {
+                      setIeloeBusy(true);
+                      try {
+                        const res = await orchestrationApi.issuePickupOtp(parcel.tracking_number);
+                        if (res.pickup_otp) setIssuedPickupOtp(res.pickup_otp);
+                      } finally {
+                        setIeloeBusy(false);
+                      }
+                    }}
+                    className="px-3 py-1 rounded-lg bg-[#030407] text-[#D4FF24] text-[11px] font-semibold cursor-pointer"
+                  >
+                    {ieloeBusy ? 'Generating...' : 'Reveal / Re-issue Pickup OTP'}
+                  </button>
+                )}
+                {canManageDispatch && (
+                  <button
+                    type="button"
+                    disabled={ieloeBusy}
+                    onClick={async () => {
+                      setIeloeBusy(true);
+                      try {
+                        await orchestrationApi.replanJourney(parcel.tracking_number, {
+                          reason: 'Manager triggered remaining journey optimization',
+                          objective: 'EARLIEST_ARRIVAL',
+                        });
+                        setEditSuccess('Remaining shipment journey replanned with preserved custody history.');
+                      } finally {
+                        setIeloeBusy(false);
+                      }
+                    }}
+                    className="px-3 py-1 rounded-lg border border-blue-300 bg-blue-50 text-blue-800 text-[11px] font-semibold cursor-pointer"
+                  >
+                    Replan Remaining Route
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
