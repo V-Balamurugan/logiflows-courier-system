@@ -1,5 +1,6 @@
 /** Parcel, assignment, vehicle, tracking, custody, analytics, booking, journey, confirmation & lifecycle API clients. */
 import api from './client';
+import { getApiV1BaseUrl } from '../lib/firebase';
 import type {
   Vehicle,
   Parcel,
@@ -175,8 +176,7 @@ export const trackingApi = {
     return res.data;
   },
   getLiveEventSourceUrl: (trackingNumber: string): string => {
-    const origin = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
-    return `${origin}/api/v1/tracking/live/${trackingNumber}`;
+    return `${getApiV1BaseUrl()}/tracking/live/${trackingNumber}`;
   },
   startLiveSession: async (data: { route_id: number; tracking_number?: string; is_simulated?: boolean }) => {
     const res = await api.post('/tracking/live-session/start', data);

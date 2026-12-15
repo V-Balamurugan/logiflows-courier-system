@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { routeApi } from '../api';
+import { resolveApiEndpointUrl } from '../lib/firebase';
 
 export type StreamStatus = 'CONNECTING' | 'LIVE' | 'RECONNECTING' | 'OFFLINE';
 
@@ -78,12 +79,7 @@ export function useEventStream(
 
     setStatus(attemptsRef.current === 0 ? 'CONNECTING' : 'RECONNECTING');
 
-    let fullUrl = urlOrEndpoint;
-    const baseUrl = import.meta.env.VITE_API_URL || '/api/v1';
-
-    if (!fullUrl.startsWith('http') && !fullUrl.startsWith('/api')) {
-      fullUrl = `${baseUrl}${fullUrl.startsWith('/') ? '' : '/'}${fullUrl}`;
-    }
+    let fullUrl = resolveApiEndpointUrl(urlOrEndpoint);
 
     try {
       if (useStreamToken) {

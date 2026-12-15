@@ -1,14 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { getApiBaseOrigin, getAuthProviderMode, isFirebaseConfigured } from '../lib/firebase';
+import {
+  getApiBaseOrigin,
+  getApiV1BaseUrl,
+  getAuthProviderMode,
+  isFirebaseConfigured,
+  resolveApiEndpointUrl,
+} from '../lib/firebase';
 import { isIdempotentRequestConfig, formatApiError, getApiErrorCode } from '../api/client';
 import { isLiveGpsStale } from '../services/liveLocation';
 import { NotificationsPage } from '../pages/NotificationsPage';
 import * as AuthContext from '../contexts/AuthContext';
 import { CompanyProvider } from '../contexts/CompanyContext';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { branchApi, notificationsApi, organizationApi } from '../api';
+import { branchApi, notificationsApi, organizationApi, routeApi, trackingApi } from '../api';
 import * as pushMod from '../services/pushNotifications';
 
 describe('Phase 19 Hybrid Cloud Frontend Integration', () => {
@@ -107,5 +113,24 @@ describe('Phase 19 Hybrid Cloud Frontend Integration', () => {
     expect(getApiErrorCode(validationErr)).toBe('VALIDATION_ERROR');
     expect(formatApiError(validationErr, 'Fallback')).toBe('weight_kg: Input should be greater than 0');
     expect(formatApiError(new Error('Request failed with status code 500'), 'Safe fallback')).toBe('Safe fallback');
+  });
+
+  it('resolves REST, SSE, and template URLs against hosted Render origin when VITE_API_BASE_URL is set', () => {
+    vi.stubEnv('VITE_API_BASE_URL', 'https://logiflows-courier-system-1.onrender.com/');
+    expect(getApiBaseOrigin()).toBe('https://logiflows-courier-system-1.onrender.com');
+    expect(getApiV1BaseUrl()).toBe('https://logiflows-courier-system-1.onrender.com/api/v1');
+    expect(resolveApiEndpointUrl('/api/v1/notifications/stream')).toBe(
+      'https://logiflows-courier-system-1.onrender.com/api/v1/notifications/stream',
+    );
+    expect(resolveApiEndpointUrl('/routes/1/stream')).toBe(
+      'https://logiflows-courier-system-1.onrender.com/api/v1/routes/1/stream',
+    );
+    expect(routeApi.getImportTemplateUrl()).toBe(
+      'https://logiflows-courier-system-1.onrender.com/api/v1/routes/import-template',
+    );
+    expect(trackingApi.getLiveEventSourceUrl('LF-2026-001')).toBe(
+      'https://logiflows-courier-system-1.onrender.com/api/v1/tracking/live/LF-2026-001',
+    );
+    vi.unstubAllEnvs();
   });
 });

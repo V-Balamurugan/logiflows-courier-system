@@ -23,7 +23,7 @@
 
 | Variable | Value | Notes |
 |---|---|---|
-| `VITE_API_BASE_URL` | `https://<actual-render-service>.onrender.com` | Origin only — [`frontend/src/api/client.ts`](../frontend/src/api/client.ts) appends `/api/v1` automatically |
+| `VITE_API_BASE_URL` | `https://logiflows-courier-system-1.onrender.com` | Origin only — [`frontend/src/api/client.ts`](../frontend/src/api/client.ts) appends `/api/v1` automatically |
 | `VITE_AUTH_PROVIDER` | `hybrid` (or `firebase`) | Matches backend `AUTH_PROVIDER` |
 | `VITE_ENABLE_DEMO_CREDENTIALS` | `false` | Disables quick demo login presets in cloud builds |
 | `VITE_ENABLE_DEMO_FEATURES` | `false` | Hides demo simulation toggles in cloud builds |

@@ -1,11 +1,9 @@
 import axios from 'axios';
-import { getApiBaseOrigin, getAuthProviderMode } from '../lib/firebase';
+import { getApiV1BaseUrl, getAuthProviderMode } from '../lib/firebase';
 import { getFreshFirebaseIdToken } from '../services/firebaseAuth';
 
-const apiOrigin = getApiBaseOrigin();
-
 const api = axios.create({
-  baseURL: apiOrigin ? `${apiOrigin}/api/v1` : '/api/v1',
+  baseURL: getApiV1BaseUrl(),
   timeout: 45000,
   headers: {
     'Content-Type': 'application/json',
@@ -169,7 +167,7 @@ api.interceptors.response.use(
       }
 
       try {
-        const refreshUrl = apiOrigin ? `${apiOrigin}/api/v1/auth/refresh` : '/api/v1/auth/refresh';
+        const refreshUrl = `${getApiV1BaseUrl()}/auth/refresh`;
         const res = await axios.post(refreshUrl, { refresh_token: refreshToken });
         const newToken = res.data.access_token;
         const newRefreshToken = res.data.refresh_token;

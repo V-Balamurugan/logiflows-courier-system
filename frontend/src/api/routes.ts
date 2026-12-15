@@ -1,5 +1,6 @@
 /** Linehaul, road routing, geography, TN company routing, live location & service-area API clients. */
 import api from './client';
+import { getApiV1BaseUrl } from '../lib/firebase';
 import type {
   ConsolidationBag,
   LinehaulManifest,
@@ -329,8 +330,7 @@ export const routeApi = {
     return res.data;
   },
   getImportTemplateUrl: (): string => {
-    const baseUrl = import.meta.env.VITE_API_URL || '/api/v1';
-    return `${baseUrl}/routes/import-template`;
+    return `${getApiV1BaseUrl()}/routes/import-template`;
   },
   autoAssign: async (data: RouteAutoAssignRequest): Promise<RouteAutoAssignResponse> => {
     const res = await api.post<RouteAutoAssignResponse>('/routes/auto-assign', data);

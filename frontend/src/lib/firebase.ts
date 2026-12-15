@@ -12,9 +12,34 @@ export function getAuthProviderMode(): AuthProviderMode {
   return 'jwt';
 }
 
+const DEFAULT_HOSTED_API_ORIGIN = 'https://logiflows-courier-system-1.onrender.com';
+
 export function getApiBaseOrigin(): string {
-  const raw = String(import.meta.env.VITE_API_BASE_URL || '').trim();
-  return raw.replace(/\/+$/, '');
+  const raw = String(import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '').trim();
+  if (raw) {
+    return raw.replace(/\/+$/, '').replace(/\/api\/v1$/i, '');
+  }
+  if (import.meta.env.PROD && import.meta.env.MODE !== 'test') {
+    return DEFAULT_HOSTED_API_ORIGIN;
+  }
+  return '';
+}
+
+export function getApiV1BaseUrl(): string {
+  const origin = getApiBaseOrigin();
+  return origin ? `${origin}/api/v1` : '/api/v1';
+}
+
+export function resolveApiEndpointUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) {
+    return path;
+  }
+  const origin = getApiBaseOrigin();
+  if (path.startsWith('/api')) {
+    return origin ? `${origin}${path}` : path;
+  }
+  const baseUrl = getApiV1BaseUrl();
+  return `${baseUrl}${path.startsWith('/') ? '' : '/'}${path}`;
 }
 
 const firebaseConfig = {
