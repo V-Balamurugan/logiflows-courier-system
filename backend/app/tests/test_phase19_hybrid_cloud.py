@@ -306,8 +306,19 @@ def test_firebase_auth_provider_mapping_security_and_rbacs(client, db_session, h
     )
 
 
-def test_firebase_rules_rtdb_gps_acl_fcm_and_worker_tick(client, db_session, hybrid_virudhunagar_env, monkeypatch):
+def test_firebase_rules_rtdb_gps_acl_fcm_and_worker_tick(client, db_session, hybrid_virudhunagar_env, monkeypatch, tmp_path):
     """Verify Firebase DB/Storage security rules, RTDB GPS ACL revocation, FCM delivery semantics & Cloud Scheduler tick."""
+    from app.integrations.firebase_realtime import _has_admin_credentials
+
+    cred_file = tmp_path / "fb-creds.json"
+    cred_file.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(settings, "FIREBASE_CREDENTIALS_JSON", "")
+    monkeypatch.setattr(settings, "FIREBASE_CREDENTIALS_PATH", "")
+    monkeypatch.setattr(settings, "FIREBASE_CREDENTIALS_FILE", str(cred_file))
+    assert _has_admin_credentials() is True
+    monkeypatch.setattr(settings, "FIREBASE_CREDENTIALS_FILE", str(tmp_path / "missing.json"))
+    assert _has_admin_credentials() is False
+
     # 1. Inspect Firebase RTDB & Storage rules JSON directly
     root_dir = Path(__file__).resolve().parents[3]
     db_rules = json.loads((root_dir / "firebase" / "database.rules.json").read_text(encoding="utf-8"))
@@ -1240,3 +1251,95 @@ def test_section33_swagger_openapi_csp_and_trusted_host_validation():
 
     with pytest.raises(ValueError, match="DEBUG"):
         Settings(**base_prod_kwargs, DEBUG=True)
+
+
+def test_section34_deterministic_postgres_driver_and_url_resolution(monkeypatch):
+    """
+    Verify deterministic PostgreSQL DBAPI resolution across Python 3.12 (both drivers) and 3.14 (psycopg3),
+    Neon pooled/direct migration URLs, SSL preservation, explicit dialect preservation, and invalid schemes.
+    """
+    import importlib.util
+    from sqlalchemy.pool import NullPool
+    from app.database.session import build_engine_config, resolve_sqlalchemy_database_url
+
+    def _mock_specs(psycopg_present: bool, psycopg2_present: bool):
+        def _finder(name: str):
+            if name == "psycopg":
+                return object() if psycopg_present else None
+            if name == "psycopg2":
+                return object() if psycopg2_present else None
+            return None
+
+        return _finder
+
+    # 1. Simulate Python 3.12 CI where BOTH psycopg2-binary and psycopg[binary] are installed
+    monkeypatch.setattr(importlib.util, "find_spec", _mock_specs(True, True))
+    assert resolve_sqlalchemy_database_url("postgresql://u:p@db.internal:5432/app") == (
+        "postgresql+psycopg://u:p@db.internal:5432/app"
+    )
+    assert resolve_sqlalchemy_database_url("postgres://u:p@ep-direct.us-east-2.aws.neon.tech/neondb?sslmode=require") == (
+        "postgresql+psycopg://u:p@ep-direct.us-east-2.aws.neon.tech/neondb?sslmode=require"
+    )
+
+    # Explicitly chosen drivers must never be silently rewritten
+    assert resolve_sqlalchemy_database_url("postgresql+psycopg2://u:p@localhost:5432/db") == (
+        "postgresql+psycopg2://u:p@localhost:5432/db"
+    )
+    assert resolve_sqlalchemy_database_url("postgresql+asyncpg://u:p@localhost:5432/db") == (
+        "postgresql+asyncpg://u:p@localhost:5432/db"
+    )
+    assert resolve_sqlalchemy_database_url("postgresql+psycopg://u:p@ep-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require") == (
+        "postgresql+psycopg://u:p@ep-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
+    )
+
+    # 2. Fallback to psycopg2 only when psycopg v3 is absent
+    monkeypatch.setattr(importlib.util, "find_spec", _mock_specs(False, True))
+    assert resolve_sqlalchemy_database_url("postgresql://u:p@db.internal:5432/app?sslmode=verify-full") == (
+        "postgresql+psycopg2://u:p@db.internal:5432/app?sslmode=verify-full"
+    )
+
+    # 3. Missing PostgreSQL drivers raises explicit RuntimeError for generic PostgreSQL URLs
+    monkeypatch.setattr(importlib.util, "find_spec", _mock_specs(False, False))
+    with pytest.raises(RuntimeError, match="No supported PostgreSQL"):
+        resolve_sqlalchemy_database_url("postgresql://u:p@db.internal:5432/app")
+
+    # 4. Non-PostgreSQL SQLite URLs are preserved cleanly
+    assert resolve_sqlalchemy_database_url("sqlite:///./logiflows.db") == "sqlite:///./logiflows.db"
+    assert resolve_sqlalchemy_database_url("sqlite:///:memory:") == "sqlite:///:memory:"
+
+    # 5. Invalid or unsupported schemes raise explicit ValueError
+    for bad_url in ("", "   ", "not-a-database-url", "mysql://u:p@host:3306/db", "http://example.com", "postgresql://"):
+        with pytest.raises(ValueError):
+            resolve_sqlalchemy_database_url(bad_url)
+
+    # 6. Neon pooled vs direct migration engine config (NullPool, SSL, statement_timeout)
+    monkeypatch.setattr(importlib.util, "find_spec", _mock_specs(True, False))
+    pooler_url = resolve_sqlalchemy_database_url(
+        "postgres://u:p@ep-cake-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+    )
+    assert pooler_url.startswith("postgresql+psycopg://")
+    assert "sslmode=require" in pooler_url
+    pooler_cfg = Settings(
+        ENVIRONMENT="staging",
+        SECRET_KEY="s" * 52,
+        DATABASE_URL=pooler_url,
+        CORS_ORIGINS=["https://logiflows.vercel.app"],
+        AUTH_PROVIDER="jwt",
+        FIREBASE_ENABLED=False,
+        DB_POOL_MODE="standard",
+        DB_QUERY_TIMEOUT_MS=15000,
+    )
+    c_args, e_kwargs = build_engine_config(pooler_url, pooler_cfg)
+    assert e_kwargs.get("poolclass") is NullPool
+    assert "options" not in c_args  # PgBouncer Neon pooler applies statement_timeout post-connect instead
+
+    direct_url = resolve_sqlalchemy_database_url(
+        "postgres://u:p@ep-cake.us-east-2.aws.neon.tech/neondb"
+    )
+    c_args_direct, e_kwargs_direct = build_engine_config(direct_url, pooler_cfg)
+    assert c_args_direct.get("sslmode") == "require"
+    assert c_args_direct.get("options") == "-c statement_timeout=15000"
+    assert "poolclass" not in e_kwargs_direct
+
+    c_args_sqlite, _ = build_engine_config("sqlite:///:memory:", pooler_cfg)
+    assert c_args_sqlite == {"check_same_thread": False}

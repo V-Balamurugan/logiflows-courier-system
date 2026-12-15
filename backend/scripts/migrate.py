@@ -20,8 +20,11 @@ def main() -> int:
     args = parser.parse_args()
 
     raw_url = (settings.DATABASE_MIGRATION_URL or settings.DATABASE_URL or "").strip()
+    if not raw_url:
+        print("ERROR: Staging/production migrations require PostgreSQL DATABASE_MIGRATION_URL or DATABASE_URL.", file=sys.stderr)
+        return 1
     resolved = resolve_sqlalchemy_database_url(raw_url)
-    if not resolved or resolved.startswith("sqlite") and settings.ENVIRONMENT in {"staging", "production"}:
+    if resolved.startswith("sqlite") and settings.ENVIRONMENT in {"staging", "production"}:
         print("ERROR: Staging/production migrations require PostgreSQL DATABASE_MIGRATION_URL or DATABASE_URL.", file=sys.stderr)
         return 1
 

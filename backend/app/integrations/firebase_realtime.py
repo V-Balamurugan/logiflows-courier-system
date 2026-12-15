@@ -36,9 +36,10 @@ def set_test_rtdb_sink(fn: Optional[Callable[[str, str, Optional[Dict[str, Any]]
 def _has_admin_credentials() -> bool:
     import os
 
+    cred_file = (settings.FIREBASE_CREDENTIALS_FILE or settings.FIREBASE_CREDENTIALS_PATH or "").strip()
     return bool(
         settings.FIREBASE_CREDENTIALS_JSON
-        or (settings.FIREBASE_CREDENTIALS_PATH and os.path.exists(settings.FIREBASE_CREDENTIALS_PATH))
+        or (cred_file and os.path.exists(cred_file))
         or (os.getenv("GOOGLE_APPLICATION_CREDENTIALS") and os.path.exists(os.environ["GOOGLE_APPLICATION_CREDENTIALS"]))
         or settings.FIREBASE_DATABASE_EMULATOR_HOST
     )

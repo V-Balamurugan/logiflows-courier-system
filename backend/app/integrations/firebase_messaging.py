@@ -165,12 +165,22 @@ def dispatch_fcm_push_for_user(
 
         from firebase_admin import messaging
 
-        msg = messaging.MulticastMessage(
-            tokens=token_strs,
-            notification=messaging.Notification(title=title, body=body[:240]),
-            data=safe_data,
-        )
-        batch_resp = messaging.send_each_for_multicast(msg, app=app)
+        try:
+            msg = messaging.MulticastMessage(
+                tokens=token_strs,
+                notification=messaging.Notification(title=title, body=body[:240]),
+                data=safe_data,
+            )
+            batch_resp = messaging.send_each_for_multicast(msg, app=app)
+        except Exception as exc:
+            logger.warning("Firebase FCM push send deferred: %s", type(exc).__name__)
+            return {
+                "status": NotificationStatus.RETRY_SCHEDULED,
+                "provider": NotificationProvider.FCM,
+                "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+                "error_detail": f"FCM transport error: {type(exc).__name__}",
+                "is_mock": False,
+            }
         now = datetime.now(timezone.utc)
         revoked = 0
         for idx, send_res in enumerate(batch_resp.responses):
