@@ -42,6 +42,9 @@ from app.models.linehaul import (
     BagItem,
     LinehaulManifestItem,
     TransferDiscrepancy,
+    DispatchBatch,
+    DispatchBatchItem,
+    VehicleCapacityReservation,
 )
 from app.models.route import DeliveryRoute, RouteStop, RouteRevision
 from app.models.proof_of_delivery import ProofOfDelivery
@@ -72,6 +75,8 @@ from app.models.dispatch_network import (
     ShipmentLeg,
     GeofenceEvent,
     DeliveryAttempt,
+    HubConnection,
+    HubInventory,
 )
 from app.models.ecosystem import (
     PartnerAgreement,
@@ -183,6 +188,9 @@ __all__ = [
     "BagItem",
     "LinehaulManifestItem",
     "TransferDiscrepancy",
+    "DispatchBatch",
+    "DispatchBatchItem",
+    "VehicleCapacityReservation",
     "DeliveryRoute",
     "RouteStop",
     "RouteRevision",
@@ -212,6 +220,8 @@ __all__ = [
     "ShipmentLeg",
     "GeofenceEvent",
     "DeliveryAttempt",
+    "HubConnection",
+    "HubInventory",
     "PartnerAgreement",
     "InterCompanyTransfer",
     "CompanyPricingRule",

@@ -161,6 +161,15 @@ class Parcel(Base):
         Integer, ForeignKey("users.id", ondelete="SET NULL", use_alter=True, name="fk_parcels_dest_received_by"), nullable=True
     )
     dest_received_at = Column(DateTime(timezone=True), nullable=True)
+    pickup_otp_hash = Column(String(128), nullable=True)
+    pickup_otp_salt = Column(String(64), nullable=True)
+    pickup_otp_expires_at = Column(DateTime(timezone=True), nullable=True)
+    pickup_otp_attempts = Column(Integer, default=0, server_default="0", nullable=False)
+    pickup_otp_verified_at = Column(DateTime(timezone=True), nullable=True)
+    pickup_otp_locked_until = Column(DateTime(timezone=True), nullable=True)
+    pickup_verified_weight_kg = Column(Float, nullable=True)
+    pickup_condition_notes = Column(String(500), nullable=True)
+    delivery_zone_key = Column(String(64), nullable=True, index=True)
     qr_code_data = Column(Text, nullable=True)
     notes = Column(Text, nullable=True)
 

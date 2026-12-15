@@ -1,6 +1,7 @@
 """Multi-leg shipment journeys, service areas across 38 TN districts, Rapido-style agent offers, geofencing, and delivery attempts."""
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Index, Integer, String, Text, text
+from decimal import Decimal
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import relationship
 
 from app.database.session import Base
@@ -198,6 +199,13 @@ class ShipmentJourney(Base):
     bypass_hub = Column(Boolean, default=False, server_default=text("false"), nullable=False)
     current_leg_sequence = Column(Integer, default=1, server_default="1", nullable=False)
     journey_status = Column(String(32), default="PLANNED", server_default="PLANNED", nullable=False, index=True)
+    journey_version = Column(Integer, default=1, server_default="1", nullable=False)
+    delivery_priority = Column(String(32), default="NORMAL", server_default="NORMAL", nullable=False)
+    planned_distance_km = Column(Float, default=0.0, server_default="0.0", nullable=False)
+    planned_cost_inr = Column(Numeric(12, 2), default=Decimal("0.00"), server_default="0.00", nullable=False)
+    estimated_pickup_at = Column(DateTime(timezone=True), nullable=True)
+    estimated_delivery_at = Column(DateTime(timezone=True), nullable=True)
+    replanning_history_json = Column(Text, nullable=True)
     selected_route_summary_json = Column(Text, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
@@ -225,6 +233,17 @@ class ShipmentLeg(Base):
     )
     sequence_order = Column(Integer, nullable=False)
     leg_type = Column(String(48), nullable=False, index=True)
+    leg_version = Column(Integer, default=1, server_default="1", nullable=False)
+    origin_branch_id = Column(Integer, ForeignKey("branches.id", ondelete="SET NULL"), nullable=True)
+    dest_branch_id = Column(Integer, ForeignKey("branches.id", ondelete="SET NULL"), nullable=True)
+    linehaul_manifest_id = Column(
+        Integer, ForeignKey("linehaul_manifests.id", ondelete="SET NULL", use_alter=True, name="fk_leg_manifest"), nullable=True
+    )
+    batch_id = Column(
+        Integer, ForeignKey("dispatch_batches.id", ondelete="SET NULL", use_alter=True, name="fk_leg_batch"), nullable=True
+    )
+    scheduled_departure_at = Column(DateTime(timezone=True), nullable=True)
+    scheduled_arrival_at = Column(DateTime(timezone=True), nullable=True)
     source_label = Column(String(255), nullable=False)
     source_lat = Column(Float, nullable=True)
     source_lng = Column(Float, nullable=True)
@@ -288,3 +307,83 @@ class DeliveryAttempt(Base):
     longitude = Column(Float, nullable=True)
     notes = Column(Text, nullable=True)
     attempted_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class HubConnection(Base):
+    """Directed weighted edge in the logistics hub transportation graph."""
+
+    __tablename__ = "hub_connections"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "origin_hub_id", "dest_hub_id", name="uq_hub_conn_org_orig_dest"),
+        Index("ix_hub_conn_org_orig_active", "organization_id", "origin_hub_id", "is_active"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    organization_id = Column(
+        Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    origin_hub_id = Column(Integer, ForeignKey("branches.id", ondelete="CASCADE"), nullable=False, index=True)
+    dest_hub_id = Column(Integer, ForeignKey("branches.id", ondelete="CASCADE"), nullable=False, index=True)
+    road_distance_km = Column(Float, nullable=False)
+    estimated_duration_min = Column(Float, nullable=False)
+    transportation_cost_inr = Column(Numeric(10, 2), default=Decimal("0.00"), server_default="0.00", nullable=False)
+    handling_delay_min = Column(Float, default=20.0, server_default="20.0", nullable=False)
+    departure_times_json = Column(Text, nullable=True)  # e.g. ["06:00", "10:00", "14:00", "18:00", "21:30"]
+    max_weight_kg = Column(Float, default=1500.0, server_default="1500.0", nullable=False)
+    max_volume_cbm = Column(Float, default=12.0, server_default="12.0", nullable=False)
+    allowed_vehicle_types_json = Column(Text, nullable=True)
+    reliability_score = Column(Float, default=0.95, server_default="0.95", nullable=False)
+    operational_restrictions = Column(String(255), nullable=True)
+    is_active = Column(Boolean, default=True, server_default=text("true"), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    origin_hub = relationship("Branch", foreign_keys=[origin_hub_id])
+    dest_hub = relationship("Branch", foreign_keys=[dest_hub_id])
+
+
+class HubInventory(Base):
+    """Authoritative hub inventory & hash-sorted bay/staging allocation per parcel."""
+
+    __tablename__ = "hub_inventory"
+    __table_args__ = (
+        Index(
+            "uq_hub_inv_active_parcel",
+            "parcel_id",
+            unique=True,
+            postgresql_where=text("status IN ('RECEIVED', 'SORTED', 'STAGED', 'BATCHED')"),
+            sqlite_where=text("status IN ('RECEIVED', 'SORTED', 'STAGED', 'BATCHED')"),
+        ),
+        Index("ix_hub_inv_hub_zone_status", "hub_id", "staging_zone", "status"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    organization_id = Column(
+        Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    hub_id = Column(Integer, ForeignKey("branches.id", ondelete="CASCADE"), nullable=False, index=True)
+    parcel_id = Column(Integer, ForeignKey("parcels.id", ondelete="CASCADE"), nullable=False, index=True)
+    next_hub_id = Column(Integer, ForeignKey("branches.id", ondelete="SET NULL"), nullable=True, index=True)
+    sortation_bin = Column(String(64), nullable=False, index=True)
+    staging_zone = Column(String(48), default="GENERAL", server_default="GENERAL", nullable=False, index=True)
+    status = Column(String(32), default="RECEIVED", server_default="RECEIVED", nullable=False, index=True)
+    received_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    sorted_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    received_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    sorted_at = Column(DateTime(timezone=True), nullable=True)
+    dispatched_at = Column(DateTime(timezone=True), nullable=True)
+    notes = Column(String(500), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    hub = relationship("Branch", foreign_keys=[hub_id])
+    next_hub = relationship("Branch", foreign_keys=[next_hub_id])
+    parcel = relationship("Parcel", foreign_keys=[parcel_id])
