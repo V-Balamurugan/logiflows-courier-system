@@ -1,28 +1,52 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Truck, Lock, Mail, ArrowRight, AlertCircle } from 'lucide-react';
+import { Truck, Lock, Mail, ArrowRight, AlertCircle, Package } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { formatApiError } from '../api/client';
 
 export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { login } = useAuth();
+  const { login, authMode, sendPasswordReset } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setInfoMsg('');
     setLoading(true);
     try {
       await login({ email, password });
       navigate('/dashboard');
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Invalid email or password. Please try again.');
+      if (!err?.response) {
+        setError(
+          'Unable to reach the LogiFlows backend service. If it just woke up on Render Free, wait a few seconds and retry.',
+        );
+      } else {
+        setError(formatApiError(err, 'Invalid email or password. Please try again.'));
+      }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!email.trim()) {
+      setError('Enter your email address above first to receive a password reset link.');
+      return;
+    }
+    setError('');
+    setInfoMsg('');
+    try {
+      await sendPasswordReset(email);
+      setInfoMsg('Password reset link sent to your email address via Firebase Authentication.');
+    } catch (err: any) {
+      setError(err?.message || 'Password reset failed.');
     }
   };
 
@@ -33,35 +57,72 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-center py-12 sm:px-6 lg:px-8 bg-slate-50">
+    <div className="min-h-screen flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 bg-slate-50">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <Link to="/" className="inline-flex items-center gap-2">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-blue-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
+        <Link to="/" className="inline-flex items-center gap-2.5">
+          <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-xs">
             <Truck className="w-5 h-5" />
           </div>
-          <span className="font-extrabold text-2xl text-slate-900 tracking-tight">LogiFlows</span>
+          <span className="font-bold text-2xl text-slate-900 tracking-tight">LogiFlows Global Limited</span>
         </Link>
         <h2 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">Sign in to your account</h2>
-        <p className="mt-2 text-sm text-slate-600">
-          Or{' '}
-          <Link to="/register" className="font-semibold text-indigo-600 hover:text-indigo-500">
-            create a new customer account
+        <p className="mt-1.5 text-sm text-slate-500">
+          Tamil Nadu Courier &amp; Fleet Operations ·{' '}
+          <Link to="/register" className="font-semibold text-blue-600 hover:underline">
+            Create customer account
           </Link>
         </p>
+
+        {/* Subtle Tamil Nadu Logistics Network Motif (§15) */}
+        <div
+          aria-hidden="true"
+          className="mt-5 mx-auto max-w-sm bg-white border border-slate-200 rounded-xl px-4 py-2.5 flex items-center justify-between gap-2 shadow-2xs"
+        >
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+            <span className="w-6 h-6 rounded-md bg-blue-50 text-blue-600 flex items-center justify-center">
+              <Package className="w-3.5 h-3.5" />
+            </span>
+            <span>Chennai</span>
+          </div>
+          <svg className="flex-1 h-4" viewBox="0 0 140 16" fill="none">
+            <path d="M2 8 H138" stroke="#e2e8f0" strokeWidth="2" strokeLinecap="round" />
+            <path
+              d="M2 8 H138"
+              stroke="#2563eb"
+              strokeWidth="2"
+              strokeLinecap="round"
+              className="lf-transfer-flow"
+            />
+            <circle cx="70" cy="8" r="3" fill="#2563eb" />
+          </svg>
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+            <span className="w-6 h-6 rounded-md bg-blue-50 text-blue-600 flex items-center justify-center">
+              <Truck className="w-3.5 h-3.5" />
+            </span>
+            <span>Coimbatore</span>
+          </div>
+        </div>
       </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-8 px-6 shadow-xl shadow-slate-200/50 rounded-3xl sm:px-10 border border-slate-200/80">
+      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md lf-panel-enter">
+        <div className="bg-white py-7 px-6 rounded-2xl sm:px-9 border border-slate-200 shadow-xs">
           {error && (
-            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 flex items-center gap-3 text-sm text-rose-700">
-              <AlertCircle className="w-5 h-5 shrink-0" />
+            <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 flex items-center gap-2.5 text-xs text-red-700">
+              <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
               <span>{error}</span>
             </div>
           )}
+          {infoMsg && (
+            <div className="mb-5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+              {infoMsg}
+            </div>
+          )}
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Email Address</label>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                Email Address
+              </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -70,13 +131,15 @@ export const LoginPage: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@logiflows.com"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-blue-500 transition-colors duration-150"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">Password</label>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                Password
+              </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -85,7 +148,7 @@ export const LoginPage: React.FC = () => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-blue-500 transition-colors duration-150"
                 />
               </div>
             </div>
@@ -93,59 +156,71 @@ export const LoginPage: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+              className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-xs transition-all duration-150 active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
-              {loading ? 'Authenticating...' : 'Sign In'}
+              <span>{loading ? 'Authenticating...' : 'Sign In'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
+            {authMode !== 'jwt' && (
+              <div className="text-right">
+                <button
+                  type="button"
+                  onClick={handleForgotPassword}
+                  className="text-xs text-blue-600 hover:underline font-medium cursor-pointer"
+                >
+                  Forgot password?
+                </button>
+              </div>
+            )}
           </form>
 
-          {/* 1-Click Role Presets */}
-          <div className="mt-8 pt-6 border-t border-slate-100">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3 text-center">
-              Quick 1-Click Demo Login:
+          {/* 1-Click Role Presets (strictly excluded from production builds) */}
+          {!import.meta.env.PROD && (import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_CREDENTIALS === 'true') && (
+          <div className="mt-6 pt-5 border-t border-slate-200">
+            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2.5 text-center">
+              Quick Demo Credentials
             </p>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <button
                 type="button"
-                onClick={() => setDemoCredentials('superadmin@logiflows.com', 'SuperAdmin@LogiFlows2026!')}
-                className="p-2 rounded-lg border border-slate-200 hover:bg-red-50 hover:border-red-200 hover:text-red-700 font-medium text-slate-700 transition-colors text-left"
+                onClick={() => setDemoCredentials('superadmin@logiflows.com', 'Logi@123')}
+                className="p-2 rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 font-medium text-slate-800 bg-slate-50 transition-colors text-left cursor-pointer"
               >
-                👑 Super Admin
+                Super Admin
               </button>
               <button
                 type="button"
-                onClick={() => setDemoCredentials('orgadmin@logiflows.com', 'OrgAdmin@123')}
-                className="p-2 rounded-lg border border-slate-200 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 font-medium text-slate-700 transition-colors text-left"
+                onClick={() => setDemoCredentials('orgadmin@logiflows.com', 'Logi@123')}
+                className="p-2 rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 font-medium text-slate-800 bg-slate-50 transition-colors text-left cursor-pointer"
               >
-                🏢 Org Admin
+                Org Admin
               </button>
               <button
                 type="button"
-                onClick={() => setDemoCredentials('manager.mumbai@logiflows.com', 'Manager@123')}
-                className="p-2 rounded-lg border border-slate-200 hover:bg-cyan-50 hover:border-cyan-200 hover:text-cyan-700 font-medium text-slate-700 transition-colors text-left"
+                onClick={() => setDemoCredentials('manager.mumbai@logiflows.com', 'Logi@123')}
+                className="p-2 rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 font-medium text-slate-800 bg-slate-50 transition-colors text-left cursor-pointer"
               >
-                📍 Branch Manager
+                Branch Manager
               </button>
               <button
                 type="button"
-                onClick={() => setDemoCredentials('agent.rahul@logiflows.com', 'Agent@123')}
-                className="p-2 rounded-lg border border-slate-200 hover:bg-teal-50 hover:border-teal-200 hover:text-teal-700 font-medium text-slate-700 transition-colors text-left"
+                onClick={() => setDemoCredentials('agent.rahul@logiflows.com', 'Logi@123')}
+                className="p-2 rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 font-medium text-slate-800 bg-slate-50 transition-colors text-left cursor-pointer"
               >
-                🛵 Delivery Agent
+                Delivery Agent
               </button>
               <button
                 type="button"
-                onClick={() => setDemoCredentials('customer@example.com', 'Customer@123')}
-                className="col-span-2 p-2 rounded-lg border border-slate-200 hover:bg-emerald-50 hover:border-emerald-200 hover:text-emerald-700 font-medium text-slate-700 transition-colors text-center"
+                onClick={() => setDemoCredentials('customer@example.com', 'Logi@123')}
+                className="col-span-2 p-2 rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 font-medium text-slate-800 bg-slate-50 transition-colors text-center cursor-pointer"
               >
-                📦 Customer (Retail / Business)
+                Customer (Retail / Business)
               </button>
             </div>
           </div>
+          )}
         </div>
       </div>
     </div>
   );
 };
-

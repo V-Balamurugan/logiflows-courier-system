@@ -1,0 +1,318 @@
+name: LogiFlows CI Pipeline
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches:
+      - main
+      - 'hardening/**'
+      - 'feature/**'
+      - 'release/**'
+      - 'phase-*/**'
+  pull_request:
+    branches:
+      - main
+      - 'hardening/**'
+      - 'feature/**'
+      - 'release/**'
+      - 'phase-*/**'
+
+jobs:
+  secret-scan:
+    name: Secret & Production Config Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run Deterministic Secret & Config Scanner
+        run: python backend/scripts/secret_scan.py
+
+  backend-ci:
+    name: Backend Test, Concurrency & Migration Check (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: logiflows_user
+          POSTGRES_PASSWORD: ci_pg_ephemeral_password_123
+          POSTGRES_DB: logiflows_test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify Database Migrations & Drift (PostgreSQL 16)
+        env:
+          DATABASE_URL: postgresql+psycopg://logiflows_user:ci_pg_ephemeral_password_123@localhost:5432/logiflows_test_db
+        run: |
+          alembic upgrade head
+          alembic check
+
+      - name: Run PostgreSQL 16 Concurrency Tests
+        env:
+          ENVIRONMENT: test
+          SECRET_KEY: test_secret_key_for_ci_pipeline_only_not_for_prod_1234567890
+          DATABASE_URL: postgresql+psycopg://logiflows_user:ci_pg_ephemeral_password_123@localhost:5432/logiflows_test_db
+        run: |
+          pytest -v app/tests/test_concurrency.py app/tests/test_gpfd_concurrency_and_lifecycle.py app/tests/test_phase16_ml_predictive_logistics.py app/tests/test_phase17_reliability_scalability.py app/tests/test_phase18_finance_billing.py app/tests/test_phase18_1_virudhunagar.py app/tests/test_phase19_hybrid_cloud.py
+
+      - name: Run Full Pytest Suite with Coverage (>= 80%)
+        env:
+          ENVIRONMENT: test
+          SECRET_KEY: test_secret_key_for_ci_pipeline_only_not_for_prod_1234567890
+          DATABASE_URL: sqlite:///./test.db
+        run: |
+          pytest -v --cov=app --cov-report=term-missing --cov-fail-under=80
+
+  frontend-ci:
+    name: Frontend Lint, Typecheck, Test & Production Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Lint Codebase (Oxlint)
+        run: npm run lint
+
+      - name: Type Check (TypeScript)
+        run: npx tsc -b
+
+      - name: Run Component & Route Tests (Vitest)
+        run: npm test
+
+      - name: Production Build Verification (Demo Controls Disabled)
+        env:
+          VITE_ENABLE_DEMO_CREDENTIALS: 'false'
+          VITE_ENABLE_DEMO_FEATURES: 'false'
+        run: npm run build
+
+  e2e:
+    name: Playwright End-to-End Suite
+    runs-on: ubuntu-latest
+    needs: [backend-ci, frontend-ci]
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install Backend Dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Frontend Dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Seed Demo Database & Start Backend Server
+        working-directory: backend
+        env:
+          ENVIRONMENT: development
+          SECRET_KEY: ci_playwright_e2e_secret_key_minimum_32_characters_long
+        run: |
+          alembic upgrade head
+          python -m app.cli seed-demo
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > uvicorn.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat uvicorn.log
+          exit 1
+
+      - name: Run Playwright Desktop, Mobile & Tablet E2E Tests
+        working-directory: frontend
+        run: npx playwright test
+
+      - name: Upload Playwright Report on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+          retention-days: 7
+
+  security-audit:
+    name: Dependency Security Audits
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run pip-audit
+        run: |
+          python -m pip install --upgrade pip pip-audit
+          pip-audit -r backend/requirements.txt
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run npm audit
+        working-directory: frontend
+        run: npm audit --audit-level=high
+
+  docker-validation:
+    name: Docker Compose & Container Build Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Validate Dev, Prod & Staging Compose Configs
+        env:
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_ephemeral_pg_password_456
+          POSTGRES_DB: logiflows_ci
+          REDIS_PASSWORD: ci_ephemeral_redis_password_456
+          SECRET_KEY: ci_ephemeral_secret_key_minimum_48_characters_long_000
+          DATABASE_URL: postgresql+psycopg://ci_user:ci_ephemeral_pg_password_456@postgres:5432/logiflows_ci
+          REDIS_URL: redis://:ci_ephemeral_redis_password_456@redis:6379/0
+          CORS_ORIGINS: '["https://staging.example.com"]'
+          N8N_ENCRYPTION_KEY: ci_ephemeral_n8n_key_32chars_min_00
+        run: |
+          docker compose config -q
+          docker compose -f docker-compose.virudhunagar.yml config -q
+          docker compose -f docker-compose.prod.yml config -q
+          touch .env.production .env.staging
+          docker compose -f docker-compose.prod.yml -f docker-compose.staging.yml config -q
+          docker compose -f docker-compose.prod.yml -f docker-compose.multi.yml config -q
+
+      - name: Build Production Backend & Frontend Docker Images
+        run: |
+          docker build -t logiflows-backend:${{ github.sha }} ./backend
+          docker build \
+            --build-arg VITE_ENABLE_DEMO_CREDENTIALS=false \
+            --build-arg VITE_ENABLE_DEMO_FEATURES=false \
+            -t logiflows-frontend:${{ github.sha }} ./frontend
+
+      - name: Run Trivy Container Vulnerability Scan (Backend)
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: logiflows-backend:${{ github.sha }}
+          format: table
+          exit-code: '0'
+          severity: CRITICAL,HIGH
+
+      - name: Run Trivy Container Vulnerability Scan (Frontend)
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: logiflows-frontend:${{ github.sha }}
+          format: table
+          exit-code: '0'
+          severity: CRITICAL,HIGH
+
+  firebase-rules-ci:
+    name: Firebase Emulator Security Rules Verification
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firebase
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java 21 (Required by Firebase RTDB Emulator)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install Rules Test Dependencies & Execute RTDB Rules Suite
+        run: |
+          npm install --no-audit --no-fund
+          npx -y firebase-tools@latest emulators:exec --only database "node --test tests/rules.test.mjs"
+
+  ci-gate:
+    name: CI Verification Gate
+    runs-on: ubuntu-latest
+    needs: [secret-scan, backend-ci, frontend-ci, e2e, security-audit, docker-validation, firebase-rules-ci]
+    if: always()
+    steps:
+      - name: Evaluate Pipeline Status
+        run: |
+          if [ "${{ needs.secret-scan.result }}" != "success" ] || \
+             [ "${{ needs.backend-ci.result }}" != "success" ] || \
+             [ "${{ needs.frontend-ci.result }}" != "success" ] || \
+             [ "${{ needs.e2e.result }}" != "success" ] || \
+             [ "${{ needs.security-audit.result }}" != "success" ] || \
+             [ "${{ needs.docker-validation.result }}" != "success" ] || \
+             [ "${{ needs.firebase-rules-ci.result }}" != "success" ]; then
+            echo "CI pipeline failed one or more required verification gates."
+            exit 1
+          fi
+          echo "All CI verification gates passed successfully."

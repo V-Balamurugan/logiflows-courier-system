@@ -1,0 +1,25 @@
+services:
+  backend:
+    env_file:
+      - path: .env.staging
+        required: false
+    environment:
+      ENVIRONMENT: staging
+      PROJECT_NAME: "LogiFlows Courier Management System (Staging)"
+      DEMO_FEATURES_ENABLED: "false"
+      SIMULATED_GPS_ALLOWED: "false"
+      EXPOSE_TEST_OTP: "false"
+      EXPOSE_API_DOCS: "false"
+
+  worker:
+    env_file:
+      - path: .env.staging
+        required: false
+    environment:
+      ENVIRONMENT: staging
+
+  reverse-proxy:
+    volumes:
+      - ./deploy/nginx/nginx.staging.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${TLS_CERT_DIR:-./deploy/certs}:/etc/nginx/certs:ro
+      - certbot_webroot:/var/www/certbot:ro

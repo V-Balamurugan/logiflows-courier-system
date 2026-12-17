@@ -1,0 +1,60 @@
+{
+  "polygon_pip_2185_vertices": {
+    "iterations": 200,
+    "p50_ms": 2.552,
+    "p95_ms": 6.32,
+    "max_ms": 13.585
+  },
+  "prototype_scale_150_parcels": {
+    "seed_seconds": 17.472,
+    "totals": {
+      "companies": 3,
+      "facilities": 12,
+      "employees": 60,
+      "vehicles": 36,
+      "customers": 50,
+      "parcels": 150,
+      "localities": 11,
+      "service_zones": 4
+    },
+    "serviceability_check": {
+      "iterations": 100,
+      "p50_ms": 19.673,
+      "p95_ms": 32.247,
+      "max_ms": 377.944
+    },
+    "regions_overview": {
+      "iterations": 30,
+      "p50_ms": 65.286,
+      "p95_ms": 98.367,
+      "max_ms": 107.056
+    },
+    "intra_district_route_calc": {
+      "iterations": 20,
+      "p50_ms": 61.333,
+      "p95_ms": 139.38,
+      "max_ms": 139.38
+    }
+  },
+  "district_growth_scale": {
+    "parcel_count": 1200,
+    "paginated_parcel_query": {
+      "iterations": 50,
+      "p50_ms": 10.867,
+      "p95_ms": 29.724,
+      "max_ms": 44.022
+    }
+  },
+  "multi_district_scale_2_districts": {
+    "active_districts": [
+      "VIRUDHUNAGAR",
+      "MADURAI"
+    ],
+    "multi_district_serviceability_check": {
+      "iterations": 100,
+      "p50_ms": 21.109,
+      "p95_ms": 34.223,
+      "max_ms": 44.189
+    }
+  }
+}

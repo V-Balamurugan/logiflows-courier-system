@@ -4,6 +4,7 @@ __pycache__/
 *$py.class
 *.so
 .Python
+.env1
 env/
 venv/
 ENV/
@@ -28,10 +29,11 @@ lerna-debug.log*
 
 # Environment files
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env.*
+!.env*.example
+!.env.example
+!.env.render.example
+!.env.test.example
 
 # IDE
 .vscode/
@@ -44,4 +46,24 @@ lerna-debug.log*
 .coverage
 htmlcov/
 .vitest/
+test-results/
+playwright-report/
+
+# Local private credentials & DB backups (never commit secrets or binary dumps)
+artifacts/private/
+artifacts/backups/
+*Branch_Employee*.csv
+*firebase-adminsdk*.json
+firebase-adminsdk*.json
+*service-account*.json
+service-account*.json
+serviceAccountKey.json
+*.pem
+*.key
+*.sqlite
+
+# Phase 16 ML trained binaries & local benchmark dumps (artifacts stored in protected storage)
+ml_artifacts/
+*.joblib
+ml_benchmark_results.json
 
