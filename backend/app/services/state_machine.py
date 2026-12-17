@@ -48,6 +48,10 @@ TRANSITION_TABLE: Dict[Tuple[ParcelStatus, ParcelStatus], TransitionRule] = {
         allowed_roles={UserRole.DELIVERY_AGENT, UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
         description="Agent confirmed pickup from consignor."
     ),
+    (ParcelStatus.PICKUP_SCHEDULED, ParcelStatus.PICKUP_FAILED): TransitionRule(
+        allowed_roles={UserRole.DELIVERY_AGENT, UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        description="Pickup attempt failed (sender unavailable or incorrect address)."
+    ),
     (ParcelStatus.PICKUP_SCHEDULED, ParcelStatus.CANCELLED): TransitionRule(
         allowed_roles={UserRole.CUSTOMER, UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
         description="Booking cancelled prior to physical pickup."
@@ -55,6 +59,14 @@ TRANSITION_TABLE: Dict[Tuple[ParcelStatus, ParcelStatus], TransitionRule] = {
     (ParcelStatus.PICKUP_SCHEDULED, ParcelStatus.BOOKED): TransitionRule(
         allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
         description="Pickup rescheduled; reverted to booked status."
+    ),
+    (ParcelStatus.PICKUP_FAILED, ParcelStatus.PICKUP_SCHEDULED): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        description="Rescheduled pickup attempt after prior failure."
+    ),
+    (ParcelStatus.PICKUP_FAILED, ParcelStatus.CANCELLED): TransitionRule(
+        allowed_roles={UserRole.CUSTOMER, UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        description="Booking cancelled following failed pickup."
     ),
 
     # From PICKED_UP
@@ -67,8 +79,36 @@ TRANSITION_TABLE: Dict[Tuple[ParcelStatus, ParcelStatus], TransitionRule] = {
         require_active_assignment=True,
         description="Direct local delivery dispatch following pickup."
     ),
+    (ParcelStatus.PICKED_UP, ParcelStatus.IN_TRANSIT): TransitionRule(
+        allowed_roles={UserRole.DELIVERY_AGENT, UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        description="Parcel dispatched into transfer transit directly after doorstep pickup."
+    ),
 
-    # From AT_ORIGIN_BRANCH
+    # From AT_ORIGIN_BRANCH (supports both hub-based sorting and direct branch-to-branch)
+    (ParcelStatus.AT_ORIGIN_BRANCH, ParcelStatus.SORTED): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN, UserRole.DELIVERY_AGENT},
+        description="Parcel sorted at origin branch for hub or direct linehaul dispatch."
+    ),
+    (ParcelStatus.AT_ORIGIN_BRANCH, ParcelStatus.AT_ORIGIN_HUB): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN, UserRole.DELIVERY_AGENT},
+        description="Transferred from origin branch to regional origin sorting hub."
+    ),
+    (ParcelStatus.SORTED, ParcelStatus.AT_ORIGIN_HUB): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN, UserRole.DELIVERY_AGENT},
+        description="Sorted parcel received at regional origin hub."
+    ),
+    (ParcelStatus.SORTED, ParcelStatus.IN_TRANSIT): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        description="Dispatched from origin branch following sorting."
+    ),
+    (ParcelStatus.AT_ORIGIN_HUB, ParcelStatus.SORTED): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN, UserRole.DELIVERY_AGENT},
+        description="Sorted and consolidated at origin hub."
+    ),
+    (ParcelStatus.AT_ORIGIN_HUB, ParcelStatus.IN_TRANSIT): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        description="Dispatched from regional origin hub on intercity linehaul."
+    ),
     (ParcelStatus.AT_ORIGIN_BRANCH, ParcelStatus.IN_TRANSIT): TransitionRule(
         allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
         description="Dispatched from origin hub for inter-branch transit."
@@ -84,6 +124,19 @@ TRANSITION_TABLE: Dict[Tuple[ParcelStatus, ParcelStatus], TransitionRule] = {
     ),
 
     # From IN_TRANSIT
+    (ParcelStatus.IN_TRANSIT, ParcelStatus.AT_DESTINATION_HUB): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN, UserRole.DELIVERY_AGENT},
+        description="Linehaul arrived at regional destination sorting hub."
+    ),
+    (ParcelStatus.AT_DESTINATION_HUB, ParcelStatus.AT_DESTINATION_BRANCH): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN, UserRole.DELIVERY_AGENT},
+        description="Transferred from destination hub to final local delivery branch."
+    ),
+    (ParcelStatus.AT_DESTINATION_HUB, ParcelStatus.OUT_FOR_DELIVERY): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        require_active_assignment=True,
+        description="Direct last-mile delivery dispatch from destination hub."
+    ),
     (ParcelStatus.IN_TRANSIT, ParcelStatus.AT_DESTINATION_BRANCH): TransitionRule(
         allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
         description="Inward scan upon arrival at destination branch."
@@ -99,7 +152,7 @@ TRANSITION_TABLE: Dict[Tuple[ParcelStatus, ParcelStatus], TransitionRule] = {
 
     # From AT_DESTINATION_BRANCH
     (ParcelStatus.AT_DESTINATION_BRANCH, ParcelStatus.OUT_FOR_DELIVERY): TransitionRule(
-        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        allowed_roles={UserRole.DELIVERY_AGENT, UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
         description="Dispatched for last-mile delivery to consignee.",
         require_active_assignment=True
     ),
@@ -116,6 +169,10 @@ TRANSITION_TABLE: Dict[Tuple[ParcelStatus, ParcelStatus], TransitionRule] = {
     (ParcelStatus.OUT_FOR_DELIVERY, ParcelStatus.DELIVERED): TransitionRule(
         allowed_roles={UserRole.DELIVERY_AGENT, UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
         description="Proof of delivery confirmed; successfully delivered."
+    ),
+    (ParcelStatus.OUT_FOR_DELIVERY, ParcelStatus.AT_DESTINATION_BRANCH): TransitionRule(
+        allowed_roles={UserRole.DELIVERY_AGENT, UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        description="Delivery run cancelled or returned to destination hub."
     ),
     (ParcelStatus.OUT_FOR_DELIVERY, ParcelStatus.DELIVERY_FAILED): TransitionRule(
         allowed_roles={UserRole.DELIVERY_AGENT, UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
@@ -154,12 +211,22 @@ TRANSITION_TABLE: Dict[Tuple[ParcelStatus, ParcelStatus], TransitionRule] = {
         allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
         description="Hold unresolved or damaged; initiating return."
     ),
+
+    # Return-to-origin lifecycle
+    (ParcelStatus.RETURN_TO_ORIGIN, ParcelStatus.RETURN_IN_TRANSIT): TransitionRule(
+        allowed_roles={UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN, UserRole.DELIVERY_AGENT},
+        description="Return parcel dispatched back toward origin branch."
+    ),
+    (ParcelStatus.RETURN_IN_TRANSIT, ParcelStatus.RETURNED_TO_SENDER): TransitionRule(
+        allowed_roles={UserRole.DELIVERY_AGENT, UserRole.BRANCH_MANAGER, UserRole.ORG_ADMIN, UserRole.SUPER_ADMIN},
+        description="Returned parcel handed back to original sender."
+    ),
 }
 
 TERMINAL_STATES = {
     ParcelStatus.DELIVERED,
     ParcelStatus.CANCELLED,
-    ParcelStatus.RETURN_TO_ORIGIN
+    ParcelStatus.RETURNED_TO_SENDER,
 }
 
 
@@ -180,7 +247,7 @@ class ShipmentStateMachine:
     @staticmethod
     def transition(
         db: Session,
-        current_user: User,
+        current_user: Optional[User],
         parcel: Parcel,
         to_status: ParcelStatus,
         remarks: Optional[str] = None,
@@ -190,7 +257,9 @@ class ShipmentStateMachine:
         longitude: Optional[float] = None,
         source: str = "API",
         cancellation_reason: Optional[str] = None,
-        expected_version: Optional[int] = None
+        expected_version: Optional[int] = None,
+        commit: bool = True,
+        allow_system_transition: bool = False,
     ) -> Parcel:
         from_status = parcel.delivery_status
 
@@ -216,15 +285,17 @@ class ShipmentStateMachine:
                 detail=f"Illegal state transition from '{from_status.value}' to '{to_status.value}'."
             )
 
-        # 3. Actor role validation
-        if current_user.role not in rule.allowed_roles:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Role '{current_user.role.value}' is not authorized to transition parcel from '{from_status.value}' to '{to_status.value}'."
-            )
+        # 3. Actor role validation (explicit trusted service transition allowed for AUTO_DISPATCH)
+        if not allow_system_transition:
+            if current_user is None or current_user.role not in rule.allowed_roles:
+                role_label = current_user.role.value if current_user is not None else "SYSTEM"
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Role '{role_label}' is not authorized to transition parcel from '{from_status.value}' to '{to_status.value}'."
+                )
 
         # 4. Customer ownership check
-        if current_user.role == UserRole.CUSTOMER and parcel.customer_id != current_user.id:
+        if current_user is not None and current_user.role == UserRole.CUSTOMER and parcel.customer_id != current_user.id:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Parcel not found"
@@ -280,7 +351,7 @@ class ShipmentStateMachine:
 
         # 7. Immutable Tracking Event (created in same transaction - AC6)
         loc_desc = location_name or parcel.current_location or "In Transit"
-        effective_branch_id = branch_id or (current_user.branch_id if hasattr(current_user, "branch_id") else None)
+        effective_branch_id = branch_id or (getattr(current_user, "branch_id", None) if current_user else None)
 
         tracking_event = TrackingHistory(
             parcel_id=parcel.id,
@@ -288,7 +359,7 @@ class ShipmentStateMachine:
             status=to_status,
             source=source,
             branch_id=effective_branch_id,
-            employee_id=current_user.id if current_user.role != UserRole.CUSTOMER else None,
+            employee_id=(current_user.id if (current_user is not None and current_user.role != UserRole.CUSTOMER) else None),
             location_name=loc_desc,
             latitude=latitude,
             longitude=longitude,
@@ -308,6 +379,92 @@ class ShipmentStateMachine:
                 if active_assign.vehicle:
                     active_assign.vehicle.status = VehicleStatus.AVAILABLE
 
-        db.commit()
-        db.refresh(parcel)
+        # 9. Transactional Domain Outbox Event (atomically committed/rolled back with state update)
+        from app.services.domain_events import STATE_TO_DOMAIN_EVENT
+        from app.services.outbox_service import OutboxService
+
+        dom_event_type = STATE_TO_DOMAIN_EVENT.get(to_status, f"PARCEL_{to_status.value}")
+        OutboxService.enqueue(
+            db,
+            event_type=dom_event_type,
+            aggregate_type="PARCEL",
+            aggregate_id=parcel.id,
+            organization_id=parcel.current_owner_organization_id or parcel.booking_organization_id,
+            branch_id=effective_branch_id,
+            target_user_id=parcel.customer_id,
+            tracking_number=parcel.tracking_number,
+            actor_user_id=current_user.id if current_user is not None else None,
+            idempotency_key=f"parcel:{parcel.id}:v{curr_version}:{to_status.value}",
+            payload={
+                "tracking_number": parcel.tracking_number,
+                "from_status": from_status.value,
+                "status": to_status.value,
+                "location": loc_desc,
+                "latitude": latitude,
+                "longitude": longitude,
+                "remarks": remarks or rule.description,
+            },
+            enqueue_notification_job=(to_status in {
+                ParcelStatus.PICKUP_SCHEDULED,
+                ParcelStatus.PICKED_UP,
+                ParcelStatus.AT_ORIGIN_BRANCH,
+                ParcelStatus.SORTED,
+                ParcelStatus.AT_ORIGIN_HUB,
+                ParcelStatus.IN_TRANSIT,
+                ParcelStatus.AT_DESTINATION_HUB,
+                ParcelStatus.AT_DESTINATION_BRANCH,
+                ParcelStatus.OUT_FOR_DELIVERY,
+                ParcelStatus.DELIVERED,
+                ParcelStatus.DELIVERY_FAILED,
+                ParcelStatus.PICKUP_FAILED,
+                ParcelStatus.RETURN_TO_ORIGIN,
+            }),
+            enqueue_webhook_job=True,
+        )
+
+        if commit:
+            db.commit()
+            db.refresh(parcel)
+            OutboxService.claim_and_publish_batch(db, worker_id="api-inline", batch_size=25, now_utc=now)
+            ShipmentStateMachine.broadcast_milestone(
+                tracking_number=parcel.tracking_number,
+                to_status=to_status,
+                location=loc_desc,
+                latitude=latitude,
+                longitude=longitude,
+                remarks=remarks or rule.description,
+                timestamp=now,
+            )
+            from app.ml.lifecycle_hooks import safe_handle_parcel_ml_event
+
+            safe_handle_parcel_ml_event(db, parcel, trigger_event=f"STATUS_{to_status.value}", force_recalculate=True)
+        else:
+            db.flush()
+            db.refresh(parcel)
+
         return parcel
+
+    @staticmethod
+    def broadcast_milestone(
+        tracking_number: str,
+        to_status: ParcelStatus,
+        location: str,
+        remarks: str,
+        latitude: Optional[float] = None,
+        longitude: Optional[float] = None,
+        timestamp: Optional[datetime] = None,
+    ) -> None:
+        try:
+            from app.services.broadcaster import milestone_broadcaster
+            ts = timestamp or datetime.now(timezone.utc)
+            milestone_broadcaster.broadcast(tracking_number, {
+                "tracking_number": tracking_number,
+                "status": to_status.value,
+                "location": location,
+                "latitude": latitude,
+                "longitude": longitude,
+                "remarks": remarks,
+                "timestamp": ts.isoformat()
+            })
+        except Exception:
+            pass

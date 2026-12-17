@@ -1,0 +1,154 @@
+{
+  "hardware": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.14.7",
+    "cpu_count": 8,
+    "ram_gb": 8.0
+  },
+  "endpoints": {
+    "dashboard_analytics": {
+      "path": "/api/v1/analytics/dashboard",
+      "statuses": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "min_ms": 40.02,
+      "median_ms": 47.15,
+      "p95_ms": 47.9,
+      "max_ms": 911.7
+    },
+    "centralized_companies": {
+      "path": "/api/v1/centralized/companies?page=1&page_size=20",
+      "statuses": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "min_ms": 86.89,
+      "median_ms": 104.06,
+      "p95_ms": 113.2,
+      "max_ms": 1267.68
+    },
+    "tn_companies_dir": {
+      "path": "/api/v1/companies?page=1&page_size=50",
+      "statuses": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "min_ms": 330.29,
+      "median_ms": 404.31,
+      "p95_ms": 432.6,
+      "max_ms": 937.4
+    },
+    "notifications_list": {
+      "path": "/api/v1/notifications?limit=50",
+      "statuses": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "min_ms": 62.09,
+      "median_ms": 68.47,
+      "p95_ms": 70.4,
+      "max_ms": 140.38
+    },
+    "ml_delay_risks": {
+      "path": "/api/v1/ml/delay-risks?page=1&page_size=20",
+      "statuses": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "min_ms": 155.05,
+      "median_ms": 168.28,
+      "p95_ms": 178.38,
+      "max_ms": 804.38
+    },
+    "operations_center": {
+      "path": "/api/v1/lifecycle/operations-center",
+      "statuses": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "min_ms": 98.04,
+      "median_ms": 111.41,
+      "p95_ms": 111.74,
+      "max_ms": 546.83
+    },
+    "branches_list": {
+      "path": "/api/v1/branches/?limit=50",
+      "statuses": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "min_ms": 141.31,
+      "median_ms": 150.37,
+      "p95_ms": 156.12,
+      "max_ms": 293.45
+    }
+  },
+  "load_40_workers_120_reqs": {
+    "total_requests": 120,
+    "concurrency": 40,
+    "duration_seconds": 3.833,
+    "throughput_rps": 31.31,
+    "error_count": 0,
+    "error_rate_pct": 0.0,
+    "median_ms": 922.15,
+    "p95_ms": 2127.41,
+    "p99_ms": 2477.89,
+    "max_ms": 2678.23
+  },
+  "query_plans": {
+    "notifications_inbox": [
+      [
+        5,
+        0,
+        60,
+        "SEARCH notifications USING INDEX ix_notif_user_unread_created (target_user_id=? AND is_read=?)"
+      ]
+    ],
+    "parcels_org_status": [
+      [
+        5,
+        0,
+        60,
+        "SEARCH parcels USING INDEX ix_parcels_booking_org_created (booking_organization_id=?)"
+      ]
+    ],
+    "logistics_companies_district": [
+      [
+        4,
+        0,
+        216,
+        "SCAN logistics_companies"
+      ]
+    ],
+    "branches_org": [
+      [
+        5,
+        0,
+        60,
+        "SEARCH branches USING INDEX ix_branches_organization_id (organization_id=?)"
+      ]
+    ]
+  }
+}

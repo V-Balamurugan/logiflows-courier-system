@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0, os.path.realpath(os.path.join(os.path.dirname(__file__), "..")))
 
 from app.core.config import settings
+from app.database.session import resolve_sqlalchemy_database_url
 from app.models import Base
 
 config = context.config
@@ -21,8 +22,9 @@ target_metadata = Base.metadata
 def get_url():
     url = config.get_main_option("sqlalchemy.url")
     if url and not url.startswith("driver://"):
-        return url
-    return settings.DATABASE_URL
+        return resolve_sqlalchemy_database_url(url)
+    mig_url = (settings.DATABASE_MIGRATION_URL or "").strip()
+    return resolve_sqlalchemy_database_url(mig_url or settings.DATABASE_URL)
 
 
 def run_migrations_offline() -> None:
