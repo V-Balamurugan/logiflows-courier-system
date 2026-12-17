@@ -1,0 +1,53 @@
+name: Frontend Vercel Deployment Verification CI
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches:
+      - 'deploy/frontend-vercel'
+  pull_request:
+    branches:
+      - 'deploy/frontend-vercel'
+
+jobs:
+  secret-scan:
+    name: Secret & Config Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python backend/scripts/secret_scan.py
+
+  frontend-vercel-verify:
+    name: ESLint, TypeScript, Vitest, Production Vite Build & Audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc -b
+      - run: npm test
+      - name: Production Vercel Build Check (Demo Controls Disabled)
+        env:
+          VITE_ENABLE_DEMO_CREDENTIALS: 'false'
+          VITE_ENABLE_DEMO_FEATURES: 'false'
+          VITE_AUTH_PROVIDER: 'hybrid'
+        run: npm run build
+      - name: Verify Build Output & Vercel Config
+        run: |
+          test -f dist/index.html
+          test -f public/firebase-messaging-sw.js
+          test -f vercel.json
+      - run: npm audit --audit-level=high

@@ -1,0 +1,70 @@
+{
+  "polygon_pip_2185_vertices": {
+    "iterations": 200,
+    "p50_ms": 1.044,
+    "p95_ms": 1.703,
+    "p99_ms": 1.904,
+    "max_ms": 1.906
+  },
+  "profile_a_virudhunagar_prototype": {
+    "seed_seconds": 6.112,
+    "parcel_count": 150,
+    "paginated_query": {
+      "iterations": 50,
+      "p50_ms": 2.242,
+      "p95_ms": 6.651,
+      "p99_ms": 10.539,
+      "max_ms": 10.539
+    },
+    "regions_overview": {
+      "iterations": 30,
+      "p50_ms": 18.494,
+      "p95_ms": 67.306,
+      "p99_ms": 101.999,
+      "max_ms": 101.999
+    },
+    "route_alternatives": {
+      "iterations": 20,
+      "p50_ms": 14.28,
+      "p95_ms": 135.2,
+      "p99_ms": 135.2,
+      "max_ms": 135.2
+    }
+  },
+  "profile_b_district_scale_10k": {
+    "insert_seconds": 1.379,
+    "parcel_count": 10000,
+    "paginated_query": {
+      "iterations": 50,
+      "p50_ms": 1.722,
+      "p95_ms": 5.921,
+      "p99_ms": 6.319,
+      "max_ms": 6.319
+    }
+  },
+  "profile_c_multi_district_scale_25k": {
+    "insert_seconds": 2.277,
+    "parcel_count": 25000,
+    "active_districts": [
+      "VIRUDHUNAGAR",
+      "MADURAI"
+    ],
+    "paginated_query": {
+      "iterations": 50,
+      "p50_ms": 1.726,
+      "p95_ms": 5.838,
+      "p99_ms": 6.365,
+      "max_ms": 6.365
+    },
+    "serviceability_check": {
+      "iterations": 100,
+      "p50_ms": 3.523,
+      "p95_ms": 7.61,
+      "p99_ms": 11.501,
+      "max_ms": 11.501
+    },
+    "sqlite_query_plan": [
+      "(5, 0, 61, 'SEARCH parcels USING INDEX ix_parcels_sender_district_created (sender_district=?)')"
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "tracking_acl": {
+      ".read": false,
+      ".write": false
+    },
+    "active_tracking": {
+      "$org_id": {
+        "$session_key": {
+          ".read": "auth != null && (root.child('tracking_acl').child($session_key).child('readers').child(auth.uid).val() === true || auth.token.admin_org_id == $org_id || auth.token.super_admin === true) && root.child('tracking_acl').child($session_key).child('status').val() === 'ACTIVE' && root.child('tracking_acl').child($session_key).child('expires_at_ms').val() > now",
+          ".write": "auth != null && root.child('tracking_acl').child($session_key).child('writers').child(auth.uid).val() === true && root.child('tracking_acl').child($session_key).child('status').val() === 'ACTIVE' && root.child('tracking_acl').child($session_key).child('expires_at_ms').val() > now",
+          ".validate": "newData.hasChildren(['latitude', 'longitude', 'timestamp_ms', 'status']) && newData.child('latitude').isNumber() && newData.child('latitude').val() >= -90 && newData.child('latitude').val() <= 90 && newData.child('longitude').isNumber() && newData.child('longitude').val() >= -180 && newData.child('longitude').val() <= 180"
+        }
+      }
+    }
+  }
+}
