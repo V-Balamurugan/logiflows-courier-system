@@ -123,14 +123,15 @@ api.interceptors.response.use(
   },
   async (error) => {
     const originalRequest = error.config;
-    if (
-      originalRequest &&
-      isColdStartTransientError(error) &&
-      (originalRequest._coldStartRetryCount || 0) < 2
-    ) {
+    if (originalRequest && isColdStartTransientError(error)) {
+      const retries = originalRequest._coldStartRetryCount || 0;
       const isAuthLoginPost = String(originalRequest.url || '').includes('/auth/login');
-      if (isIdempotentRequestConfig(originalRequest) || (isAuthLoginPost && error?.response?.status && [502, 503, 504].includes(error.response.status))) {
-        originalRequest._coldStartRetryCount = (originalRequest._coldStartRetryCount || 0) + 1;
+      const canRetry =
+        retries < 2 &&
+        (isIdempotentRequestConfig(originalRequest) ||
+          (isAuthLoginPost && Boolean(error?.response?.status) && [502, 503, 504].includes(error.response.status)));
+      if (canRetry) {
+        originalRequest._coldStartRetryCount = retries + 1;
         emitBackendStatus('waking', {
           method: originalRequest.method,
           attempt: originalRequest._coldStartRetryCount,
@@ -140,7 +141,7 @@ api.interceptors.response.use(
       }
       emitBackendStatus('unavailable', {
         method: originalRequest.method,
-        reason: 'non_idempotent_mutation',
+        reason: retries >= 2 ? 'retries_exhausted' : 'non_idempotent_mutation',
       });
     }
     if (

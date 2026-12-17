@@ -44,7 +44,7 @@ export const DriverModePage: React.FC = () => {
     user && ['BRANCH_MANAGER', 'ORG_ADMIN', 'SUPER_ADMIN'].includes(user.role),
   );
   const { isOnline, pendingOps, syncing, flushQueue } = useNetworkResilience();
-  const [agentTab, setAgentTab] = useState<'workspace' | 'navigation' | 'trips' | 'map'>('workspace');
+  const [agentTab, setAgentTab] = useState<'workspace' | 'navigation' | 'trips' | 'map'>('navigation');
   const [supervisorTab, setSupervisorTab] = useState<'overview' | 'map'>('overview');
   const [workspaceData, setWorkspaceData] = useState<any | null>(null);
   const [overviewData, setOverviewData] = useState<any | null>(null);

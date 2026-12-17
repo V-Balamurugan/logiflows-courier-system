@@ -8,7 +8,14 @@ import {
   isFirebaseConfigured,
   resolveApiEndpointUrl,
 } from '../lib/firebase';
-import { isIdempotentRequestConfig, formatApiError, getApiErrorCode } from '../api/client';
+import {
+  BACKEND_STATUS_EVENT,
+  emitBackendStatus,
+  isIdempotentRequestConfig,
+  formatApiError,
+  getApiErrorCode,
+} from '../api/client';
+import { LoginPage } from '../pages/LoginPage';
 import { isLiveGpsStale } from '../services/liveLocation';
 import { NotificationsPage } from '../pages/NotificationsPage';
 import * as AuthContext from '../contexts/AuthContext';
@@ -149,5 +156,50 @@ describe('Phase 19 Hybrid Cloud Frontend Integration', () => {
       Object.defineProperty(window, 'location', { configurable: true, value: origLocation });
       vi.unstubAllEnvs();
     }
+  });
+
+  it('dispatches backend availability events and shows friendly unreachable error on LoginPage', async () => {
+    const events: string[] = [];
+    const listener = (e: Event) => {
+      const d = (e as CustomEvent).detail;
+      if (d?.status) events.push(d.status);
+    };
+    window.addEventListener(BACKEND_STATUS_EVENT, listener);
+    emitBackendStatus('waking', { attempt: 1 });
+    emitBackendStatus('unavailable', { reason: 'retries_exhausted' });
+    emitBackendStatus('ready');
+    window.removeEventListener(BACKEND_STATUS_EVENT, listener);
+    expect(events).toEqual(['waking', 'unavailable', 'ready']);
+
+    const mockLogin = vi.fn().mockRejectedValue(new Error('Network Error'));
+    vi.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      user: null,
+      token: null,
+      loading: false,
+      authMode: 'hybrid',
+      login: mockLogin,
+      register: vi.fn(),
+      logout: vi.fn(),
+      sendPasswordReset: vi.fn(),
+      hasRole: () => false,
+    });
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText('name@logiflows.com'), {
+      target: { value: 'superadmin@logiflows.com' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('••••••••'), {
+      target: { value: 'Logi@123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Sign In/i }));
+
+    await waitFor(() =>
+      expect(screen.getByText(/Unable to reach the LogiFlows backend service/i)).toBeInTheDocument(),
+    );
   });
 });

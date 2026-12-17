@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Truck, Lock, Mail, ArrowRight, AlertCircle, Package } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { formatApiError } from '../api/client';
 
 export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -22,7 +23,13 @@ export const LoginPage: React.FC = () => {
       await login({ email, password });
       navigate('/dashboard');
     } catch (err: any) {
-      setError(err.response?.data?.detail || err?.message || 'Invalid email or password. Please try again.');
+      if (!err?.response) {
+        setError(
+          'Unable to reach the LogiFlows backend service. If it just woke up on Render Free, wait a few seconds and retry.',
+        );
+      } else {
+        setError(formatApiError(err, 'Invalid email or password. Please try again.'));
+      }
     } finally {
       setLoading(false);
     }
