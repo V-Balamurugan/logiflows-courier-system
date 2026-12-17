@@ -20,7 +20,7 @@ from app.services.pricing_service import PricingEngine
 from app.services.payment_service import PaymentService
 from app.services.identity_enrichment import build_parcel_enriched_payload
 from app.services.idempotency_service import IdempotencyService
-from app.dependencies.auth_deps import get_current_user, resolve_scoped_org_id
+from app.dependencies.auth_deps import get_current_user, require_verified_customer_or_staff, resolve_scoped_org_id
 
 router = APIRouter(prefix="/parcels", tags=["Parcels"])
 
@@ -43,7 +43,7 @@ def book_parcel(
     response: Response,
     idempotency_key_header: Optional[str] = Header(None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_verified_customer_or_staff),
 ):
     """Books a new shipment and generates a unique tracking number with QR code (idempotency-protected)."""
     eff_key = idempotency_key_header or data.idempotency_key
@@ -80,7 +80,7 @@ def list_parcels(
     branch_id: Optional[int] = Query(None),
     search: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_verified_customer_or_staff),
     scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
 ):
     """Lists parcels accessible to the current user and selected company context."""
@@ -145,7 +145,7 @@ def record_payment(
     tracking_number: str,
     req: PaymentRecordRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_verified_customer_or_staff)
 ):
     """Processes and records a verified payment transaction for the shipment."""
     parcel = PaymentService.record_payment(db, current_user, tracking_number, req)

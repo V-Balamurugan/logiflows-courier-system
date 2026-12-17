@@ -113,6 +113,9 @@ class UserResponse(BaseModel):
     role: UserRole
     is_active: bool
     email_verified: bool = True
+    auth_provider: str = "jwt"
+    firebase_email_verified: bool = False
+    firebase_linked_at: Optional[datetime] = None
     must_change_password: bool = False
     is_demo_branch_login: bool = False
     last_login_at: Optional[datetime] = None

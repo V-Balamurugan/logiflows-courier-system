@@ -8,7 +8,7 @@ from app.schemas.parcel import ParcelResponse
 from app.schemas.auth import CustomerProfileUpdateRequest
 from app.models.user import User
 from app.services.customer_service import CustomerService
-from app.dependencies.auth_deps import require_branch_manager_or_higher, require_org_admin, require_staff, get_current_user
+from app.dependencies.auth_deps import require_branch_manager_or_higher, require_org_admin, require_staff, require_verified_customer_or_staff, get_current_user
 
 router = APIRouter(prefix="/customers", tags=["Customers"])
 
@@ -55,7 +55,7 @@ def update_my_customer_profile(
 @router.get("/me/parcels", response_model=List[ParcelResponse])
 def get_my_customer_parcels(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_verified_customer_or_staff)
 ):
     """Retrieves consignment history for currently authenticated customer."""
     return CustomerService.get_customer_parcels(db, current_user, current_user.id)

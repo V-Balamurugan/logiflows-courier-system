@@ -12,6 +12,7 @@ from app.dependencies.auth_deps import (
     require_branch_manager_or_higher,
     require_org_admin,
     require_staff,
+    require_verified_customer_or_staff,
     resolve_scoped_org_id,
 )
 from app.models.ecosystem import Invoice
@@ -221,7 +222,7 @@ def get_quotation(
 def create_payment_order(
     data: PaymentCreateOrderRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_verified_customer_or_staff),
 ):
     return PaymentGatewayService.create_payment_order(db, current_user, data)
 
@@ -231,7 +232,7 @@ def verify_payment(
     payment_id: int,
     data: PaymentVerifyRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_verified_customer_or_staff),
 ):
     return PaymentGatewayService.verify_and_capture_payment(db, payment_id, current_user, data)
 
