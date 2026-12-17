@@ -3,18 +3,18 @@
 ## Backend: `deploy/backend-render`
 
 - Local SHA: `c486351`
-- GitHub remote SHA: `5bc7596`
-- The remote tip is an ancestor of the local branch; local is ahead by one commit.
+- GitHub remote SHA: `c486351`
+- The branch is synchronized.
 - Upstream: `origin/deploy/backend-render`.
-- Publication: not performed; obtain approval before pushing the local commit or promoting a release.
+- Publication: completed after explicit approval.
 - Deployment status: unknown; Render dashboard not inspected.
 
 ## Frontend: `deploy/frontend-vercel`
 
 - Local SHA: `c486351`.
-- No corresponding GitHub branch was found.
-- Upstream: none.
-- Publication: not performed; creating/updating this deployment branch may trigger Vercel.
+- GitHub remote SHA: `c486351`.
+- Upstream: `origin/deploy/frontend-vercel`.
+- Publication: completed after explicit approval.
 - Deployment status: unknown; Vercel dashboard not inspected.
 
 ## Required before promotion
