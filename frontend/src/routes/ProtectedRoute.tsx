@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Truck } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { UserRole } from '../types';
@@ -9,7 +9,8 @@ interface ProtectedRouteProps {
 }
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles }) => {
-  const { user, loading } = useAuth();
+  const { user, loading, requiresEmailVerification } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -26,6 +27,15 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles }) 
 
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (
+    user.role === 'CUSTOMER' &&
+    requiresEmailVerification &&
+    location.pathname !== '/verify-email' &&
+    location.pathname !== '/profile'
+  ) {
+    return <Navigate to="/verify-email" replace />;
   }
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {
