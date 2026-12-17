@@ -42,7 +42,8 @@ from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.services.assignment_service import AssignmentService, _lock_row
 from app.services.audit_service import record_audit_log
-from app.services.broadcaster import route_event_broadcaster
+from app.integrations.firebase_realtime import _write_rtdb
+from app.services.broadcaster import milestone_broadcaster, route_event_broadcaster
 from app.services.geography_service import point_in_tamil_nadu
 from app.services.gpfd.presence_service import AgentPresenceService, ensure_utc
 from app.services.gpfd.scoring import (
@@ -390,6 +391,14 @@ class DispatchService:
                 )
             else:
                 route_event_broadcaster.broadcast_fleet(row.organization_id, row.event_type, data)
+            tn = data.get("tracking_number")
+            if tn:
+                payload_evt = {**data, "event_type": row.event_type, "timestamp": now.isoformat()}
+                milestone_broadcaster.broadcast(str(tn), payload_evt)
+                try:
+                    _write_rtdb("update", f"/parcel_updates/{str(tn).strip().upper()}", payload_evt)
+                except Exception:
+                    pass
             row.status = "PUBLISHED"
             row.published_at = now
             count += 1

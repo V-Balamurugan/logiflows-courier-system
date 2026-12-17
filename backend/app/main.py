@@ -59,6 +59,7 @@ from app.routers import (
     finance,
     regions,
     orchestration,
+    agent_operations,
 )
 
 
@@ -246,6 +247,7 @@ def create_application(runtime_settings: Optional[Settings] = None) -> FastAPI:
     application.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.effective_cors_origins,
+        allow_origin_regex=cfg.effective_cors_origin_regex,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -289,6 +291,7 @@ def create_application(runtime_settings: Optional[Settings] = None) -> FastAPI:
     application.include_router(finance.router, prefix=api_prefix)
     application.include_router(regions.router, prefix=api_prefix)
     application.include_router(orchestration.router, prefix=api_prefix)
+    application.include_router(agent_operations.router, prefix=api_prefix)
 
     if docs_enabled:
 

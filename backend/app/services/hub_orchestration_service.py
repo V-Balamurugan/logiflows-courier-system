@@ -680,9 +680,9 @@ class HubOrchestrationService:
         for assign in active_incoming:
             assign.status = AssignmentStatus.COMPLETED
             assign.completed_at = now
-            presence = db.query(AgentPresence).filter(AgentPresence.agent_id == assign.agent_id).first()
-            if presence and int(presence.current_active_tasks or 0) > 0:
-                presence.current_active_tasks = int(presence.current_active_tasks) - 1
+            presence = db.query(AgentPresence).filter(AgentPresence.user_id == assign.employee_id).first()
+            if presence and int(presence.active_task_count or 0) > 0:
+                presence.active_task_count = int(presence.active_task_count) - 1
             if assign.vehicle_id:
                 veh = db.query(Vehicle).filter(Vehicle.id == assign.vehicle_id).first()
                 if veh and float(veh.current_load_kg or 0.0) > 0:

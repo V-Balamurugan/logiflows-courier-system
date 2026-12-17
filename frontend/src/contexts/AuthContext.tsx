@@ -63,15 +63,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (authMode !== 'jwt' && isFirebaseConfigured()) {
       unsubFirebase = subscribeFirebaseAuthState(async (fbUser) => {
         if (!active) return;
+        // Preserve active PostgreSQL JWT session if user signed in via JWT fallback
+        if (localStorage.getItem('logiflows_token') && localStorage.getItem('logiflows_refresh_token')) {
+          return;
+        }
         if (fbUser) {
           try {
             const idTok = await fbUser.getIdToken();
             localStorage.setItem('logiflows_token', idTok);
             if (active) setToken(idTok);
-            const profile = await authApi.getProfile();
+            const profile = await authApi.getProfile({ _skipAuthRedirect: true });
             if (active) setUser(profile);
           } catch {
-            // Keep existing state or leave logout handler to reject unauthorized mapping
+            // Keep existing state or let explicit login fall back cleanly to JWT
+            localStorage.removeItem('logiflows_token');
           }
         }
       });
@@ -100,11 +105,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.setItem('logiflows_token', fbToken);
         localStorage.removeItem('logiflows_refresh_token');
         setToken(fbToken);
-        const profile = await authApi.getProfile();
+        const profile = await authApi.getProfile({ _skipAuthRedirect: true });
         setUser(profile);
         return;
       } catch {
-        // Fallback smoothly to PostgreSQL JWT auth during gradual user migration
+        // Clear partial Firebase token cleanly and fall back to PostgreSQL JWT auth
+        localStorage.removeItem('logiflows_token');
+        setToken(null);
       }
     }
 
@@ -112,7 +119,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem('logiflows_token', res.access_token);
     localStorage.setItem('logiflows_refresh_token', res.refresh_token);
     setToken(res.access_token);
-    const profile = await authApi.getProfile();
+    const profile = await authApi.getProfile({ _skipAuthRedirect: true });
     setUser(profile);
   };
 

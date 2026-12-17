@@ -4,11 +4,28 @@ import { getFreshFirebaseIdToken } from '../services/firebaseAuth';
 
 const api = axios.create({
   baseURL: getApiV1BaseUrl(),
-  timeout: 45000,
+  timeout: 60000,
   headers: {
     'Content-Type': 'application/json',
   },
 });
+
+function shouldBypassAuthRefreshOrRedirect(config: any): boolean {
+  if (!config) return true;
+  if (config._skipAuthRedirect) return true;
+  const reqUrl = String(config.url || '');
+  if (/\/auth\/(login|refresh|register)(\?|$)/i.test(reqUrl)) return true;
+  return false;
+}
+
+function redirectToLoginIfNeeded(): void {
+  if (typeof window === 'undefined') return;
+  const p = window.location.pathname || '';
+  if (p.startsWith('/login') || p.startsWith('/register') || p.startsWith('/track')) {
+    return;
+  }
+  window.location.href = '/login';
+}
 
 export const BACKEND_STATUS_EVENT = 'logiflows:backend-status';
 
@@ -111,7 +128,8 @@ api.interceptors.response.use(
       isColdStartTransientError(error) &&
       (originalRequest._coldStartRetryCount || 0) < 2
     ) {
-      if (isIdempotentRequestConfig(originalRequest)) {
+      const isAuthLoginPost = String(originalRequest.url || '').includes('/auth/login');
+      if (isIdempotentRequestConfig(originalRequest) || (isAuthLoginPost && error?.response?.status && [502, 503, 504].includes(error.response.status))) {
         originalRequest._coldStartRetryCount = (originalRequest._coldStartRetryCount || 0) + 1;
         emitBackendStatus('waking', {
           method: originalRequest.method,
@@ -125,7 +143,11 @@ api.interceptors.response.use(
         reason: 'non_idempotent_mutation',
       });
     }
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    if (
+      error.response?.status === 401 &&
+      !originalRequest._retry &&
+      !shouldBypassAuthRefreshOrRedirect(originalRequest)
+    ) {
       const mode = getAuthProviderMode();
       if (mode === 'firebase') {
         originalRequest._retry = true;
@@ -137,7 +159,7 @@ api.interceptors.response.use(
         }
         localStorage.removeItem('logiflows_token');
         localStorage.removeItem('logiflows_user');
-        window.location.href = '/login';
+        redirectToLoginIfNeeded();
         return Promise.reject(error);
       }
 
@@ -162,7 +184,7 @@ api.interceptors.response.use(
         localStorage.removeItem('logiflows_token');
         localStorage.removeItem('logiflows_refresh_token');
         localStorage.removeItem('logiflows_user');
-        window.location.href = '/login';
+        redirectToLoginIfNeeded();
         return Promise.reject(error);
       }
 
@@ -185,7 +207,7 @@ api.interceptors.response.use(
         localStorage.removeItem('logiflows_token');
         localStorage.removeItem('logiflows_refresh_token');
         localStorage.removeItem('logiflows_user');
-        window.location.href = '/login';
+        redirectToLoginIfNeeded();
         return Promise.reject(refreshErr);
       } finally {
         isRefreshing = false;

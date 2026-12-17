@@ -89,8 +89,8 @@ export const authApi = {
     const res = await api.post<User>('/auth/register', data);
     return res.data;
   },
-  getProfile: async (): Promise<User> => {
-    const res = await api.get<User>('/auth/me');
+  getProfile: async (config?: { _skipAuthRedirect?: boolean }): Promise<User> => {
+    const res = await api.get<User>('/auth/me', config as any);
     return res.data;
   },
   changePassword: async (data: { current_password: string; new_password: string }) => {

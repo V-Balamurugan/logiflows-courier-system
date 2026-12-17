@@ -133,4 +133,21 @@ describe('Phase 19 Hybrid Cloud Frontend Integration', () => {
     );
     vi.unstubAllEnvs();
   });
+
+  it('uses same-origin /api rewrite when hosted on vercel.app without explicit VITE_API_BASE_URL', () => {
+    vi.stubEnv('VITE_API_BASE_URL', '');
+    vi.stubEnv('VITE_API_URL', '');
+    const origLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...origLocation, hostname: 'logiflows-courier-system.vercel.app' },
+    });
+    try {
+      expect(getApiBaseOrigin()).toBe('');
+      expect(getApiV1BaseUrl()).toBe('/api/v1');
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: origLocation });
+      vi.unstubAllEnvs();
+    }
+  });
 });

@@ -19,6 +19,14 @@ export function getApiBaseOrigin(): string {
   if (raw) {
     return raw.replace(/\/+$/, '').replace(/\/api\/v1$/i, '');
   }
+  if (
+    typeof window !== 'undefined' &&
+    window.location?.hostname &&
+    /\.vercel\.app$/i.test(window.location.hostname)
+  ) {
+    // Use same-origin /api rewrite in frontend/vercel.json so browser requests never fail CORS
+    return '';
+  }
   if (import.meta.env.PROD && import.meta.env.MODE !== 'test') {
     return DEFAULT_HOSTED_API_ORIGIN;
   }
