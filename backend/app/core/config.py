@@ -28,6 +28,7 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3000",
         "http://localhost:8000",
     ]
+    CORS_ORIGIN_REGEX: str = r"^https://[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.vercel\.app$"
     
     FIRST_SUPERADMIN_EMAIL: str = "superadmin@logiflows.com"
     FIRST_SUPERADMIN_PASSWORD: str = "Logi@123"
@@ -188,6 +189,11 @@ class Settings(BaseSettings):
         if render_url and "*" not in origins and render_url not in origins:
             origins.append(render_url)
         return origins
+
+    @property
+    def effective_cors_origin_regex(self) -> Optional[str]:
+        raw = (self.CORS_ORIGIN_REGEX or "").strip()
+        return raw or None
 
     @property
     def is_manual_mode(self) -> bool:
@@ -353,6 +359,8 @@ class Settings(BaseSettings):
                 )
             if "*" in self.CORS_ORIGINS:
                 raise ValueError("Production environment does not allow wildcard '*' in CORS_ORIGINS.")
+            if self.effective_cors_origin_regex in {".*", "^.*$", "*"}:
+                raise ValueError("Production environment does not allow unrestricted wildcard in CORS_ORIGIN_REGEX.")
             if self.DATABASE_URL.startswith("sqlite"):
                 raise ValueError("Production environment requires PostgreSQL; SQLite is not allowed.")
             if "logiflows_pass" in self.DATABASE_URL or "<" in self.DATABASE_URL:

@@ -83,7 +83,7 @@ def get_firebase_app() -> Optional[Any]:
         elif settings.FIREBASE_AUTH_EMULATOR_HOST or settings.FIREBASE_DATABASE_EMULATOR_HOST:
             # Firebase Emulator accepts projectId options without private certificate
             _cached_app = firebase_admin.initialize_app(options=options or {"projectId": settings.FIREBASE_PROJECT_ID or "demo-logiflows"})
-        elif not settings.is_production and settings.FIREBASE_PROJECT_ID:
+        elif settings.FIREBASE_PROJECT_ID:
             # Verify-ID-Token uses Google public JWK certs with projectId when verifying tokens
             _cached_app = firebase_admin.initialize_app(options=options)
         else:
