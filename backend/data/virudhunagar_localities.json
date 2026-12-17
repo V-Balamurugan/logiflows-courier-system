@@ -1,0 +1,123 @@
+[
+  {
+    "name": "Virudhunagar",
+    "lat": 9.58224,
+    "lng": 77.9537,
+    "place": "town",
+    "osm_type": "node",
+    "postcode": "626001",
+    "in_polygon": true,
+    "source": "OSM Nominatim",
+    "zone_code": "VNR-CENTRAL"
+  },
+  {
+    "name": "Sivakasi",
+    "lat": 9.45083,
+    "lng": 77.797669,
+    "place": "city",
+    "osm_type": "node",
+    "postcode": "626123",
+    "in_polygon": true,
+    "source": "OSM Nominatim",
+    "zone_code": "VNR-WEST"
+  },
+  {
+    "name": "Rajapalayam",
+    "lat": 9.44561,
+    "lng": 77.554285,
+    "place": "administrative",
+    "osm_type": "way",
+    "postcode": "626117",
+    "in_polygon": true,
+    "source": "OSM Nominatim",
+    "zone_code": "VNR-WEST"
+  },
+  {
+    "name": "Srivilliputhur",
+    "lat": 9.508093,
+    "lng": 77.63359,
+    "place": "town",
+    "osm_type": "node",
+    "postcode": "626125",
+    "in_polygon": true,
+    "source": "OSM Nominatim",
+    "zone_code": "VNR-WEST"
+  },
+  {
+    "name": "Sattur",
+    "lat": 9.351634,
+    "lng": 77.921129,
+    "place": "town",
+    "osm_type": "node",
+    "postcode": "626203",
+    "in_polygon": true,
+    "source": "OSM Nominatim",
+    "zone_code": "VNR-SOUTH"
+  },
+  {
+    "name": "Aruppukkottai",
+    "lat": 9.507323,
+    "lng": 78.095897,
+    "place": "town",
+    "osm_type": "node",
+    "postcode": "626101",
+    "in_polygon": true,
+    "source": "OSM Nominatim",
+    "zone_code": "VNR-EAST"
+  },
+  {
+    "name": "Kariapatti",
+    "lat": 9.670907,
+    "lng": 78.12126,
+    "place": "town",
+    "osm_type": "relation",
+    "postcode": "626106",
+    "in_polygon": true,
+    "source": "OSM Nominatim",
+    "zone_code": "VNR-CENTRAL"
+  },
+  {
+    "name": "Tiruchuli",
+    "lat": 9.534913,
+    "lng": 78.200732,
+    "place": "village",
+    "osm_type": "node",
+    "postcode": "626129",
+    "in_polygon": true,
+    "source": "OSM Nominatim",
+    "zone_code": "VNR-EAST"
+  },
+  {
+    "name": "Watrap",
+    "lat": 9.63654,
+    "lng": 77.639706,
+    "place": "village",
+    "osm_type": "node",
+    "postcode": "626132",
+    "in_polygon": true,
+    "source": "OSM Nominatim",
+    "zone_code": "VNR-WEST"
+  },
+  {
+    "name": "Vembakottai",
+    "lat": 9.332601,
+    "lng": 77.768566,
+    "place": "village",
+    "osm_type": "node",
+    "postcode": "626128",
+    "in_polygon": true,
+    "source": "OSM Nominatim",
+    "zone_code": "VNR-SOUTH"
+  },
+  {
+    "name": "Narikudi",
+    "lat": 9.570128,
+    "lng": 78.310948,
+    "place": "village",
+    "osm_type": "way",
+    "postcode": "626607",
+    "in_polygon": true,
+    "source": "OSM Nominatim",
+    "zone_code": "VNR-EAST"
+  }
+]

@@ -1,0 +1,77 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: logiflows-backend
+  labels:
+    app: logiflows-backend
+    profile: virudhunagar-prototype
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "3"
+        run.googleapis.com/execution-environment: gen2
+        run.googleapis.com/cpu-throttling: "true"
+    spec:
+      containerConcurrency: 20
+      timeoutSeconds: 120
+      containers:
+        - image: REGION-docker.pkg.dev/PROJECT_ID/logiflows/backend:TAG
+          ports:
+            - containerPort: 8000
+          resources:
+            limits:
+              cpu: "1000m"
+              memory: "512Mi"
+          env:
+            - name: ENVIRONMENT
+              value: "production"
+            - name: DEPLOYMENT_PROFILE
+              value: "virudhunagar_prototype"
+            - name: ACTIVE_STATE
+              value: "TN"
+            - name: ACTIVE_DISTRICTS
+              value: "VIRUDHUNAGAR"
+            - name: ALLOW_INTER_DISTRICT_SHIPMENTS
+              value: "false"
+            - name: LOGISTICS_WORKFLOW_MODE
+              value: "manual"
+            - name: AUTH_PROVIDER
+              value: "firebase"
+            - name: FIREBASE_ENABLED
+              value: "true"
+            - name: FIREBASE_REALTIME_GPS_ENABLED
+              value: "true"
+            - name: FIREBASE_PUSH_ENABLED
+              value: "true"
+            - name: DB_POOL_MODE
+              value: "serverless_nullpool"
+            - name: BACKGROUND_WORKER_MODE
+              value: "cloud_scheduler"
+            - name: CLOUD_SCHEDULER_ALLOW_OIDC
+              value: "true"
+            - name: UVICORN_WORKERS
+              value: "1"
+            - name: DEMO_DATA_ENABLED
+              value: "false"
+            - name: DEMO_FEATURES_ENABLED
+              value: "false"
+            - name: SIMULATED_GPS_ALLOWED
+              value: "false"
+            - name: EXPOSE_TEST_OTP
+              value: "false"
+            - name: PAYMENT_SANDBOX_ENABLED
+              value: "false"
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 30

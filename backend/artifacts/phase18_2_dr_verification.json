@@ -1,0 +1,23 @@
+{
+  "status": "PASSED",
+  "sqlite_online_backup_restore": "verified",
+  "sqlite_integrity_check": "ok",
+  "pg_dump_available": false,
+  "pg_restore_available": false,
+  "row_counts_before": {
+    "organizations": 3,
+    "branches": 12,
+    "users": 76,
+    "vehicles": 36,
+    "parcels": 30,
+    "geo_districts": 38
+  },
+  "row_counts_after": {
+    "organizations": 3,
+    "branches": 12,
+    "users": 76,
+    "vehicles": 36,
+    "parcels": 30,
+    "geo_districts": 38
+  }
+}

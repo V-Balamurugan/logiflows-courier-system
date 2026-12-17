@@ -1,6 +1,7 @@
+from datetime import timezone
 from typing import List, Optional
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi import Depends, Header, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 import jwt
 
@@ -14,23 +15,28 @@ from app.models.vehicle import Vehicle
 from app.models.revoked_token import RevokedToken
 from app.models.enums import UserRole
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login")
+bearer_scheme = HTTPBearer(
+    scheme_name="BearerAuth",
+    description="Paste a JWT access token from POST /api/v1/auth/login or a Firebase ID token.",
+    auto_error=False,
+)
+oauth2_scheme = bearer_scheme
 
 
-def get_current_token(token: str = Depends(oauth2_scheme)) -> str:
-    """Returns raw JWT string from Authorization Bearer header."""
-    return token
+def get_current_token(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+) -> str:
+    """Returns raw Bearer JWT/Firebase token from Authorization header, enforcing 401 when missing."""
+    if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return credentials.credentials
 
 
-def get_current_user(
-    token: str = Depends(oauth2_scheme),
-    db: Session = Depends(get_db)
-) -> User:
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials or token expired",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+def _resolve_jwt_user(token: str, db: Session, credentials_exception: HTTPException) -> User:
     try:
         payload = decode_token(token)
         token_type = payload.get("type")
@@ -41,27 +47,94 @@ def get_current_user(
             raise credentials_exception
         user_id = int(user_id_str)
         jti = payload.get("jti")
+        token_iat = payload.get("iat")
     except jwt.PyJWTError:
         raise credentials_exception
 
-    # Enforce revoked tokens check
     if jti:
         is_revoked = db.query(RevokedToken).filter(RevokedToken.jti == jti).first()
         if is_revoked:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Token has been revoked",
-                headers={"WWW-Authenticate": "Bearer"}
+                headers={"WWW-Authenticate": "Bearer"},
             )
 
     user = db.query(User).filter(User.id == user_id).first()
     if user is None:
         raise credentials_exception
+    if user.tokens_valid_after is not None and token_iat is not None:
+        tva = (
+            user.tokens_valid_after.replace(tzinfo=timezone.utc)
+            if user.tokens_valid_after.tzinfo is None
+            else user.tokens_valid_after
+        )
+        if float(token_iat) < tva.timestamp():
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session was revoked by administrator",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+    return user
+
+
+def get_current_user(
+    token: str = Depends(get_current_token),
+    db: Session = Depends(get_db)
+) -> User:
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials or token expired",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    auth_mode = (settings.AUTH_PROVIDER or "jwt").strip().lower()
+    use_firebase = False
+    if auth_mode == "firebase":
+        use_firebase = True
+    elif auth_mode == "hybrid":
+        try:
+            unverified_hdr = jwt.get_unverified_header(token)
+            alg = str(unverified_hdr.get("alg") or "").upper()
+            use_firebase = bool(unverified_hdr.get("kid")) or alg != settings.ALGORITHM.upper()
+        except Exception:
+            use_firebase = False
+
+    if use_firebase:
+        from app.integrations.firebase_auth import (
+            resolve_user_for_firebase_identity,
+            verify_firebase_id_token,
+        )
+
+        identity = verify_firebase_id_token(token, check_revoked=True)
+        user = resolve_user_for_firebase_identity(
+            db,
+            identity,
+            allow_verified_email_link=bool(settings.FIREBASE_ALLOW_AUTO_LINK_ON_VERIFIED_EMAIL),
+        )
+    else:
+        user = _resolve_jwt_user(token, db, credentials_exception)
+
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User account is deactivated"
         )
+    if user.organization_id:
+        if user.organization and not user.organization.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Organization is suspended or deactivated"
+            )
+        if (
+            user.is_demo
+            and user.organization
+            and not user.organization.is_demo
+            and user.organization.onboarding_status in {"ACTIVE", "VERIFIED"}
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Demonstration accounts are isolated from production organizations"
+            )
     return user
 
 
@@ -71,6 +144,19 @@ def get_current_active_user(
     if not current_user.is_active:
         raise HTTPException(status_code=400, detail="Inactive user")
     return current_user
+
+
+async def get_current_user_from_token(raw_token: str, db: Session) -> User:
+    """Resolve and validate an active User from a raw token or Authorization Bearer header."""
+    clean = (raw_token or "").strip()
+    if clean.lower().startswith("bearer "):
+        clean = clean.split(" ", 1)[1].strip()
+    if not clean:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
+    user = get_current_user(token=clean, db=db)
+    if not user.is_active:
+        raise HTTPException(status_code=400, detail="Inactive user")
+    return user
 
 
 class RoleChecker:
@@ -103,6 +189,16 @@ require_staff = RoleChecker([
 require_customer = RoleChecker([UserRole.CUSTOMER])
 
 
+def require_individual_account(current_user: User = Depends(get_current_active_user)) -> User:
+    """Prevent shared branch_email demo logins from executing sensitive org-wide or financial actions."""
+    if current_user.is_demo_branch_login:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Shared branch demonstration login is restricted to branch counter actions; sign in with an individual account.",
+        )
+    return current_user
+
+
 # --- REUSABLE TENANT & BRANCH ISOLATION HELPERS ---
 
 def get_tenant_organization_id(user: User) -> Optional[int]:
@@ -110,6 +206,29 @@ def get_tenant_organization_id(user: User) -> Optional[int]:
     if user.role == UserRole.SUPER_ADMIN:
         return None
     return user.organization_id
+
+
+def resolve_scoped_org_id(
+    current_user: User = Depends(get_current_user),
+    x_organization_id: Optional[int] = Header(default=None, alias="X-Organization-Id"),
+) -> Optional[int]:
+    """
+    Resolve active operational organization context safely.
+    - SUPER_ADMIN may supply X-Organization-Id to inspect/manage an authorized company context.
+    - Non-SUPER_ADMIN roles are strictly locked to current_user.organization_id; attempting
+      to pass a mismatched X-Organization-Id raises HTTP 403 Forbidden.
+    """
+    if x_organization_id is not None:
+        if current_user.role == UserRole.SUPER_ADMIN:
+            return x_organization_id
+        if current_user.organization_id != x_organization_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cross-company operational context override is prohibited",
+            )
+    if current_user.role == UserRole.SUPER_ADMIN:
+        return None
+    return current_user.organization_id
 
 
 def verify_branch_tenant(db: Session, current_user: User, branch_id: int) -> Branch:

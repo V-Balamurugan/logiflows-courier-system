@@ -1,0 +1,155 @@
+﻿{
+  "hardware": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.14.7",
+    "cpu_count": 8,
+    "ram_gb": 8.0
+  },
+  "endpoints": {
+    "dashboard_analytics": {
+      "path": "/api/v1/analytics/dashboard",
+      "statuses": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "min_ms": 213.27,
+      "median_ms": 220.96,
+      "p95_ms": 224.09,
+      "max_ms": 1869.79
+    },
+    "centralized_companies": {
+      "path": "/api/v1/centralized/companies?page=1&page_size=20",
+      "statuses": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "min_ms": 68.91,
+      "median_ms": 86.71,
+      "p95_ms": 97.6,
+      "max_ms": 2221.37
+    },
+    "logistics_companies": {
+      "path": "/api/v1/logistics-companies/?limit=50",
+      "statuses": [
+        404,
+        404,
+        404,
+        404,
+        404
+      ],
+      "min_ms": 27.03,
+      "median_ms": 28.62,
+      "p95_ms": 30.93,
+      "max_ms": 376.57
+    },
+    "notifications_list": {
+      "path": "/api/v1/notifications?limit=50",
+      "statuses": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "min_ms": 44.8,
+      "median_ms": 50.22,
+      "p95_ms": 56.87,
+      "max_ms": 136.61
+    },
+    "ml_delay_risks": {
+      "path": "/api/v1/ml/delay-risks?page=1&page_size=20",
+      "statuses": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "min_ms": 196.19,
+      "median_ms": 208.24,
+      "p95_ms": 387.83,
+      "max_ms": 639.06
+    },
+    "operations_center": {
+      "path": "/api/v1/lifecycle/operations-center",
+      "statuses": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "min_ms": 81.23,
+      "median_ms": 89.45,
+      "p95_ms": 96.76,
+      "max_ms": 486.05
+    },
+    "branches_list": {
+      "path": "/api/v1/branches/?limit=50",
+      "statuses": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "min_ms": 1217.23,
+      "median_ms": 1410.9,
+      "p95_ms": 1702.65,
+      "max_ms": 1723.2
+    }
+  },
+  "load_40_workers_120_reqs": {
+    "total_requests": 120,
+    "concurrency": 40,
+    "duration_seconds": 9.124,
+    "throughput_rps": 13.15,
+    "error_count": 0,
+    "error_rate_pct": 0.0,
+    "median_ms": 1446.36,
+    "p95_ms": 6004.67,
+    "p99_ms": 6414.63,
+    "max_ms": 6848.92
+  },
+  "query_plans": {
+    "notifications_inbox": [
+      [
+        5,
+        0,
+        60,
+        "SEARCH notifications USING INDEX ix_notif_user_unread_created (target_user_id=? AND is_read=?)"
+      ]
+    ],
+    "parcels_org_status": [
+      [
+        5,
+        0,
+        60,
+        "SEARCH parcels USING INDEX ix_parcels_booking_organization_id (booking_organization_id=?)"
+      ],
+      [
+        22,
+        0,
+        0,
+        "USE TEMP B-TREE FOR ORDER BY"
+      ]
+    ],
+    "logistics_companies_city": [
+      "(sqlite3.OperationalError) no such column: city\n[SQL: EXPLAIN QUERY PLAN SELECT id, company_name, city, district FROM logistics_companies ORDER BY id LIMIT 50]\n(Background on this error at: https://sqlalche.me/e/21/e3q8)"
+    ],
+    "branches_org": [
+      [
+        5,
+        0,
+        60,
+        "SEARCH branches USING INDEX ix_branches_organization_id (organization_id=?)"
+      ]
+    ]
+  }
+}
