@@ -1,12 +1,16 @@
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.database.session import get_db
 from app.schemas.auth import (
+    FirebaseCustomerLoginRequest,
+    FirebaseCustomerMigrateRequest,
+    FirebaseCustomerRegisterRequest,
+    FirebaseProfileSyncRequest,
     LoginRequest,
     RegisterCustomerRequest,
     TokenRefreshRequest,
@@ -17,6 +21,7 @@ from app.schemas.auth import (
 from app.schemas.user import UserResponse
 from app.models.user import User
 from app.services.auth_service import AuthService
+from app.services.firebase_customer_auth_service import FirebaseCustomerAuthService
 from app.dependencies.auth_deps import get_current_user, get_current_token, require_super_admin
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -112,6 +117,49 @@ def get_firebase_migration_report(
     from app.integrations.firebase_auth import build_migration_inventory_report
 
     return build_migration_inventory_report(db)
+
+
+@router.post("/firebase/register", response_model=Dict[str, Any], status_code=status.HTTP_201_CREATED)
+def firebase_register_customer(
+    req: FirebaseCustomerRegisterRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Idempotent Firebase customer registration syncing verified Firebase UID to PostgreSQL CUSTOMER account."""
+    client_ip = request.client.host if request.client else None
+    return FirebaseCustomerAuthService.register_customer(db, req, ip_address=client_ip)
+
+
+@router.post("/firebase/login", response_model=Dict[str, Any])
+def firebase_login_customer(
+    req: FirebaseCustomerLoginRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Authenticate a Firebase customer (email/password or Google Sign-In) via verified Firebase ID token."""
+    client_ip = request.client.host if request.client else None
+    return FirebaseCustomerAuthService.login_customer(db, req, ip_address=client_ip)
+
+
+@router.post("/firebase/sync-profile", response_model=Dict[str, Any])
+def firebase_sync_customer_profile(
+    req: FirebaseProfileSyncRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Idempotently complete or synchronize customer profile attributes after Firebase or Google onboarding."""
+    return FirebaseCustomerAuthService.sync_profile(db, current_user, req)
+
+
+@router.post("/firebase/migrate-existing", response_model=Dict[str, Any])
+def firebase_migrate_existing_customer(
+    req: FirebaseCustomerMigrateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Safely link an existing legacy JWT customer to Firebase ONLY after verifying legacy password ownership."""
+    client_ip = request.client.host if request.client else None
+    return FirebaseCustomerAuthService.migrate_existing_customer(db, req, ip_address=client_ip)
 
 
 @router.get("/me", response_model=UserResponse)

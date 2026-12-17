@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { getApiV1BaseUrl, getAuthProviderMode } from '../lib/firebase';
-import { getFreshFirebaseIdToken } from '../services/firebaseAuth';
+import { getFreshFirebaseIdToken, hasActiveFirebaseUser } from '../services/firebaseAuth';
 
 const api = axios.create({
   baseURL: getApiV1BaseUrl(),
@@ -84,11 +84,16 @@ api.interceptors.request.use(async (config) => {
   if (mode === 'firebase') {
     token = (await getFreshFirebaseIdToken(false)) || localStorage.getItem('logiflows_token');
   } else if (mode === 'hybrid') {
-    token = localStorage.getItem('logiflows_token') || (await getFreshFirebaseIdToken(false));
+    // Firebase customers rely on Firebase SDK persistence; staff/employees use local JWT storage
+    if (hasActiveFirebaseUser()) {
+      token = await getFreshFirebaseIdToken(false);
+    } else {
+      token = localStorage.getItem('logiflows_token') || (await getFreshFirebaseIdToken(false));
+    }
   } else {
     token = localStorage.getItem('logiflows_token');
   }
-  if (token && config.headers) {
+  if (token && config.headers && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   const orgId = localStorage.getItem(SELECTED_ORG_STORAGE_KEY);
@@ -150,11 +155,10 @@ api.interceptors.response.use(
       !shouldBypassAuthRefreshOrRedirect(originalRequest)
     ) {
       const mode = getAuthProviderMode();
-      if (mode === 'firebase') {
+      if (mode === 'firebase' || (mode === 'hybrid' && hasActiveFirebaseUser())) {
         originalRequest._retry = true;
         const freshFbToken = await getFreshFirebaseIdToken(true);
         if (freshFbToken) {
-          localStorage.setItem('logiflows_token', freshFbToken);
           originalRequest.headers.Authorization = `Bearer ${freshFbToken}`;
           return api(originalRequest);
         }

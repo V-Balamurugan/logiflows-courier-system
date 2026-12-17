@@ -94,10 +94,12 @@ def get_current_user(
     elif auth_mode == "hybrid":
         try:
             unverified_hdr = jwt.get_unverified_header(token)
-            alg = str(unverified_hdr.get("alg") or "").upper()
-            use_firebase = bool(unverified_hdr.get("kid")) or alg != settings.ALGORITHM.upper()
-        except Exception:
-            use_firebase = False
+        except Exception as exc:
+            # Never fall back on corrupt/malformed tokens
+            raise credentials_exception from exc
+        alg = str(unverified_hdr.get("alg") or "").upper()
+        # Any RS* or key-ID token must be validated strictly via Firebase Admin (never legacy HS256 JWT)
+        use_firebase = bool(unverified_hdr.get("kid")) or alg != settings.ALGORITHM.upper()
 
     if use_firebase:
         from app.integrations.firebase_auth import (
@@ -111,6 +113,9 @@ def get_current_user(
             identity,
             allow_verified_email_link=bool(settings.FIREBASE_ALLOW_AUTO_LINK_ON_VERIFIED_EMAIL),
         )
+        if identity.email_verified and not user.email_verified:
+            user.email_verified = True
+            db.commit()
     else:
         user = _resolve_jwt_user(token, db, credentials_exception)
 
@@ -187,6 +192,22 @@ require_staff = RoleChecker([
     UserRole.DELIVERY_AGENT
 ])
 require_customer = RoleChecker([UserRole.CUSTOMER])
+
+
+def require_verified_customer_or_staff(
+    current_user: User = Depends(get_current_active_user),
+) -> User:
+    """Block unverified Firebase customer accounts from booking, payment, or sensitive parcel operations."""
+    if (
+        current_user.role == UserRole.CUSTOMER
+        and (current_user.auth_provider or "jwt") == "firebase"
+        and not (current_user.email_verified or current_user.firebase_email_verified)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Email verification required before booking parcels, initiating payments, or accessing parcel history.",
+        )
+    return current_user
 
 
 def require_individual_account(current_user: User = Depends(get_current_active_user)) -> User:

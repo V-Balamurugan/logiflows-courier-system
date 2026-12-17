@@ -93,6 +93,59 @@ export const authApi = {
     const res = await api.get<User>('/auth/me', config as any);
     return res.data;
   },
+  firebaseRegister: async (payload: {
+    firebase_id_token: string;
+    full_name: string;
+    phone: string;
+    company_name?: string;
+    gst_number?: string;
+    default_address?: string;
+    accepted_terms: boolean;
+  }): Promise<{
+    user: User;
+    requires_email_verification: boolean;
+    requires_profile_completion: boolean;
+  }> => {
+    const res = await api.post('/auth/firebase/register', payload, { _skipAuthRedirect: true } as any);
+    return res.data;
+  },
+  firebaseLogin: async (payload: {
+    firebase_id_token: string;
+    full_name?: string;
+  }): Promise<{
+    user: User;
+    requires_email_verification: boolean;
+    requires_profile_completion: boolean;
+  }> => {
+    const res = await api.post('/auth/firebase/login', payload, { _skipAuthRedirect: true } as any);
+    return res.data;
+  },
+  firebaseSyncProfile: async (payload: {
+    full_name?: string;
+    phone?: string;
+    company_name?: string;
+    gst_number?: string;
+    default_pickup_address?: string;
+    default_delivery_address?: string;
+  }): Promise<{
+    user: User;
+    requires_email_verification: boolean;
+    requires_profile_completion: boolean;
+  }> => {
+    const res = await api.post('/auth/firebase/sync-profile', payload);
+    return res.data;
+  },
+  firebaseMigrateExisting: async (payload: {
+    firebase_id_token: string;
+    legacy_password: string;
+  }): Promise<{
+    user: User;
+    requires_email_verification: boolean;
+    requires_profile_completion: boolean;
+  }> => {
+    const res = await api.post('/auth/firebase/migrate-existing', payload, { _skipAuthRedirect: true } as any);
+    return res.data;
+  },
   changePassword: async (data: { current_password: string; new_password: string }) => {
     const res = await api.put('/auth/change-password', data);
     return res.data;

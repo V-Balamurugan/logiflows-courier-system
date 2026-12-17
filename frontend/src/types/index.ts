@@ -92,6 +92,10 @@ export interface User {
   phone?: string;
   role: UserRole;
   is_active: boolean;
+  email_verified?: boolean;
+  auth_provider?: string;
+  firebase_email_verified?: boolean;
+  firebase_linked_at?: string | null;
   organization_id?: number;
   branch_id?: number;
   employee_code?: string | null;
