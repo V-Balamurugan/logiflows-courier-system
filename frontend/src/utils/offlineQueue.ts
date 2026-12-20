@@ -45,6 +45,14 @@ export function savePendingOps(items: QueuedOperation[]): void {
   }
 }
 
+export function clearOfflineCache(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function generateIdempotencyKey(scope: string): string {
   const rand = typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
@@ -139,5 +147,6 @@ export function useNetworkResilience() {
     syncing,
     flushQueue,
     queueNonSensitiveAction,
+    clearOfflineCache,
   };
 }

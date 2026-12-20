@@ -18,6 +18,7 @@ import { PageHeader } from '../design-system/layouts/PageHeader';
 import { Modal } from '../components/Modal';
 import { ShipmentLifecycle } from '../components/ShipmentLifecycle';
 import { ShipmentJourneyCard } from '../components/ShipmentJourneyCard';
+import { ConsignmentIntelligenceTabs, ConsignmentTabId } from '../components/consignment/ConsignmentIntelligenceTabs';
 
 export const ParcelDetailPage: React.FC = () => {
   const { trackingNumber } = useParams<{ trackingNumber: string }>();
@@ -31,6 +32,9 @@ export const ParcelDetailPage: React.FC = () => {
   const [financeBusy, setFinanceBusy] = useState(false);
   const [issuedPickupOtp, setIssuedPickupOtp] = useState<string | null>(null);
   const [ieloeBusy, setIeloeBusy] = useState(false);
+  const [labelFormat, setLabelFormat] = useState<'a4' | 'thermal'>('a4');
+  const [intelligence, setIntelligence] = useState<any>(null);
+  const [intelTab, setIntelTab] = useState<ConsignmentTabId>('overview');
   const [_custodyLogs, setCustodyLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -74,6 +78,10 @@ export const ParcelDetailPage: React.FC = () => {
       try {
         const pData = await parcelApi.get(trackingNumber);
         setParcel(pData);
+        parcelApi
+          .getIntelligence?.(trackingNumber)
+          .then((intel) => setIntelligence(intel))
+          .catch(() => setIntelligence(null));
         gpfdDispatchApi
           .getParcelPickupStatus(trackingNumber)
           .then((ps) => setPickupStatus(ps))
@@ -103,7 +111,7 @@ export const ParcelDetailPage: React.FC = () => {
   const handleDownloadPdf = async () => {
     if (!trackingNumber) return;
     try {
-      await parcelApi.downloadLabel(trackingNumber);
+      await parcelApi.downloadLabel(trackingNumber, labelFormat);
     } catch {
       alert('Error downloading PDF label');
     }
@@ -263,15 +271,26 @@ export const ParcelDetailPage: React.FC = () => {
               <span>{verifyingChain ? 'Verifying Chain...' : 'Verify Custody Chain'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={handleDownloadPdf}
-              className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-mono font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
-              style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
-            >
-              <Download className="w-4 h-4" />
-              <span>Download Label (PDF)</span>
-            </button>
+            <div className="inline-flex items-center gap-1.5">
+              <select
+                aria-label="Shipping Label Format"
+                value={labelFormat}
+                onChange={(e) => setLabelFormat(e.target.value as 'a4' | 'thermal')}
+                className="px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-mono"
+              >
+                <option value="a4">A4 PDF</option>
+                <option value="thermal">4x6 Thermal</option>
+              </select>
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-mono font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                style={{ boxShadow: 'var(--shadow-editorial-sm)' }}
+              >
+                <Download className="w-4 h-4" />
+                <span>Download Label (PDF)</span>
+              </button>
+            </div>
           </>
         }
       />
@@ -658,6 +677,35 @@ export const ParcelDetailPage: React.FC = () => {
           }}
         />
       )}
+
+      {/* Consignment Intelligence Tabs & Extended Operations Links */}
+      {intelligence && (
+        <ConsignmentIntelligenceTabs
+          intelligence={intelligence}
+          activeTab={intelTab}
+          onChangeTab={setIntelTab}
+          onVerifyChain={handleVerifyChain}
+          onDownloadLabel={handleDownloadPdf}
+          onLoadMoreTimeline={() => {
+            if (!trackingNumber) return;
+            parcelApi.getIntelligence?.(trackingNumber, { timeline_limit: 100 }).then(setIntelligence).catch(() => {});
+          }}
+        />
+      )}
+
+      <div className="rounded-2xl border bg-[var(--surface)] border-[var(--border)] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <span className="font-mono text-[var(--ink-muted)]">
+          Need rescheduling, returns, incident claims, or shipment support?
+        </span>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/returns-ndr" className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold hover:bg-slate-50">
+            Reschedule / Return
+          </Link>
+          <Link to="/support" className="px-3 py-1.5 rounded-lg bg-[#030407] text-[#D4FF24] font-semibold">
+            Support &amp; Feedback
+          </Link>
+        </div>
+      </div>
 
       {/* Custody Chain & Milestone Timeline */}
       <div

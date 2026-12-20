@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { Lock, Mail, Phone, Building2, ShieldCheck, CheckCircle2, AlertCircle, MapPin, Save } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Lock, Mail, Phone, Building2, ShieldCheck, CheckCircle2, AlertCircle, MapPin, Save, Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { authApi, customerApi } from '../api';
+import { addressBookApi } from '../api/phase20';
 import { Badge } from '../components/Badge';
 import { GpfdPolicySettingsPanel } from '../components/GpfdPolicySettingsPanel';
 import { PageHeader } from '../design-system/layouts/PageHeader';
@@ -24,6 +25,23 @@ export const ProfilePage: React.FC = () => {
   const [profileSuccess, setProfileSuccess] = useState('');
   const [profileError, setProfileError] = useState('');
   const [profileLoading, setProfileLoading] = useState(false);
+  const [addresses, setAddresses] = useState<any[]>([]);
+  const [addrForm, setAddrForm] = useState({
+    label: 'Office',
+    contact_name: user?.full_name || '',
+    contact_phone: user?.phone || '',
+    address_line: '',
+    city: 'Sivakasi',
+    district: 'Virudhunagar',
+    state: 'Tamil Nadu',
+    pincode: '626123',
+  });
+
+  useEffect(() => {
+    if (user?.role === 'CUSTOMER') {
+      addressBookApi?.list?.().then((rows) => setAddresses(rows || [])).catch(() => {});
+    }
+  }, [user?.role]);
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -269,6 +287,99 @@ export const ProfilePage: React.FC = () => {
       </div>
 
       <GpfdPolicySettingsPanel />
+
+      {user?.role === 'CUSTOMER' && (
+        <div className="bg-[var(--surface)] p-6 rounded-2xl border border-[var(--border)] shadow-xs space-y-4">
+          <div className="flex items-center gap-2">
+            <MapPin className="w-4 h-4 text-[#1558C9]" />
+            <h2 className="text-base font-bold text-[var(--ink)]">Saved Address Book</h2>
+          </div>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await addressBookApi.create(addrForm);
+                const list = await addressBookApi.list();
+                setAddresses(list || []);
+                setAddrForm((f) => ({ ...f, address_line: '' }));
+              } catch {
+                setProfileError('Failed to save address book entry.');
+              }
+            }}
+            className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs"
+          >
+            <input
+              required
+              value={addrForm.label}
+              onChange={(e) => setAddrForm({ ...addrForm, label: e.target.value })}
+              placeholder="Label (Home/Office)"
+              className="px-3 py-2 rounded-xl border border-[var(--border)]"
+            />
+            <input
+              required
+              value={addrForm.contact_name}
+              onChange={(e) => setAddrForm({ ...addrForm, contact_name: e.target.value })}
+              placeholder="Contact Name"
+              className="px-3 py-2 rounded-xl border border-[var(--border)]"
+            />
+            <input
+              required
+              value={addrForm.contact_phone}
+              onChange={(e) => setAddrForm({ ...addrForm, contact_phone: e.target.value })}
+              placeholder="Phone"
+              className="px-3 py-2 rounded-xl border border-[var(--border)]"
+            />
+            <input
+              required
+              value={addrForm.address_line}
+              onChange={(e) => setAddrForm({ ...addrForm, address_line: e.target.value })}
+              placeholder="Street & Door Address"
+              className="sm:col-span-2 px-3 py-2 rounded-xl border border-[var(--border)]"
+            />
+            <div className="flex gap-2">
+              <input
+                required
+                value={addrForm.city}
+                onChange={(e) => setAddrForm({ ...addrForm, city: e.target.value })}
+                placeholder="City"
+                className="w-1/2 px-3 py-2 rounded-xl border border-[var(--border)]"
+              />
+              <input
+                required
+                value={addrForm.pincode}
+                onChange={(e) => setAddrForm({ ...addrForm, pincode: e.target.value })}
+                placeholder="PIN"
+                className="w-1/2 px-3 py-2 rounded-xl border border-[var(--border)]"
+              />
+            </div>
+            <button
+              type="submit"
+              className="sm:col-span-3 justify-self-start px-4 py-2 rounded-xl bg-[#030407] text-[#D4FF24] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add Address
+            </button>
+          </form>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            {addresses.map((a) => (
+              <div key={a.id} className="p-3 rounded-xl border border-[var(--border)] flex justify-between items-start gap-2">
+                <div>
+                  <p className="font-bold text-[var(--ink)]">{a.label} · {a.contact_name}</p>
+                  <p className="text-[var(--ink-muted)]">{a.address_line}, {a.city} - {a.pincode}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => addressBookApi.remove(a.id).then(() => addressBookApi.list().then(setAddresses))}
+                  className="text-rose-600 hover:text-rose-800 cursor-pointer"
+                  aria-label="Delete address"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, RefreshCw, Search, ShieldAlert } from 'lucide-react';
 import { systemReliabilityApi } from '../api';
+import { incidentsApi, weightDiscrepancyApi } from '../api/phase20';
 import { useCompany } from '../contexts/CompanyContext';
 import { PageHeader } from '../components/ui/PageHeader';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -25,21 +26,29 @@ export const ExceptionsPage: React.FC = () => {
   const [resolving, setResolving] = useState<any | null>(null);
   const [resolutionNotes, setResolutionNotes] = useState('');
   const [resolveStatus, setResolveStatus] = useState<'RESOLVED' | 'INVESTIGATING' | 'DISMISSED'>('RESOLVED');
+  const [incidents, setIncidents] = useState<any[]>([]);
+  const [weightDiscs, setWeightDiscs] = useState<any[]>([]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await systemReliabilityApi.listExceptions({
-        status: filters.status || undefined,
-        severity: filters.severity || undefined,
-        search: filters.search.trim() || undefined,
-        company_id: selectedOrganizationId || undefined,
-        page: filters.page,
-        page_size: filters.page_size,
-      });
+      const [res, incList, wdList] = await Promise.all([
+        systemReliabilityApi.listExceptions({
+          status: filters.status || undefined,
+          severity: filters.severity || undefined,
+          search: filters.search.trim() || undefined,
+          company_id: selectedOrganizationId || undefined,
+          page: filters.page,
+          page_size: filters.page_size,
+        }),
+        incidentsApi?.list?.().catch(() => []),
+        weightDiscrepancyApi?.list?.().catch(() => []),
+      ]);
       setItems(res.exceptions || []);
       setTotal(Number(res.total || 0));
+      setIncidents(incList || []);
+      setWeightDiscs(wdList || []);
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Failed to load operational exceptions.');
     } finally {
@@ -246,6 +255,52 @@ export const ExceptionsPage: React.FC = () => {
           >
             Next
           </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2.5">
+          <h2 className="text-sm font-bold text-slate-900">Lost &amp; Damaged Parcel Incidents ({incidents.length})</h2>
+          {incidents.length === 0 ? (
+            <p className="text-slate-500">No shipment loss/damage incidents logged.</p>
+          ) : (
+            incidents.slice(0, 8).map((inc) => (
+              <div key={inc.incident_code} className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex justify-between gap-2">
+                <div>
+                  <p className="font-mono font-bold text-slate-900">{inc.incident_code} · {inc.tracking_number} ({inc.category})</p>
+                  <p className="text-slate-600">{inc.description}</p>
+                </div>
+                <span className="font-semibold text-[#1558C9]">{inc.status}</span>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2.5">
+          <h2 className="text-sm font-bold text-slate-900">Weight Discrepancies ({weightDiscs.length})</h2>
+          {weightDiscs.length === 0 ? (
+            <p className="text-slate-500">No weight discrepancy adjustments recorded.</p>
+          ) : (
+            weightDiscs.slice(0, 8).map((wd) => (
+              <div key={wd.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex justify-between items-center gap-2">
+                <div>
+                  <p className="font-mono font-bold text-slate-900">
+                    {wd.tracking_number} · {wd.declared_weight_kg}kg → {wd.measured_weight_kg}kg (+₹{wd.additional_charge_inr})
+                  </p>
+                  <p className="text-slate-600">Status: {wd.status}</p>
+                </div>
+                {wd.status === 'DETECTED' || wd.status === 'DISPUTED' ? (
+                  <button
+                    type="button"
+                    onClick={() => weightDiscrepancyApi.review(wd.id, 'APPROVE').then(loadData)}
+                    className="px-2.5 py-1 rounded bg-[#1558C9] text-white font-semibold cursor-pointer"
+                  >
+                    Approve Adj
+                  </button>
+                ) : null}
+              </div>
+            ))
+          )}
         </div>
       </div>
 

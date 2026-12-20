@@ -198,7 +198,7 @@ export const ReportsInsightsPage: React.FC = () => {
     fetchTabData(tab, params);
   };
 
-  const handleExport = async (format: 'CSV' | 'PDF') => {
+  const handleExport = async (format: 'CSV' | 'PDF' | 'EXCEL') => {
     const reportMap: Record<ReportTab, string> = {
       OVERVIEW: 'OVERVIEW',
       SHIPMENTS: 'SHIPMENTS',
@@ -289,6 +289,14 @@ export const ReportsInsightsPage: React.FC = () => {
                 >
                   <Download className="w-3.5 h-3.5" />
                   Export CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExport('EXCEL')}
+                  className="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Export Excel
                 </button>
                 <button
                   type="button"

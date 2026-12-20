@@ -68,14 +68,14 @@ export const parcelApi = {
     const res = await api.post<Parcel>(`/parcels/${encodeURIComponent(trackingNumber)}/review`, data);
     return res.data;
   },
-  downloadLabel: async (trackingNumber: string) => {
-    const res = await api.get(`/parcels/${trackingNumber}/label`, {
+  downloadLabel: async (trackingNumber: string, format: 'a4' | 'thermal' | 'letter' = 'a4') => {
+    const res = await api.get(`/parcels/${trackingNumber}/label?format=${format}`, {
       responseType: 'blob',
     });
     const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `shipping_label_${trackingNumber}.pdf`);
+    link.setAttribute('download', `shipping_label_${trackingNumber}_${format}.pdf`);
     document.body.appendChild(link);
     link.click();
     link.remove();

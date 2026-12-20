@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import {
   ArrowRight,
   Building2,
@@ -24,6 +24,7 @@ import {
   serviceAreaApi,
 } from '../api';
 import { regionsApi } from '../api/regions';
+import { addressBookApi } from '../api/phase20';
 import { AlternativeRouteResult, Branch } from '../types';
 import { PageHeader } from '../design-system/layouts/PageHeader';
 import { TamilNaduMap } from '../components/TamilNaduMap';
@@ -53,6 +54,7 @@ export const BookParcelPage: React.FC = () => {
   const [recLoading, setRecLoading] = useState(false);
   const [recError, setRecError] = useState<string | null>(null);
   const [selectedRecOrgId, setSelectedRecOrgId] = useState<number | null>(null);
+  const [savedAddresses, setSavedAddresses] = useState<any[]>([]);
 
   const [formData, setFormData] = useState({
     origin_branch_id: '',
@@ -97,6 +99,7 @@ export const BookParcelPage: React.FC = () => {
             : geographyApi?.getTamilNaduBoundary?.().catch(() => null),
           regionsApi?.getActive ? regionsApi.getActive().catch(() => null) : Promise.resolve(null),
         ]);
+        addressBookApi?.list?.().then((rows) => setSavedAddresses(rows || [])).catch(() => {});
         setBranches(branchRes);
         setDistricts(distRes.districts || []);
         setBoundaryGeoJson(boundaryRes);
@@ -739,6 +742,39 @@ export const BookParcelPage: React.FC = () => {
                   <Search className="w-3 h-3" /> Locate Address
                 </button>
               </div>
+              {savedAddresses.length > 0 && (
+                <div className="flex items-center justify-between gap-2">
+                  <select
+                    aria-label="Fill sender from address book"
+                    defaultValue=""
+                    onChange={(e) => {
+                      const picked = savedAddresses.find((a) => String(a.id) === e.target.value);
+                      if (!picked) return;
+                      setFormData((prev) => ({
+                        ...prev,
+                        sender_name: picked.contact_name || prev.sender_name,
+                        sender_phone: picked.contact_phone || prev.sender_phone,
+                        sender_address: picked.address_line || prev.sender_address,
+                        sender_city: picked.city || prev.sender_city,
+                        sender_district: picked.district || prev.sender_district,
+                        sender_state: picked.state || prev.sender_state,
+                        sender_pincode: picked.pincode || prev.sender_pincode,
+                      }));
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-mono"
+                  >
+                    <option value="">Fill from Address Book...</option>
+                    {savedAddresses.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label} — {a.contact_name} ({a.city})
+                      </option>
+                    ))}
+                  </select>
+                  <Link to="/bulk-booking" className="text-[11px] font-mono text-[#1558C9] hover:underline whitespace-nowrap">
+                    Bulk CSV
+                  </Link>
+                </div>
+              )}
               <input
                 type="text"
                 name="sender_name"

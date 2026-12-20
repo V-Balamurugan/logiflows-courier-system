@@ -87,6 +87,24 @@ const RouteHistoryPage = lazy(() =>
 const ReportsInsightsPage = lazy(() =>
   import('../pages/ReportsInsightsPage').then((m) => ({ default: m.ReportsInsightsPage })),
 );
+const ControlTowerPage = lazy(() =>
+  import('../pages/ControlTowerPage').then((m) => ({ default: m.ControlTowerPage })),
+);
+const WarehouseOperationsPage = lazy(() =>
+  import('../pages/WarehouseOperationsPage').then((m) => ({ default: m.WarehouseOperationsPage })),
+);
+const ReturnsAndNdrPage = lazy(() =>
+  import('../pages/ReturnsAndNdrPage').then((m) => ({ default: m.ReturnsAndNdrPage })),
+);
+const SupportCenterPage = lazy(() =>
+  import('../pages/SupportCenterPage').then((m) => ({ default: m.SupportCenterPage })),
+);
+const WorkforceFleetSlaPage = lazy(() =>
+  import('../pages/WorkforceFleetSlaPage').then((m) => ({ default: m.WorkforceFleetSlaPage })),
+);
+const BulkBookingPage = lazy(() =>
+  import('../pages/BulkBookingPage').then((m) => ({ default: m.BulkBookingPage })),
+);
 const UsersAccessPage = lazy(() =>
   import('../pages/UsersAccessPage').then((m) => ({ default: m.UsersAccessPage })),
 );
@@ -151,12 +169,15 @@ export const AppRoutes: React.FC = () => {
             <Route path="/parcels/:trackingNumber" element={<ParcelDetailPage />} />
             <Route path="/billing-intelligence" element={<BillingAndIntelligencePage />} />
             <Route path="/finance" element={<BillingAndIntelligencePage />} />
+            <Route path="/returns-ndr" element={<ReturnsAndNdrPage />} />
+            <Route path="/support" element={<SupportCenterPage />} />
 
             {/* Booking routes: Admins, Branch Managers, Customers */}
             <Route
               element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'CUSTOMER']} />}
             >
               <Route path="/book-parcel" element={<BookParcelPage />} />
+              <Route path="/bulk-booking" element={<BulkBookingPage />} />
             </Route>
 
             {/* Operational routes: Admins, Branch Managers, Delivery Agents */}
@@ -173,12 +194,15 @@ export const AppRoutes: React.FC = () => {
               <Route path="/routes" element={<RoutesPage />} />
               <Route path="/linehaul" element={<LinehaulPage />} />
               <Route path="/qr-scanner" element={<QRScannerPage />} />
+              <Route path="/workforce-fleet" element={<WorkforceFleetSlaPage />} />
             </Route>
 
             {/* Management routes: Super Admin, Org Admin, Branch Manager */}
             <Route
               element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER']} />}
             >
+              <Route path="/control-tower" element={<ControlTowerPage />} />
+              <Route path="/warehouse" element={<WarehouseOperationsPage />} />
               <Route path="/route-planner" element={<RoutePlannerPage />} />
               <Route path="/logistics-companies" element={<LogisticsCompaniesPage />} />
               <Route path="/branch-organizations" element={<BranchOrganizationsPage />} />

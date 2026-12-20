@@ -29,6 +29,10 @@ import {
   Bell,
   AlertTriangle,
   Activity,
+  RotateCcw,
+  MessageSquare,
+  Wrench,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { Badge } from './Badge';
@@ -82,9 +86,21 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
           roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT', 'CUSTOMER'],
         },
         {
+          label: 'Control Tower',
+          path: '/control-tower',
+          icon: Activity,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+        },
+        {
           label: 'Book Shipment',
           path: '/book-parcel',
           icon: Package,
+          roles: ['CUSTOMER', 'BRANCH_MANAGER', 'ORG_ADMIN', 'SUPER_ADMIN'],
+        },
+        {
+          label: 'Bulk Booking',
+          path: '/bulk-booking',
+          icon: FileSpreadsheet,
           roles: ['CUSTOMER', 'BRANCH_MANAGER', 'ORG_ADMIN', 'SUPER_ADMIN'],
         },
         {
@@ -190,6 +206,24 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
           roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT'],
         },
         {
+          label: 'Warehouse Inventory',
+          path: '/warehouse',
+          icon: Warehouse,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+        },
+        {
+          label: 'NDR & Returns',
+          path: '/returns-ndr',
+          icon: RotateCcw,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT', 'CUSTOMER'],
+        },
+        {
+          label: 'Workforce, Fleet & SLA',
+          path: '/workforce-fleet',
+          icon: Wrench,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT'],
+        },
+        {
           label: 'TN Corridor Network',
           path: '/tn-logistics',
           icon: Network,
@@ -230,6 +264,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
           path: '/exceptions',
           icon: AlertTriangle,
           roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
+        },
+        {
+          label: 'Support & Feedback',
+          path: '/support',
+          icon: MessageSquare,
+          roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER', 'DELIVERY_AGENT', 'CUSTOMER'],
         },
       ],
     },

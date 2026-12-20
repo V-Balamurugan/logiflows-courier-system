@@ -117,6 +117,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = useCallback(() => {
     localStorage.removeItem('logiflows_token');
     localStorage.removeItem('logiflows_refresh_token');
+    localStorage.removeItem('logiflows_offline_pending_ops_v1');
     setSelectedOrgHeaderStorage(null);
     applyUserSessionState(null);
     setToken(null);
