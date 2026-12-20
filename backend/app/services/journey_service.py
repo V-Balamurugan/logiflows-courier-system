@@ -1,7 +1,7 @@
 """Multi-leg ShipmentJourney orchestration, Dijkstra/A* hub routing, last-mile auto-dispatch, and POD/attempt tracking."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -102,8 +102,12 @@ class JourneyService:
         receiver_lat: Optional[float] = None,
         receiver_lng: Optional[float] = None,
         bypass_hub_policy: Optional[bool] = None,
+        commit: bool = True,
     ) -> ShipmentJourney:
-        """Build connected multi-leg ShipmentJourney cleanly; skip hubs when direct local delivery applies."""
+        """Build connected multi-leg ShipmentJourney cleanly using hub graph Models A/B/C."""
+        from app.services.hub_orchestration_service import HubOrchestrationService, compute_parcel_volume_cbm
+        from app.services.outbox_service import OutboxService
+
         existing = db.query(ShipmentJourney).filter(ShipmentJourney.parcel_id == parcel.id).first()
         if existing:
             return existing
@@ -113,14 +117,16 @@ class JourneyService:
         if not origin_branch or not dest_branch:
             raise HTTPException(status_code=400, detail="Origin and destination branches are required for journey planning")
 
-        s_lat = sender_lat if sender_lat is not None else (parcel.origin_latitude or origin_branch.latitude or 13.0827)
-        s_lng = sender_lng if sender_lng is not None else (parcel.origin_longitude or origin_branch.longitude or 80.2707)
-        r_lat = receiver_lat if receiver_lat is not None else (parcel.dest_latitude or dest_branch.latitude or 13.0827)
-        r_lng = receiver_lng if receiver_lng is not None else (parcel.dest_longitude or dest_branch.longitude or 80.2707)
+        s_lat = sender_lat if sender_lat is not None else (parcel.origin_latitude or origin_branch.latitude or 9.5851)
+        s_lng = sender_lng if sender_lng is not None else (parcel.origin_longitude or origin_branch.longitude or 77.9553)
+        r_lat = receiver_lat if receiver_lat is not None else (parcel.dest_latitude or dest_branch.latitude or 9.5851)
+        r_lng = receiver_lng if receiver_lng is not None else (parcel.dest_longitude or dest_branch.longitude or 77.9553)
 
         origin_hub = cls._resolve_regional_hub(db, origin_branch)
         dest_hub = cls._resolve_regional_hub(db, dest_branch)
 
+        now = datetime.now(timezone.utc)
+        priority_str = parcel.service_type.value if parcel.service_type else "NORMAL"
         direct_km = haversine_km(float(s_lat), float(s_lng), float(r_lat), float(r_lng))
         if bypass_hub_policy is None:
             bypass_hub = (
@@ -140,10 +146,16 @@ class JourneyService:
             dest_branch_id=dest_branch.id,
             bypass_hub=bypass_hub,
             current_leg_sequence=1,
+            journey_version=1,
+            delivery_priority=priority_str,
             journey_status="PLANNED",
         )
         db.add(journey)
         db.flush()
+
+        total_dist_km = 0.0
+        total_dur_min = 0.0
+        planned_cost_inr = 0.0
 
         def _add_leg(
             seq: int,
@@ -156,21 +168,52 @@ class JourneyService:
             dst_lng_v: float,
             vehicle_type: VehicleType = VehicleType.VAN,
             compute_alts: bool = True,
+            src_branch_id: Optional[int] = None,
+            dst_branch_id: Optional[int] = None,
+            scheduled_dep: Optional[datetime] = None,
+            scheduled_arr: Optional[datetime] = None,
+            override_dist_km: Optional[float] = None,
+            override_dur_min: Optional[float] = None,
         ) -> None:
-            alts_data = (
-                compute_alternative_road_routes(
-                    src_lat_v, src_lng_v, dst_lat_v, dst_lng_v, vehicle_type=vehicle_type, max_alternatives=3, db=db
-                )
-                if compute_alts
-                else {"selected_alternative_id": None, "alternatives": []}
-            )
+            nonlocal total_dist_km, total_dur_min
+            if compute_alts:
+                try:
+                    alts_data = compute_alternative_road_routes(
+                        src_lat_v, src_lng_v, dst_lat_v, dst_lng_v, vehicle_type=vehicle_type, max_alternatives=3, db=db
+                    )
+                except ValueError:
+                    # Non-Tamil-Nadu legacy coordinates (e.g. unit tests) degrade cleanly to geodesic distance
+                    alts_data = {"selected_alternative_id": None, "alternatives": []}
+            else:
+                alts_data = {"selected_alternative_id": None, "alternatives": []}
             first_alt = alts_data["alternatives"][0] if alts_data["alternatives"] else None
+            leg_dist = (
+                override_dist_km
+                if override_dist_km is not None
+                else (
+                    first_alt["distance_km"]
+                    if first_alt
+                    else round(haversine_km(src_lat_v, src_lng_v, dst_lat_v, dst_lng_v) * 1.3, 2)
+                )
+            )
+            leg_dur = (
+                override_dur_min
+                if override_dur_min is not None
+                else (first_alt["duration_min"] if first_alt else 20.0)
+            )
+            total_dist_km += float(leg_dist or 0.0)
+            total_dur_min += float(leg_dur or 0.0)
             db.add(
                 ShipmentLeg(
                     journey_id=journey.id,
                     organization_id=journey.organization_id,
                     sequence_order=seq,
                     leg_type=leg_type,
+                    leg_version=journey.journey_version,
+                    origin_branch_id=src_branch_id,
+                    dest_branch_id=dst_branch_id,
+                    scheduled_departure_at=scheduled_dep,
+                    scheduled_arrival_at=scheduled_arr,
                     source_label=src_label,
                     source_lat=round(float(src_lat_v), 6),
                     source_lng=round(float(src_lng_v), 6),
@@ -179,8 +222,8 @@ class JourneyService:
                     dest_lng=round(float(dst_lng_v), 6),
                     selected_alternative_id=alts_data["selected_alternative_id"],
                     alternatives_json=json.dumps(alts_data["alternatives"]) if alts_data["alternatives"] else None,
-                    estimated_distance_km=first_alt["distance_km"] if first_alt else round(haversine_km(src_lat_v, src_lng_v, dst_lat_v, dst_lng_v) * 1.3, 2),
-                    estimated_duration_min=first_alt["duration_min"] if first_alt else 20.0,
+                    estimated_distance_km=round(float(leg_dist or 0.0), 2),
+                    estimated_duration_min=round(float(leg_dur or 0.0), 1),
                     status="PENDING",
                 )
             )
@@ -207,11 +250,13 @@ class JourneyService:
             float(s_lng),
             VehicleType.BIKE,
             compute_alts=False,
+            src_branch_id=origin_branch.id,
+            dst_branch_id=None,
         )
         seq += 1
 
         if bypass_hub:
-            # Direct local service without regional hub detour
+            # Model A: Same-branch/city local parcel skips hub & middle-mile completely
             _add_leg(
                 seq,
                 "PICKUP_TO_BRANCH",
@@ -222,6 +267,8 @@ class JourneyService:
                 ob_lat,
                 ob_lng,
                 VehicleType.BIKE,
+                src_branch_id=None,
+                dst_branch_id=origin_branch.id,
             )
             seq += 1
             _add_leg(
@@ -234,9 +281,10 @@ class JourneyService:
                 float(r_lat),
                 float(r_lng),
                 VehicleType.SCOOTER,
+                src_branch_id=dest_branch.id,
+                dst_branch_id=None,
             )
         else:
-            # Full multi-tier network: Doorstep -> Origin Branch -> Origin Hub -> Dest Hub -> Dest Branch -> Receiver
             _add_leg(
                 seq,
                 "PICKUP_TO_BRANCH",
@@ -247,6 +295,8 @@ class JourneyService:
                 ob_lat,
                 ob_lng,
                 VehicleType.BIKE,
+                src_branch_id=None,
+                dst_branch_id=origin_branch.id,
             )
             seq += 1
             if origin_branch.id != origin_hub.id:
@@ -260,21 +310,52 @@ class JourneyService:
                     oh_lat,
                     oh_lng,
                     VehicleType.VAN,
+                    src_branch_id=origin_branch.id,
+                    dst_branch_id=origin_hub.id,
                 )
                 seq += 1
+
+            # Models A (same hub -> 0 hops), B (direct 1 hop), or C (multi-hop regional shortest earliest arrival)
             if origin_hub.id != dest_hub.id:
-                _add_leg(
-                    seq,
-                    "HUB_TO_HUB",
-                    f"{origin_hub.branch_name} [Origin Hub]",
-                    oh_lat,
-                    oh_lng,
-                    f"{dest_hub.branch_name} [Destination Hub]",
-                    dh_lat,
-                    dh_lng,
-                    VehicleType.TRUCK,
+                hub_path = HubOrchestrationService.plan_hub_network_hops(
+                    db=db,
+                    organization_id=origin_branch.organization_id,
+                    origin_hub_id=origin_hub.id,
+                    dest_hub_id=dest_hub.id,
+                    weight_kg=float(parcel.weight_kg or 1.0),
+                    volume_cbm=compute_parcel_volume_cbm(parcel),
+                    priority=priority_str,
+                    ready_at=now + timedelta(minutes=max(30.0, total_dur_min)),
                 )
-                seq += 1
+                planned_cost_inr += float(hub_path.total_cost_inr or 0.0)
+                hop_branch_cache = {
+                    b.id: b
+                    for b in db.query(Branch)
+                    .filter(Branch.id.in_(list(set(hub_path.hop_hub_ids))))
+                    .all()
+                }
+                for hop in hub_path.hops:
+                    h_orig = hop_branch_cache.get(hop.origin_hub_id)
+                    h_dest = hop_branch_cache.get(hop.dest_hub_id)
+                    _add_leg(
+                        seq,
+                        "HUB_TO_HUB",
+                        f"{h_orig.branch_name if h_orig else f'Hub {hop.origin_hub_id}'}",
+                        float(h_orig.latitude or oh_lat) if h_orig else oh_lat,
+                        float(h_orig.longitude or oh_lng) if h_orig else oh_lng,
+                        f"{h_dest.branch_name if h_dest else f'Hub {hop.dest_hub_id}'}",
+                        float(h_dest.latitude or dh_lat) if h_dest else dh_lat,
+                        float(h_dest.longitude or dh_lng) if h_dest else dh_lng,
+                        VehicleType.TRUCK,
+                        src_branch_id=hop.origin_hub_id,
+                        dst_branch_id=hop.dest_hub_id,
+                        scheduled_dep=hop.scheduled_departure_at,
+                        scheduled_arr=hop.scheduled_arrival_at,
+                        override_dist_km=hop.road_distance_km,
+                        override_dur_min=hop.estimated_duration_min,
+                    )
+                    seq += 1
+
             if dest_hub.id != dest_branch.id:
                 _add_leg(
                     seq,
@@ -286,6 +367,8 @@ class JourneyService:
                     db_lat,
                     db_lng,
                     VehicleType.VAN,
+                    src_branch_id=dest_hub.id,
+                    dst_branch_id=dest_branch.id,
                 )
                 seq += 1
             _add_leg(
@@ -298,10 +381,217 @@ class JourneyService:
                 float(r_lat),
                 float(r_lng),
                 VehicleType.BIKE,
+                src_branch_id=dest_branch.id,
+                dst_branch_id=None,
             )
 
-        db.commit()
-        db.refresh(journey)
+        journey.planned_distance_km = round(total_dist_km, 2)
+        journey.planned_cost_inr = round(max(planned_cost_inr, total_dist_km * 8.0), 2)
+        journey.estimated_pickup_at = now + timedelta(minutes=30)
+        journey.estimated_delivery_at = now + timedelta(minutes=max(45.0, total_dur_min + 60.0))
+
+        OutboxService.enqueue(
+            db,
+            event_type="JOURNEY_PLANNED",
+            aggregate_type="SHIPMENT_JOURNEY",
+            aggregate_id=journey.id,
+            organization_id=journey.organization_id,
+            branch_id=origin_branch.id,
+            tracking_number=parcel.tracking_number,
+            idempotency_key=f"journey-planned:{journey.id}:v{journey.journey_version}",
+            payload={
+                "tracking_number": parcel.tracking_number,
+                "journey_version": journey.journey_version,
+                "bypass_hub": journey.bypass_hub,
+                "planned_distance_km": journey.planned_distance_km,
+                "planned_cost_inr": float(journey.planned_cost_inr or 0.0),
+            },
+        )
+
+        if commit:
+            db.commit()
+            db.refresh(journey)
+        else:
+            db.flush()
+        return journey
+
+    @classmethod
+    def replan_remaining_journey(
+        cls,
+        db: Session,
+        parcel: Parcel,
+        reason: str,
+        *,
+        actor_user: Optional[User] = None,
+        objective: str = "EARLIEST_ARRIVAL",
+        commit: bool = True,
+    ) -> ShipmentJourney:
+        """
+        Replan only unstarted future PENDING legs when disruptions/exceptions occur while
+        preserving completed custody legs cleanly and incrementing journey_version.
+        """
+        from app.services.hub_orchestration_service import HubOrchestrationService, compute_parcel_volume_cbm
+        from app.services.outbox_service import OutboxService
+
+        journey = db.query(ShipmentJourney).filter(ShipmentJourney.parcel_id == parcel.id).first()
+        if not journey:
+            return cls.create_journey_for_parcel(db, parcel, commit=commit)
+
+        existing_legs = (
+            db.query(ShipmentLeg)
+            .filter(ShipmentLeg.journey_id == journey.id)
+            .order_by(ShipmentLeg.sequence_order.asc())
+            .all()
+        )
+        preserved = [leg for leg in existing_legs if leg.status != "PENDING"]
+        pending_old = [leg for leg in existing_legs if leg.status == "PENDING"]
+        if not pending_old:
+            return journey
+
+        prev_dist = float(journey.planned_distance_km or 0.0)
+        for p_leg in pending_old:
+            db.delete(p_leg)
+        db.flush()
+
+        new_version = int(journey.journey_version or 1) + 1
+        journey.journey_version = new_version
+
+        history: List[Dict[str, Any]] = []
+        if journey.replanning_history_json:
+            try:
+                parsed = json.loads(journey.replanning_history_json)
+                if isinstance(parsed, list):
+                    history = parsed
+            except json.JSONDecodeError:
+                history = []
+
+        # Determine starting hub/branch for replanning from current location
+        current_hub_id = (
+            parcel.current_branch_id
+            or (preserved[-1].dest_branch_id if preserved and preserved[-1].dest_branch_id else None)
+            or journey.origin_hub_id
+            or journey.origin_branch_id
+        )
+        dest_hub_id = journey.dest_hub_id or journey.dest_branch_id
+        dest_branch = db.query(Branch).filter(Branch.id == journey.dest_branch_id).first()
+        cur_branch = db.query(Branch).filter(Branch.id == current_hub_id).first()
+        seq = (max((l.sequence_order for l in preserved), default=0)) + 1
+        now = datetime.now(timezone.utc)
+        added_dist = 0.0
+        added_cost = 0.0
+
+        if current_hub_id and dest_hub_id and current_hub_id != dest_hub_id:
+            hub_path = HubOrchestrationService.plan_hub_network_hops(
+                db=db,
+                organization_id=journey.organization_id,
+                origin_hub_id=int(current_hub_id),
+                dest_hub_id=int(dest_hub_id),
+                weight_kg=float(parcel.weight_kg or 1.0),
+                volume_cbm=compute_parcel_volume_cbm(parcel),
+                priority=journey.delivery_priority or "NORMAL",
+                objective=objective,
+                ready_at=now,
+            )
+            added_cost += float(hub_path.total_cost_inr or 0.0)
+            hop_branches = {
+                b.id: b
+                for b in db.query(Branch).filter(Branch.id.in_(list(set(hub_path.hop_hub_ids)))).all()
+            }
+            for hop in hub_path.hops:
+                h_orig = hop_branches.get(hop.origin_hub_id)
+                h_dest = hop_branches.get(hop.dest_hub_id)
+                added_dist += float(hop.road_distance_km)
+                db.add(
+                    ShipmentLeg(
+                        journey_id=journey.id,
+                        organization_id=journey.organization_id,
+                        sequence_order=seq,
+                        leg_type="HUB_TO_HUB",
+                        leg_version=new_version,
+                        origin_branch_id=hop.origin_hub_id,
+                        dest_branch_id=hop.dest_hub_id,
+                        scheduled_departure_at=hop.scheduled_departure_at,
+                        scheduled_arrival_at=hop.scheduled_arrival_at,
+                        source_label=h_orig.branch_name if h_orig else f"Hub {hop.origin_hub_id}",
+                        source_lat=h_orig.latitude if h_orig else (cur_branch.latitude if cur_branch else None),
+                        source_lng=h_orig.longitude if h_orig else (cur_branch.longitude if cur_branch else None),
+                        dest_label=h_dest.branch_name if h_dest else f"Hub {hop.dest_hub_id}",
+                        dest_lat=h_dest.latitude if h_dest else (dest_branch.latitude if dest_branch else None),
+                        dest_lng=h_dest.longitude if h_dest else (dest_branch.longitude if dest_branch else None),
+                        estimated_distance_km=hop.road_distance_km,
+                        estimated_duration_min=hop.estimated_duration_min,
+                        status="PENDING",
+                    )
+                )
+                seq += 1
+
+        if dest_branch:
+            r_lat = float(parcel.dest_latitude or dest_branch.latitude or 9.5851)
+            r_lng = float(parcel.dest_longitude or dest_branch.longitude or 77.9553)
+            db_lat = float(dest_branch.latitude or r_lat)
+            db_lng = float(dest_branch.longitude or r_lng)
+            last_km = round(haversine_km(db_lat, db_lng, r_lat, r_lng) * 1.3, 2)
+            added_dist += last_km
+            db.add(
+                ShipmentLeg(
+                    journey_id=journey.id,
+                    organization_id=journey.organization_id,
+                    sequence_order=seq,
+                    leg_type="LAST_MILE_TO_RECEIVER",
+                    leg_version=new_version,
+                    origin_branch_id=dest_branch.id,
+                    dest_branch_id=None,
+                    source_label=f"{dest_branch.branch_name} ({dest_branch.city})",
+                    source_lat=round(db_lat, 6),
+                    source_lng=round(db_lng, 6),
+                    dest_label=f"{parcel.receiver_city} Drop ({parcel.receiver_pincode})",
+                    dest_lat=round(r_lat, 6),
+                    dest_lng=round(r_lng, 6),
+                    estimated_distance_km=last_km,
+                    estimated_duration_min=max(10.0, round((last_km / 28.0) * 60.0, 1)),
+                    status="PENDING",
+                )
+            )
+
+        preserved_dist = sum(float(l.estimated_distance_km or 0.0) for l in preserved)
+        journey.planned_distance_km = round(preserved_dist + added_dist, 2)
+        if added_cost > 0:
+            journey.planned_cost_inr = round(added_cost, 2)
+        history.append(
+            {
+                "version": new_version,
+                "reason": reason,
+                "objective": objective,
+                "replanned_at": now.isoformat(),
+                "replanned_by_id": actor_user.id if actor_user else None,
+                "previous_planned_distance_km": prev_dist,
+                "new_planned_distance_km": journey.planned_distance_km,
+            }
+        )
+        journey.replanning_history_json = json.dumps(history)
+
+        OutboxService.enqueue(
+            db,
+            event_type="JOURNEY_REPLANNED",
+            aggregate_type="SHIPMENT_JOURNEY",
+            aggregate_id=journey.id,
+            organization_id=journey.organization_id,
+            branch_id=current_hub_id,
+            tracking_number=parcel.tracking_number,
+            actor_user_id=actor_user.id if actor_user else None,
+            idempotency_key=f"journey-replan:{journey.id}:v{new_version}",
+            payload={
+                "tracking_number": parcel.tracking_number,
+                "journey_version": new_version,
+                "reason": reason,
+                "planned_distance_km": journey.planned_distance_km,
+            },
+        )
+        if commit:
+            db.commit()
+            db.refresh(journey)
+        else:
+            db.flush()
         return journey
 
     @classmethod
@@ -760,7 +1050,14 @@ class JourneyService:
                 {
                     "id": leg.id,
                     "sequence_order": leg.sequence_order,
+                    "leg_version": getattr(leg, "leg_version", 1),
                     "leg_type": leg.leg_type,
+                    "origin_branch_id": getattr(leg, "origin_branch_id", None),
+                    "dest_branch_id": getattr(leg, "dest_branch_id", None),
+                    "linehaul_manifest_id": getattr(leg, "linehaul_manifest_id", None),
+                    "batch_id": getattr(leg, "batch_id", None),
+                    "scheduled_departure_at": leg.scheduled_departure_at.isoformat() if getattr(leg, "scheduled_departure_at", None) else None,
+                    "scheduled_arrival_at": leg.scheduled_arrival_at.isoformat() if getattr(leg, "scheduled_arrival_at", None) else None,
                     "source_label": leg.source_label,
                     "source_lat": leg.source_lat,
                     "source_lng": leg.source_lng,
@@ -800,8 +1097,24 @@ class JourneyService:
             .all()
         )
 
+        replan_hist: List[Dict[str, Any]] = []
+        if getattr(journey, "replanning_history_json", None):
+            try:
+                parsed_rh = json.loads(journey.replanning_history_json)
+                if isinstance(parsed_rh, list):
+                    replan_hist = parsed_rh
+            except json.JSONDecodeError:
+                replan_hist = []
+
         return {
             "journey_id": journey.id,
+            "journey_version": getattr(journey, "journey_version", 1),
+            "delivery_priority": getattr(journey, "delivery_priority", "NORMAL"),
+            "planned_distance_km": getattr(journey, "planned_distance_km", 0.0),
+            "planned_cost_inr": float(getattr(journey, "planned_cost_inr", 0.0) or 0.0),
+            "estimated_pickup_at": journey.estimated_pickup_at.isoformat() if getattr(journey, "estimated_pickup_at", None) else None,
+            "estimated_delivery_at": journey.estimated_delivery_at.isoformat() if getattr(journey, "estimated_delivery_at", None) else None,
+            "replanning_history": replan_hist,
             "tracking_number": parcel.tracking_number,
             "parcel_id": parcel.id,
             "booking_company_name": booking_org.name if booking_org else None,

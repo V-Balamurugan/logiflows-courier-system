@@ -34,6 +34,13 @@ export const parcelApi = {
     const res = await api.get<Parcel>(`/parcels/${trackingNumber}`);
     return res.data;
   },
+  getIntelligence: async (
+    trackingNumber: string,
+    params?: { timeline_limit?: number; timeline_offset?: number },
+  ): Promise<any> => {
+    const res = await api.get(`/parcels/${encodeURIComponent(trackingNumber)}/intelligence`, { params });
+    return res.data;
+  },
   update: async (trackingNumber: string, data: Partial<Parcel>): Promise<Parcel> => {
     const res = await api.patch<Parcel>(`/parcels/${trackingNumber}`, data);
     return res.data;
@@ -374,6 +381,9 @@ export const lifecycleApi = {
       longitude?: number;
       notes?: string;
       confirmed_acknowledgment?: boolean;
+      pickup_otp_code?: string;
+      verified_weight_kg?: number;
+      condition_notes?: string;
     },
   ) => {
     const res = await api.post(`/lifecycle/parcels/${encodeURIComponent(trackingNumber)}/confirm-pickup`, payload);

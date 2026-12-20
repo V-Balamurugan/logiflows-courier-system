@@ -316,6 +316,9 @@ class PlatformWorker:
                     db, worker_id=wid, max_jobs=20, now_utc=now, osrm_adapter=osrm_adapter
                 )
 
+        # 3b. Expire stale pending dispatch offers & trigger ready FFD hub batch reservations
+        ieloe_sweeps = cls._run_ieloe_maintenance_sweep(db, now_utc=now)
+
         ml_stats: Dict[str, Any] = {}
         if include_ml and settings.ML_ENABLED:
             from app.ml.worker import MLWorker
@@ -338,8 +341,77 @@ class PlatformWorker:
             "jobs_processed": processed,
             "jobs_failed": failed,
             "dispatch": dispatch_stats,
+            "ieloe": ieloe_sweeps,
             "ml": ml_stats,
         }
+
+    @staticmethod
+    def _run_ieloe_maintenance_sweep(db: Session, *, now_utc: datetime) -> Dict[str, int]:
+        """Idempotently expire timed-out dispatch offers for wave retry and check ready FFD batches."""
+        expired_offers = 0
+        batches_evaluated = 0
+        try:
+            from app.models.auto_dispatch import DispatchOffer, DispatchRequest
+
+            stale_offers = (
+                db.query(DispatchOffer)
+                .filter(
+                    DispatchOffer.offer_status == "PENDING",
+                    DispatchOffer.expires_at.isnot(None),
+                    DispatchOffer.expires_at < now_utc,
+                )
+                .limit(50)
+                .all()
+            )
+            touched_req_ids = set()
+            for offer in stale_offers:
+                offer.offer_status = "EXPIRED"
+                offer.closure_reason = "OFFER_TIMEOUT_WORKER"
+                offer.closed_at = now_utc
+                expired_offers += 1
+                touched_req_ids.add(offer.dispatch_request_id)
+                OutboxService.enqueue(
+                    db,
+                    event_type="DISPATCH_OFFER_EXPIRED",
+                    aggregate_type="DISPATCH_OFFER",
+                    aggregate_id=offer.id,
+                    organization_id=offer.organization_id,
+                    actor_user_id=offer.agent_user_id,
+                    idempotency_key=f"offer-exp:{offer.id}",
+                    payload={"offer_id": offer.id, "dispatch_request_id": offer.dispatch_request_id},
+                )
+            if expired_offers > 0:
+                db.flush()
+            for rid in touched_req_ids:
+                req = db.query(DispatchRequest).filter(DispatchRequest.id == rid).first()
+                if req and req.dispatch_status in {"OFFERING", "COLLECTING_RESPONSES"}:
+                    pending_left = (
+                        db.query(DispatchOffer)
+                        .filter(DispatchOffer.dispatch_request_id == rid, DispatchOffer.offer_status == "PENDING")
+                        .count()
+                    )
+                    if pending_left == 0:
+                        req.dispatch_status = "RETRY_PENDING"
+            if expired_offers > 0:
+                db.commit()
+
+            from app.models.linehaul import DispatchBatch
+            from app.services.batch_consolidation_service import BatchConsolidationService
+
+            open_batches = (
+                db.query(DispatchBatch)
+                .filter(DispatchBatch.status.in_(["OPEN", "QUEUED_NO_VEHICLE"]))
+                .limit(20)
+                .all()
+            )
+            for batch in open_batches:
+                readiness = BatchConsolidationService.evaluate_dispatch_readiness(batch)
+                if readiness["ready_for_dispatch"]:
+                    batches_evaluated += 1
+        except Exception as exc:
+            logger.warning("IELOE maintenance sweep skipped safely: %s", exc)
+            db.rollback()
+        return {"expired_offers": expired_offers, "ready_batches_detected": batches_evaluated}
 
     @classmethod
     def is_dispatch_worker_ready(cls, db: Session, *, now_utc: Optional[datetime] = None) -> bool:

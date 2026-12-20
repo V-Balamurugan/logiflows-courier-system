@@ -76,6 +76,14 @@ export const ParcelsPage: React.FC = () => {
   const loadParcels = async (q: string) => {
     setLoading(true);
     try {
+      if (user?.role === 'CUSTOMER') {
+        const data = await parcelApi.list({
+          search: q || undefined,
+        });
+        setParcels(data);
+        setTotal(data.length);
+        return;
+      }
       try {
         const res = await centralizedApi.listShipments({
           company_id: filters.company_id ? Number(filters.company_id) : undefined,

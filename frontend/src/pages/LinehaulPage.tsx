@@ -26,9 +26,10 @@ import { useAuth } from '../contexts/AuthContext';
 import { Badge } from '../components/Badge';
 import { Modal } from '../components/Modal';
 import { SortingAllocationPanel } from '../components/SortingAllocationPanel';
+import { IeloeHubBatchPanel } from '../components/IeloeHubBatchPanel';
 import { PageHeader } from '../design-system/layouts/PageHeader';
 
-type TabType = 'manifests' | 'sorting' | 'bags' | 'discrepancies';
+type TabType = 'manifests' | 'sorting' | 'hub_batches' | 'bags' | 'discrepancies';
 
 export const LinehaulPage: React.FC = () => {
   const { user } = useAuth();
@@ -457,6 +458,18 @@ export const LinehaulPage: React.FC = () => {
             </button>
             <button
               type="button"
+              onClick={() => setActiveTab('hub_batches')}
+              className={`pb-3 text-xs font-mono font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-2 ${
+                activeTab === 'hub_batches'
+                  ? 'border-[var(--accent)] text-[var(--accent)]'
+                  : 'border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <Boxes className="w-4 h-4" />
+              Hub Inventory &amp; FFD Batches
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab('bags')}
               className={`pb-3 text-xs font-mono font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-2 ${
                 activeTab === 'bags'
@@ -490,6 +503,8 @@ export const LinehaulPage: React.FC = () => {
         </div>
       ) : activeTab === 'sorting' ? (
         <SortingAllocationPanel branches={branches} onAllocated={loadData} />
+      ) : activeTab === 'hub_batches' ? (
+        <IeloeHubBatchPanel branches={branches} onRefreshLinehaul={loadData} />
       ) : activeTab === 'manifests' ? (
         <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] shadow-[1.5px_2px_0_var(--border-strong,#DDD3C5)] overflow-hidden">
           {manifests.length === 0 ? (

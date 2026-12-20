@@ -42,7 +42,8 @@ from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.services.assignment_service import AssignmentService, _lock_row
 from app.services.audit_service import record_audit_log
-from app.services.broadcaster import route_event_broadcaster
+from app.integrations.firebase_realtime import _write_rtdb
+from app.services.broadcaster import milestone_broadcaster, route_event_broadcaster
 from app.services.geography_service import point_in_tamil_nadu
 from app.services.gpfd.presence_service import AgentPresenceService, ensure_utc
 from app.services.gpfd.scoring import (
@@ -390,6 +391,14 @@ class DispatchService:
                 )
             else:
                 route_event_broadcaster.broadcast_fleet(row.organization_id, row.event_type, data)
+            tn = data.get("tracking_number")
+            if tn:
+                payload_evt = {**data, "event_type": row.event_type, "timestamp": now.isoformat()}
+                milestone_broadcaster.broadcast(str(tn), payload_evt)
+                try:
+                    _write_rtdb("update", f"/parcel_updates/{str(tn).strip().upper()}", payload_evt)
+                except Exception:
+                    pass
             row.status = "PUBLISHED"
             row.published_at = now
             count += 1
@@ -2180,4 +2189,80 @@ class DispatchService:
             "pickup_latitude": parcel.origin_latitude,
             "pickup_longitude": parcel.origin_longitude,
             "assigned_agent": active_agent,
+        }
+
+    @classmethod
+    def dispatch_last_mile_zone_batch(
+        cls,
+        db: Session,
+        actor_user: User,
+        hub_id: int,
+        *,
+        zone_key: Optional[str] = None,
+        osrm_adapter: Optional[OSRMAdapter] = None,
+        commit: bool = True,
+    ) -> Dict[str, Any]:
+        """
+        Last-mile spatial zone clustering + shared GPFD allocation:
+        Groups ready destination parcels by delivery_zone_key and queues GPFD LAST_MILE offers
+        to nearby eligible agents using the same offer/timeout/fairness engine.
+        """
+        from app.services.hub_orchestration_service import compute_delivery_zone_key
+
+        hub = db.query(Branch).filter(Branch.id == hub_id).first()
+        if not hub:
+            raise HTTPException(status_code=404, detail="Destination hub/branch not found")
+        if actor_user.role != UserRole.SUPER_ADMIN and actor_user.organization_id != hub.organization_id:
+            raise HTTPException(status_code=403, detail="Unauthorized across organizations")
+
+        ready_parcels = (
+            db.query(Parcel)
+            .filter(
+                Parcel.current_owner_organization_id == hub.organization_id,
+                Parcel.delivery_status.in_(
+                    [ParcelStatus.AT_DESTINATION_HUB, ParcelStatus.AT_DESTINATION_BRANCH, ParcelStatus.SORTED]
+                ),
+            )
+            .all()
+        )
+        # Filter parcels physically at this destination branch/hub
+        scoped = []
+        for p in ready_parcels:
+            if (p.current_branch_id or p.dest_branch_id) != hub.id:
+                continue
+            zk = p.delivery_zone_key or compute_delivery_zone_key(
+                p.receiver_city, p.receiver_pincode, p.dest_latitude, p.dest_longitude
+            )
+            p.delivery_zone_key = zk
+            if zone_key and zk != zone_key:
+                continue
+            scoped.append(p)
+
+        clusters: Dict[str, List[int]] = {}
+        enqueued_requests: List[int] = []
+        for p in scoped:
+            clusters.setdefault(p.delivery_zone_key or "DEFAULT", []).append(p.id)
+            req = cls.enqueue_for_parcel(
+                db=db,
+                parcel=p,
+                assignment_type=AssignmentType.LAST_MILE.value,
+                idempotency_key=f"parcel:{p.id}:LAST_MILE:{hub.id}",
+                commit=False,
+            )
+            enqueued_requests.append(req.id)
+
+        processed = 0
+        for req_id in enqueued_requests:
+            req_obj = db.query(DispatchRequest).filter(DispatchRequest.id == req_id).first()
+            if req_obj and req_obj.dispatch_status in {"PENDING", "SEARCHING", "RETRY_PENDING"}:
+                cls.process_dispatch_wave(db, req_obj, osrm_adapter=osrm_adapter, commit=False)
+                processed += 1
+
+        if commit:
+            db.commit()
+        return {
+            "hub_id": hub.id,
+            "clusters": {k: len(v) for k, v in clusters.items()},
+            "enqueued_count": len(enqueued_requests),
+            "waves_dispatched": processed,
         }

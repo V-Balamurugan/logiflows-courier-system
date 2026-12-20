@@ -35,11 +35,23 @@ const ROUTE_TITLES: Record<string, string> = {
   '/notifications': 'Notification Center',
   '/exceptions': 'Operational Exceptions',
   '/system-health': 'System Health & Reliability',
+  '/driver': 'Agent Operations & Navigation',
+  '/routes': 'Fleet Route Optimization',
+  '/live': 'Fleet Live Map',
+  '/tn-logistics': 'Virudhunagar & TN Corridor Network',
 };
 
 export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
   const { user } = useAuth();
-  const { activeCompany } = useCompany();
+  const {
+    activeCompany,
+    authorizedCompanies,
+    selectedOrganizationId,
+    switchCompany,
+    branches,
+    selectedBranchId,
+    switchBranch,
+  } = useCompany();
   const location = useLocation();
   const navigate = useNavigate();
   const [trackingQuery, setTrackingQuery] = useState('');
@@ -167,6 +179,42 @@ export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
               <span className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold">
                 DEMO
               </span>
+            )}
+            {user.role === 'SUPER_ADMIN' && authorizedCompanies.length > 0 && (
+              <select
+                aria-label="Active company scope"
+                value={selectedOrganizationId ?? ''}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (val) switchCompany(val);
+                }}
+                className="ml-1 px-1.5 py-0.5 rounded border border-slate-200 bg-slate-50 text-[11px] text-slate-700 max-w-[160px]"
+              >
+                <option value="">All Companies</option>
+                {authorizedCompanies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {user.role !== 'CUSTOMER' && branches.length > 1 && (
+              <select
+                aria-label="Active branch scope"
+                value={selectedBranchId}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  switchBranch(raw === 'ALL' ? 'ALL' : Number(raw));
+                }}
+                className="px-1.5 py-0.5 rounded border border-slate-200 bg-slate-50 text-[11px] text-slate-700 max-w-[160px]"
+              >
+                <option value="ALL">All Hubs &amp; Branches</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.branch_name}
+                  </option>
+                ))}
+              </select>
             )}
           </div>
         </div>

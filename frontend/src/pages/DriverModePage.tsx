@@ -16,21 +16,48 @@ import {
   X,
   Truck,
   Bike,
+  RefreshCw,
 } from 'lucide-react';
-import { routeApi } from '../api';
+import { agentOpsApi, routeApi, SupervisorOverviewFilters } from '../api';
 import { DeliveryRoute, RouteStop } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import { useCompany } from '../contexts/CompanyContext';
+import { useEventStream } from '../hooks/useEventStream';
 import { Modal } from '../components/Modal';
 import { Badge } from '../components/Badge';
 import { RapidoPickupPanel } from '../components/RapidoPickupPanel';
 import { GpfdAgentDispatchPanel } from '../components/GpfdAgentDispatchPanel';
 import { StageNextActionWorkspace } from '../components/StageNextActionWorkspace';
 import { AgentCashCodPanel } from '../components/AgentCashCodPanel';
+import { AgentPersonalOverview } from '../components/operations/AgentPersonalOverview';
+import { AgentOffersAndAssignments } from '../components/operations/AgentOffersAndAssignments';
+import { TransportDriverTripsPanel } from '../components/operations/TransportDriverTripsPanel';
+import { AgentRouteWorkspace } from '../components/operations/AgentRouteWorkspace';
+import { SupervisorOperationsView } from '../components/operations/SupervisorOperationsView';
+import { LiveOperationsMap } from '../components/operations/LiveOperationsMap';
 import { useNetworkResilience } from '../utils/offlineQueue';
 
 export const DriverModePage: React.FC = () => {
   const { user } = useAuth();
+  const { selectedOrganizationId, selectedBranchId } = useCompany();
+  const isSupervisor = Boolean(
+    user && ['BRANCH_MANAGER', 'ORG_ADMIN', 'SUPER_ADMIN'].includes(user.role),
+  );
   const { isOnline, pendingOps, syncing, flushQueue } = useNetworkResilience();
+  const [agentTab, setAgentTab] = useState<'workspace' | 'navigation' | 'trips' | 'map'>('navigation');
+  const [supervisorTab, setSupervisorTab] = useState<'overview' | 'map'>('overview');
+  const [workspaceData, setWorkspaceData] = useState<any | null>(null);
+  const [overviewData, setOverviewData] = useState<any | null>(null);
+  const [liveMapData, setLiveMapData] = useState<any | null>(null);
+  const [opsLoading, setOpsLoading] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const lastSyncMsRef = useRef<number>(0);
+  const [supFilters, setSupFilters] = useState<SupervisorOverviewFilters>({
+    page: 1,
+    page_size: 25,
+    sort_by: 'workload',
+    sort_dir: 'desc',
+  });
   const [activeRoute, setActiveRoute] = useState<DeliveryRoute | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -100,9 +127,64 @@ export const DriverModePage: React.FC = () => {
     }
   }, [user?.id]);
 
+  const loadOperationsData = useCallback(async () => {
+    if (!user) return;
+    setOpsLoading(true);
+    try {
+      const scopedOrgNum = typeof selectedOrganizationId === 'number' ? selectedOrganizationId : undefined;
+      const scopedBranchNum = typeof selectedBranchId === 'number' ? selectedBranchId : undefined;
+      const [mapRes, roleRes] = await Promise.allSettled([
+        agentOpsApi.getLiveMap({
+          organization_id: scopedOrgNum,
+          branch_id: scopedBranchNum,
+        }),
+        isSupervisor
+          ? agentOpsApi.getOverview({
+              ...supFilters,
+              organization_id: scopedOrgNum,
+              branch_id: supFilters.branch_id ?? scopedBranchNum,
+            })
+          : agentOpsApi.getWorkspace(),
+      ]);
+      if (mapRes.status === 'fulfilled') setLiveMapData(mapRes.value);
+      if (roleRes.status === 'fulfilled') {
+        if (isSupervisor) setOverviewData(roleRes.value);
+        else setWorkspaceData(roleRes.value);
+      }
+      lastSyncMsRef.current = Date.now();
+      setLastSyncedAt(new Date().toLocaleTimeString());
+    } finally {
+      setOpsLoading(false);
+    }
+  }, [user, isSupervisor, selectedOrganizationId, selectedBranchId, supFilters]);
+
   useEffect(() => {
     loadDriverRoute();
   }, [loadDriverRoute]);
+
+  useEffect(() => {
+    loadOperationsData();
+  }, [loadOperationsData]);
+
+  useEventStream('/routes/live/fleet', {
+    enabled: Boolean(user && typeof EventSource !== 'undefined'),
+    useStreamToken: true,
+    fallbackPollingIntervalMs: 25000,
+    onPollFallback: loadOperationsData,
+    onMessage: (evt) => {
+      const evtTs = evt?.timestamp ? new Date(evt.timestamp).getTime() : Date.now();
+      if (evtTs && lastSyncMsRef.current && evtTs + 1000 < lastSyncMsRef.current) return;
+      if (
+        evt.type &&
+        evt.type !== 'CONNECTED' &&
+        evt.type !== 'HEARTBEAT' &&
+        evt.type !== 'INITIAL_STATE'
+      ) {
+        void loadOperationsData();
+        if (!isSupervisor) void loadDriverRoute();
+      }
+    },
+  });
 
   useEffect(() => {
     const onOnline = () => setIsOffline(false);
@@ -399,11 +481,11 @@ export const DriverModePage: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-[var(--color-paper)] p-4 sm:p-6 space-y-5 max-w-xl mx-auto pb-24">
-      {/* Top Header Card */}
-      <div className="p-4 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-line)] shadow-card flex items-center justify-between gap-3">
+    <div className="min-h-screen bg-[var(--color-paper)] p-3 sm:p-6 space-y-5 max-w-7xl mx-auto pb-24">
+      {/* Unified Role-Aware Header Card */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-line)] shadow-card flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-[var(--color-accent)] text-white flex items-center justify-center font-bold shadow-xs">
+          <div className="w-10 h-10 rounded-full bg-[#030407] text-[#D4FF24] flex items-center justify-center font-bold shadow-xs">
             {activeRoute?.vehicle_type === 'BIKE' ? (
               <Bike className="w-5 h-5" />
             ) : (
@@ -411,28 +493,95 @@ export const DriverModePage: React.FC = () => {
             )}
           </div>
           <div>
-            <h1 className="font-heading font-semibold text-lg text-[var(--color-ink)] leading-tight">
-              Driver Operations Desk
-            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-heading font-bold text-lg text-[var(--color-ink)] leading-tight">
+                {isSupervisor ? 'Agent Operations Control Center' : 'Field Agent & Driver Workspace'}
+              </h1>
+              <Badge status={user?.role || 'DELIVERY_AGENT'} variant="role" />
+            </div>
             <p className="font-mono text-xs text-[var(--color-ink-2)] mt-0.5">
-              {user?.full_name || 'Driver'} • {activeRoute?.vehicle_number || 'Field Agent'}
+              {user?.full_name || 'Agent'}
+              {activeRoute?.vehicle_number ? ` · ${activeRoute.vehicle_number}` : ''}
+              {lastSyncedAt ? ` · Synced at ${lastSyncedAt}` : ''}
             </p>
           </div>
         </div>
 
-        <button
-          onClick={() => setGpsActive(!gpsActive)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono font-bold border transition-colors ${
-            gpsActive
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-              : 'bg-stone-100 text-stone-500 border-stone-300'
-          }`}
-          title="Toggle GPS Telemetry stream"
-        >
-          <Radio className={`w-3.5 h-3.5 ${gpsActive ? 'text-emerald-600 animate-pulse' : ''}`} />
-          {gpsActive ? 'GPS ON' : 'GPS OFF'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={opsLoading}
+            onClick={() => {
+              void loadOperationsData();
+              if (!isSupervisor) void loadDriverRoute();
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono font-semibold border border-[var(--color-line)] bg-[var(--color-paper-2)] hover:bg-slate-200 transition cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${opsLoading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+          {!isSupervisor && (
+            <button
+              type="button"
+              onClick={() => setGpsActive(!gpsActive)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono font-bold border transition-colors cursor-pointer ${
+                gpsActive
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                  : 'bg-stone-100 text-stone-500 border-stone-300'
+              }`}
+              title="Toggle GPS Telemetry stream"
+            >
+              <Radio className={`w-3.5 h-3.5 ${gpsActive ? 'text-emerald-600 animate-pulse' : ''}`} />
+              {gpsActive ? 'GPS ON' : 'GPS OFF'}
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Role-Specific Segmented Navigation */}
+      {isSupervisor ? (
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          {[
+            { id: 'overview', label: 'Operations & Agent Roster' },
+            { id: 'map', label: 'Live Fleet & Dispatch Map' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSupervisorTab(tab.id as any)}
+              className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold border transition cursor-pointer ${
+                supervisorTab === tab.id
+                  ? 'bg-[#030407] text-[#D4FF24] border-[#030407]'
+                  : 'bg-[var(--color-surface)] text-[var(--color-ink-2)] border-[var(--color-line)] hover:bg-[var(--color-paper-2)]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          {[
+            { id: 'workspace', label: 'Workspace, Offers & Pickups' },
+            { id: 'navigation', label: 'Navigation & Stop POD' },
+            { id: 'trips', label: `Linehaul Trips (${workspaceData?.transport_trips?.length ?? 0})` },
+            { id: 'map', label: 'Live Operations Map' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setAgentTab(tab.id as any)}
+              className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold border transition cursor-pointer ${
+                agentTab === tab.id
+                  ? 'bg-[#030407] text-[#D4FF24] border-[#030407]'
+                  : 'bg-[var(--color-surface)] text-[var(--color-ink-2)] border-[var(--color-line)] hover:bg-[var(--color-paper-2)]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Banners */}
       {errorMsg && (
@@ -459,115 +608,192 @@ export const DriverModePage: React.FC = () => {
         </div>
       )}
 
-      {/* GPS Status, Permission, Offline & Rerouting HUD */}
-      {isOffline && (
-        <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-medium">
-          Offline Mode: Network unreachable. GPS updates will resume once connection restores.
-        </div>
+      {isSupervisor && (
+        <>
+          {supervisorTab === 'overview' && (
+            <SupervisorOperationsView
+              overview={overviewData}
+              filters={supFilters}
+              onChangeFilters={(next) => setSupFilters(next)}
+              onRefresh={loadOperationsData}
+              selectedOrganizationId={selectedOrganizationId ?? undefined}
+            />
+          )}
+          {supervisorTab === 'map' && (
+            <LiveOperationsMap
+              mapData={liveMapData}
+              loading={opsLoading}
+              onRefresh={loadOperationsData}
+              heightClassName="h-[520px]"
+            />
+          )}
+        </>
       )}
-      {gpsWarning && (
-        <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-medium">
-          {gpsWarning}
-        </div>
+
+      {!isSupervisor && agentTab === 'workspace' && (
+        <>
+          <AgentPersonalOverview
+            workspace={workspaceData}
+            currentCoords={currentCoords}
+            onRefresh={async () => {
+              await loadOperationsData();
+              await loadDriverRoute();
+            }}
+          />
+          <AgentOffersAndAssignments
+            workspace={workspaceData}
+            currentCoords={
+              currentCoords
+                ? {
+                    latitude: currentCoords.latitude,
+                    longitude: currentCoords.longitude,
+                    accuracy: currentCoords.accuracy,
+                  }
+                : null
+            }
+            gpsWarning={gpsWarning}
+            isOffline={isOffline || !isOnline}
+            onRefresh={async () => {
+              await loadOperationsData();
+              await loadDriverRoute();
+            }}
+          />
+          {/* Keep GPFD real-time SSE + Rapido panel integrated cleanly */}
+          <GpfdAgentDispatchPanel
+            onSyncCoords={(lat, lng) =>
+              setCurrentCoords({
+                latitude: lat,
+                longitude: lng,
+                accuracy: 10,
+                speed: 0,
+                lastPing: new Date().toLocaleTimeString(),
+              })
+            }
+          />
+          <RapidoPickupPanel
+            currentCoords={currentCoords ? { latitude: currentCoords.latitude, longitude: currentCoords.longitude } : null}
+            onSyncCoords={(lat, lng) =>
+              setCurrentCoords({
+                latitude: lat,
+                longitude: lng,
+                accuracy: 12,
+                speed: 0,
+                lastPing: new Date().toLocaleTimeString(),
+              })
+            }
+          />
+        </>
       )}
-      {gpsActive && (
-        <div className="px-3 py-2 rounded-xl bg-blue-50/70 border border-blue-200 text-blue-900 text-[11px]">
-          Browser GPS active: Keep this screen unlocked and in the foreground while in transit; standard mobile browsers pause geolocation when backgrounded.
-        </div>
+
+      {!isSupervisor && agentTab === 'trips' && (
+        <TransportDriverTripsPanel
+          workspace={workspaceData}
+          currentCoords={currentCoords ? { latitude: currentCoords.latitude, longitude: currentCoords.longitude } : null}
+          onRefresh={loadOperationsData}
+        />
       )}
-      {reroutingNotice && (
-        <div className="p-3 rounded-xl bg-[#e6f1f6] border border-[#2f6f8f] text-[#231c14] text-xs font-semibold">
-          {reroutingNotice}
-        </div>
+
+      {!isSupervisor && agentTab === 'map' && (
+        <LiveOperationsMap
+          mapData={liveMapData}
+          loading={opsLoading}
+          onRefresh={loadOperationsData}
+          heightClassName="h-[500px]"
+        />
       )}
-      {currentCoords && (
-        <div className="p-3 rounded-xl bg-[var(--color-paper-2)] border border-[var(--color-line)] text-xs font-mono space-y-1 text-[var(--color-ink-2)]">
-          <div className="flex items-center justify-between">
-            <span className="flex items-center gap-1">
-              <Compass className="w-3.5 h-3.5 text-[var(--color-accent)]" />
-              {currentCoords.latitude.toFixed(4)}, {currentCoords.longitude.toFixed(4)}
-            </span>
-            <span>Speed: {currentCoords.speed ? `${currentCoords.speed.toFixed(0)} km/h` : '0 km/h'}</span>
-            <span>Last Sync: {currentCoords.lastPing}</span>
-          </div>
-          {navStats && (
-            <div className="flex items-center justify-between text-[11px] pt-1 border-t border-[var(--color-line)]">
-              <span>Remaining: {navStats.remainingKm} km ({navStats.remainingMin} min)</span>
-              <span>Accuracy: ±{Math.round(currentCoords.accuracy || 0)}m</span>
+
+      {!isSupervisor && agentTab === 'navigation' && (
+        <>
+          <AgentRouteWorkspace
+            workspace={workspaceData}
+            onRefresh={async () => {
+              await loadOperationsData();
+              await loadDriverRoute();
+            }}
+          />
+          {/* GPS Status, Permission, Offline & Rerouting HUD */}
+          {isOffline && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-medium">
+              Offline Mode: Network unreachable. GPS updates will resume once connection restores.
             </div>
           )}
-          <p className="text-[10px] font-sans text-[var(--color-ink-3)]">
-            Browser GPS tracking may pause when the screen locks, permissions are revoked, or the tab is backgrounded.
-          </p>
-        </div>
-      )}
-
-      {/* Stage-Aware Single Next Required Action Card (Pickup -> Origin Branch -> Collection -> OTP Confirmation) */}
-      <StageNextActionWorkspace
-        currentCoords={
-          currentCoords
-            ? {
-                latitude: currentCoords.latitude,
-                longitude: currentCoords.longitude,
-                accuracy: currentCoords.accuracy,
-                lastPing: currentCoords.lastPing,
-              }
-            : null
-        }
-        gpsWarning={gpsWarning}
-        isOffline={isOffline || !isOnline}
-        onTaskUpdated={loadDriverRoute}
-      />
-
-      {(!isOnline || pendingOps.length > 0) && (
-        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
-          <span>
-            {!isOnline
-              ? 'Weak/Offline Network: Custody & POD actions require server confirmation before finalization.'
-              : `${pendingOps.length} pending field operation(s) queued with idempotency protection.`}
-          </span>
-          {isOnline && pendingOps.length > 0 && (
-            <button
-              type="button"
-              disabled={syncing}
-              onClick={() => flushQueue()}
-              className="px-3 py-1.5 rounded-lg bg-[#030407] text-[#D4FF24] font-semibold cursor-pointer"
-            >
-              {syncing ? 'Reconciling...' : 'Reconcile Pending Ops'}
-            </button>
+          {gpsWarning && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-medium">
+              {gpsWarning}
+            </div>
           )}
-        </div>
+          {gpsActive && (
+            <div className="px-3 py-2 rounded-xl bg-blue-50/70 border border-blue-200 text-blue-900 text-[11px]">
+              Browser GPS active: Keep this screen unlocked and in the foreground while in transit; standard mobile browsers pause geolocation when backgrounded.
+            </div>
+          )}
+          {reroutingNotice && (
+            <div className="p-3 rounded-xl bg-[#e6f1f6] border border-[#2f6f8f] text-[#231c14] text-xs font-semibold">
+              {reroutingNotice}
+            </div>
+          )}
+          {currentCoords && (
+            <div className="p-3 rounded-xl bg-[var(--color-paper-2)] border border-[var(--color-line)] text-xs font-mono space-y-1 text-[var(--color-ink-2)]">
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1">
+                  <Compass className="w-3.5 h-3.5 text-[var(--color-accent)]" />
+                  {currentCoords.latitude.toFixed(4)}, {currentCoords.longitude.toFixed(4)}
+                </span>
+                <span>Speed: {currentCoords.speed ? `${currentCoords.speed.toFixed(0)} km/h` : '0 km/h'}</span>
+                <span>Last Sync: {currentCoords.lastPing}</span>
+              </div>
+              {navStats && (
+                <div className="flex items-center justify-between text-[11px] pt-1 border-t border-[var(--color-line)]">
+                  <span>Remaining: {navStats.remainingKm} km ({navStats.remainingMin} min)</span>
+                  <span>Accuracy: ±{Math.round(currentCoords.accuracy || 0)}m</span>
+                </div>
+              )}
+              <p className="text-[10px] font-sans text-[var(--color-ink-3)]">
+                Browser GPS tracking may pause when the screen locks, permissions are revoked, or the tab is backgrounded.
+              </p>
+            </div>
+          )}
+
+          <StageNextActionWorkspace
+            currentCoords={
+              currentCoords
+                ? {
+                    latitude: currentCoords.latitude,
+                    longitude: currentCoords.longitude,
+                    accuracy: currentCoords.accuracy,
+                    lastPing: currentCoords.lastPing,
+                  }
+                : null
+            }
+            gpsWarning={gpsWarning}
+            isOffline={isOffline || !isOnline}
+            onTaskUpdated={loadDriverRoute}
+          />
+
+          {(!isOnline || pendingOps.length > 0) && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+              <span>
+                {!isOnline
+                  ? 'Weak/Offline Network: Custody & POD actions require server confirmation before finalization.'
+                  : `${pendingOps.length} pending field operation(s) queued with idempotency protection.`}
+              </span>
+              {isOnline && pendingOps.length > 0 && (
+                <button
+                  type="button"
+                  disabled={syncing}
+                  onClick={() => flushQueue()}
+                  className="px-3 py-1.5 rounded-lg bg-[#030407] text-[#D4FF24] font-semibold cursor-pointer"
+                >
+                  {syncing ? 'Reconciling...' : 'Reconcile Pending Ops'}
+                </button>
+              )}
+            </div>
+          )}
+        </>
       )}
 
-      {/* GPFD Real-Time Auto-Dispatch Availability & Incoming Offer Queue */}
-      <GpfdAgentDispatchPanel
-        onSyncCoords={(lat, lng) =>
-          setCurrentCoords({
-            latitude: lat,
-            longitude: lng,
-            accuracy: 10,
-            speed: 0,
-            lastPing: new Date().toLocaleTimeString(),
-          })
-        }
-      />
-
-      {/* Rapido-Style First-Mile Doorstep Pickup Offers & Auto-Switch Console */}
-      <RapidoPickupPanel
-        currentCoords={currentCoords ? { latitude: currentCoords.latitude, longitude: currentCoords.longitude } : null}
-        onSyncCoords={(lat, lng) =>
-          setCurrentCoords({
-            latitude: lat,
-            longitude: lng,
-            accuracy: 12,
-            speed: 0,
-            lastPing: new Date().toLocaleTimeString(),
-          })
-        }
-      />
-
-      {/* No Active Route State */}
-      {!loading && !activeRoute && (
+      {/* No Active Route State (visible in Navigation & POD tab) */}
+      {!isSupervisor && agentTab === 'navigation' && !loading && !activeRoute && (
         <div className="p-8 text-center bg-[var(--color-surface)] border border-[var(--color-line)] rounded-2xl shadow-card">
           <Navigation className="w-10 h-10 mx-auto text-[var(--color-accent)] opacity-40 mb-2" />
           <h2 className="font-heading font-semibold text-base text-[var(--color-ink)]">
@@ -580,7 +806,7 @@ export const DriverModePage: React.FC = () => {
       )}
 
       {/* Active Route Overview */}
-      {activeRoute && (
+      {!isSupervisor && agentTab === 'navigation' && activeRoute && (
         <>
           <div className="p-4 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-line)] shadow-card space-y-3">
             <div className="flex items-start justify-between">
@@ -815,8 +1041,7 @@ export const DriverModePage: React.FC = () => {
         </>
       )}
 
-      {/* PROOF OF DELIVERY (POD) MODAL */}
-      <AgentCashCodPanel />
+      {!isSupervisor && <AgentCashCodPanel />}
 
       <Modal
         isOpen={podModalOpen}

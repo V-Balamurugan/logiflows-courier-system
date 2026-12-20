@@ -37,6 +37,8 @@ export const StageNextActionWorkspace: React.FC<StageNextActionWorkspaceProps> =
   const [linehaulTasks, setLinehaulTasks] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [qrInputMap, setQrInputMap] = useState<Record<string, string>>({});
+  const [pickupOtpMap, setPickupOtpMap] = useState<Record<string, string>>({});
+  const [pickupWeightMap, setPickupWeightMap] = useState<Record<string, string>>({});
   const [verifiedSummaryMap, setVerifiedSummaryMap] = useState<Record<string, any>>({});
   const [deliveryQrVerifiedMap, setDeliveryQrVerifiedMap] = useState<Record<string, boolean>>({});
   const [confirmSessionMap, setConfirmSessionMap] = useState<Record<string, any>>({});
@@ -427,6 +429,25 @@ export const StageNextActionWorkspace: React.FC<StageNextActionWorkspaceProps> =
                     <p className="p-2.5 rounded-lg bg-slate-100 text-slate-800 text-xs italic border border-slate-200">
                       "{task.confirmation_statement || 'I confirm that I have physically collected this parcel from the sender and accept responsibility for its transportation.'}"
                     </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        maxLength={6}
+                        value={pickupOtpMap[tn] ?? ''}
+                        onChange={(e) => setPickupOtpMap((p) => ({ ...p, [tn]: e.target.value.replace(/\D/g, '') }))}
+                        placeholder="Sender Pickup OTP (6-digit if issued)"
+                        className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono"
+                      />
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0.1"
+                        value={pickupWeightMap[tn] ?? ''}
+                        onChange={(e) => setPickupWeightMap((p) => ({ ...p, [tn]: e.target.value }))}
+                        placeholder={`Verified Weight kg (Booked: ${info.weight_kg ?? '--'} kg)`}
+                        className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono"
+                      />
+                    </div>
                     <button
                       type="button"
                       disabled={actionBusy === tn}
@@ -439,6 +460,8 @@ export const StageNextActionWorkspace: React.FC<StageNextActionWorkspaceProps> =
                               latitude: currentCoords?.latitude,
                               longitude: currentCoords?.longitude,
                               confirmed_acknowledgment: true,
+                              pickup_otp_code: pickupOtpMap[tn]?.trim() || undefined,
+                              verified_weight_kg: pickupWeightMap[tn] ? Number(pickupWeightMap[tn]) : undefined,
                             }),
                           (res) =>
                             `Pickup confirmed for ${tn}! Next Destination: ${res.next_destination?.label || res.origin_branch?.branch_name || 'Origin Branch'}.`,

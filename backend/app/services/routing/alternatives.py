@@ -139,7 +139,11 @@ def compute_alternative_road_routes(
     direct_km = haversine_km(source_lat, source_lng, dest_lat, dest_lng)
     speed_kmh = VEHICLE_SPEED_KMH.get(vehicle_type, 38.0)
     routes_out: List[Dict[str, Any]] = []
-    requested = (provider or settings.ROUTING_PROVIDER or "auto").strip().lower()
+    raw_req = (provider or "auto").strip().lower()
+    if raw_req in {"auto", "default"}:
+        requested = (settings.ROUTING_PROVIDER or ("local" if settings.ENVIRONMENT == "test" else "auto")).strip().lower()
+    else:
+        requested = raw_req
     fallback_used = False
     fallback_reason: Optional[str] = None
     data_source = "TN_CORRIDOR_GRAPH"
@@ -151,8 +155,8 @@ def compute_alternative_road_routes(
         inside_reg, outside_reg = validate_geometry_in_regions(geom, effective_allowed, db=db)
         return inside_tn, inside_reg, outside_reg
 
-    # 1. Try OSRM genuine road alternatives when provider allows
-    if requested in {"auto", "osrm"} and direct_km > 0.05:
+    # 1. Try OSRM genuine road alternatives when provider allows (or explicit mock osrm_adapter passed)
+    if (osrm_adapter is not None or requested in {"auto", "osrm"}) and direct_km > 0.05:
         adapter = osrm_adapter or OSRMAdapter()
         if adapter.circuit_breaker.can_execute():
             try:

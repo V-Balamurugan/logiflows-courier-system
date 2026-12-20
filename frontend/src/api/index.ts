@@ -7,3 +7,5 @@ export * from './routes';
 export * from './dispatch';
 export * from './platform';
 export { regionsApi } from './regions';
+export { orchestrationApi } from './orchestration';
+export * from './agentOps';

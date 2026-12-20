@@ -255,3 +255,120 @@ class TransferDiscrepancy(Base):
     reported_by = relationship("User", foreign_keys=[reported_by_id])
     resolved_by = relationship("User", foreign_keys=[resolved_by_id])
 
+
+class DispatchBatch(Base):
+    """FFD weight- and volume-constrained shipment consolidation batch at an origin/intermediate hub."""
+
+    __tablename__ = "dispatch_batches"
+    __table_args__ = (
+        Index("ix_db_org_hub_status", "organization_id", "origin_hub_id", "status"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    batch_code = Column(String(64), unique=True, index=True, nullable=False)
+    organization_id = Column(
+        Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    origin_hub_id = Column(Integer, ForeignKey("branches.id", ondelete="RESTRICT"), nullable=False, index=True)
+    next_hub_id = Column(Integer, ForeignKey("branches.id", ondelete="SET NULL"), nullable=True, index=True)
+    final_dest_hub_id = Column(Integer, ForeignKey("branches.id", ondelete="SET NULL"), nullable=True, index=True)
+    delivery_priority = Column(String(32), default="NORMAL", server_default="NORMAL", nullable=False)
+    status = Column(String(32), default="OPEN", server_default="OPEN", nullable=False, index=True)
+    total_parcel_count = Column(Integer, default=0, server_default="0", nullable=False)
+    total_weight_kg = Column(Float, default=0.0, server_default="0.0", nullable=False)
+    total_volume_cbm = Column(Float, default=0.0, server_default="0.0", nullable=False)
+    capacity_utilization_pct = Column(Float, default=0.0, server_default="0.0", nullable=False)
+    earliest_deadline_at = Column(DateTime(timezone=True), nullable=True)
+    planned_departure_at = Column(DateTime(timezone=True), nullable=True)
+    allocated_vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="SET NULL"), nullable=True, index=True)
+    allocated_driver_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    manifest_id = Column(Integer, ForeignKey("linehaul_manifests.id", ondelete="SET NULL"), nullable=True, index=True)
+    audit_notes_json = Column(Text, nullable=True)
+    version_id = Column(Integer, default=1, server_default="1", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    origin_hub = relationship("Branch", foreign_keys=[origin_hub_id])
+    next_hub = relationship("Branch", foreign_keys=[next_hub_id])
+    final_dest_hub = relationship("Branch", foreign_keys=[final_dest_hub_id])
+    allocated_vehicle = relationship("Vehicle", foreign_keys=[allocated_vehicle_id])
+    allocated_driver = relationship("User", foreign_keys=[allocated_driver_id])
+    manifest = relationship("LinehaulManifest", foreign_keys=[manifest_id])
+    items = relationship("DispatchBatchItem", back_populates="batch", cascade="all, delete-orphan")
+
+
+class DispatchBatchItem(Base):
+    """Parcel membership inside a consolidation batch preventing duplicate conflicting active batch assignment."""
+
+    __tablename__ = "dispatch_batch_items"
+    __table_args__ = (
+        UniqueConstraint("batch_id", "parcel_id", name="uq_dbi_batch_parcel"),
+        Index(
+            "uq_dbi_active_parcel",
+            "parcel_id",
+            unique=True,
+            postgresql_where=text("status IN ('ACTIVE', 'LOADED')"),
+            sqlite_where=text("status IN ('ACTIVE', 'LOADED')"),
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    batch_id = Column(Integer, ForeignKey("dispatch_batches.id", ondelete="CASCADE"), nullable=False, index=True)
+    parcel_id = Column(Integer, ForeignKey("parcels.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization_id = Column(
+        Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    weight_kg = Column(Float, default=0.0, server_default="0.0", nullable=False)
+    volume_cbm = Column(Float, default=0.0, server_default="0.0", nullable=False)
+    status = Column(String(24), default="ACTIVE", server_default="ACTIVE", nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    batch = relationship("DispatchBatch", back_populates="items")
+    parcel = relationship("Parcel")
+
+
+class VehicleCapacityReservation(Base):
+    """Atomic vehicle & driver reservation preventing double-booking and capacity overcommit."""
+
+    __tablename__ = "vehicle_capacity_reservations"
+    __table_args__ = (
+        Index(
+            "uq_vcr_active_vehicle",
+            "vehicle_id",
+            unique=True,
+            postgresql_where=text("status IN ('ACTIVE', 'IN_TRANSIT')"),
+            sqlite_where=text("status IN ('ACTIVE', 'IN_TRANSIT')"),
+        ),
+        Index(
+            "uq_vcr_active_driver",
+            "driver_id",
+            unique=True,
+            postgresql_where=text("driver_id IS NOT NULL AND status IN ('ACTIVE', 'IN_TRANSIT')"),
+            sqlite_where=text("driver_id IS NOT NULL AND status IN ('ACTIVE', 'IN_TRANSIT')"),
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    organization_id = Column(
+        Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="CASCADE"), nullable=False, index=True)
+    driver_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    batch_id = Column(Integer, ForeignKey("dispatch_batches.id", ondelete="SET NULL"), nullable=True, index=True)
+    manifest_id = Column(Integer, ForeignKey("linehaul_manifests.id", ondelete="SET NULL"), nullable=True, index=True)
+    reserved_weight_kg = Column(Float, default=0.0, server_default="0.0", nullable=False)
+    reserved_volume_cbm = Column(Float, default=0.0, server_default="0.0", nullable=False)
+    status = Column(String(24), default="ACTIVE", server_default="ACTIVE", nullable=False, index=True)
+    window_start = Column(DateTime(timezone=True), nullable=True)
+    window_end = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    released_at = Column(DateTime(timezone=True), nullable=True)
+
+    vehicle = relationship("Vehicle", foreign_keys=[vehicle_id])
+    driver = relationship("User", foreign_keys=[driver_id])
+
+

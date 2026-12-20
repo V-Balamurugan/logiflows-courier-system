@@ -19,6 +19,7 @@ from app.services.parcel_service import ParcelService
 from app.services.pricing_service import PricingEngine
 from app.services.payment_service import PaymentService
 from app.services.identity_enrichment import build_parcel_enriched_payload
+from app.services.consignment_intelligence_service import ConsignmentIntelligenceService
 from app.services.idempotency_service import IdempotencyService
 from app.dependencies.auth_deps import get_current_user, require_verified_customer_or_staff, resolve_scoped_org_id
 
@@ -115,6 +116,24 @@ def review_parcel(
     """Manually review, approve, request correction, or reject a booking and confirm branch plan."""
     parcel = ParcelService.review_parcel(db, current_user, tracking_number, req)
     return build_parcel_enriched_payload(db, parcel)
+
+
+@router.get("/{tracking_number}/intelligence")
+def get_parcel_intelligence(
+    tracking_number: str,
+    timeline_limit: int = Query(50, ge=1, le=200),
+    timeline_offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Returns comprehensive, role-scoped, stage-aware consignment intelligence."""
+    return ConsignmentIntelligenceService.get_consignment_intelligence(
+        db,
+        current_user,
+        tracking_number,
+        timeline_limit=timeline_limit,
+        timeline_offset=timeline_offset,
+    )
 
 
 @router.get("/{tracking_number}", response_model=ParcelResponse)

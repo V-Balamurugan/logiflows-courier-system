@@ -969,6 +969,9 @@ class LifecycleService:
         longitude: Optional[float] = None,
         notes: Optional[str] = None,
         confirmed_acknowledgment: bool = True,
+        pickup_otp_code: Optional[str] = None,
+        verified_weight_kg: Optional[float] = None,
+        condition_notes: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Transactionally record physical pickup confirmation, custody scan, and PICKED_UP status,
@@ -1003,6 +1006,25 @@ class LifecycleService:
             )
         else:
             raw_qr = parcel.qr_code_data or parcel.tracking_number
+
+        if pickup_otp_code or verified_weight_kg is not None or condition_notes:
+            from app.services.pickup_otp_service import PickupOtpService
+
+            if pickup_otp_code:
+                PickupOtpService.verify_pickup_otp(
+                    db,
+                    parcel,
+                    current_user,
+                    pickup_otp_code,
+                    verified_weight_kg=verified_weight_kg,
+                    condition_notes=condition_notes,
+                    commit=False,
+                )
+            else:
+                if verified_weight_kg is not None:
+                    parcel.pickup_verified_weight_kg = float(verified_weight_kg)
+                if condition_notes:
+                    parcel.pickup_condition_notes = condition_notes.strip()[:500]
 
         now = datetime.now(timezone.utc)
         scan_res = CustodyService.process_scan(
