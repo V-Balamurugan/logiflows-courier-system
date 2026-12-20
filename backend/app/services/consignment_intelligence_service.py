@@ -794,7 +794,7 @@ class ConsignmentIntelligenceService:
 
         orig_branch = parcel.origin_branch
         dest_branch = parcel.dest_branch
-        curr_branch = parcel.current_branch
+        curr_branch = db.query(Branch).filter(Branch.id == parcel.current_branch_id).first() if parcel.current_branch_id else None
         orig_hub = db.query(Branch).filter(Branch.id == parcel.origin_hub_id).first() if parcel.origin_hub_id else None
         dest_hub = db.query(Branch).filter(Branch.id == parcel.dest_hub_id).first() if parcel.dest_hub_id else None
         org_id = parcel.current_owner_organization_id or parcel.booking_organization_id or (orig_branch.organization_id if orig_branch else None)
@@ -1632,6 +1632,7 @@ class ConsignmentIntelligenceService:
             },
             "documents": {
                 "label_pdf_url": f"/api/v1/parcels/{parcel.tracking_number}/label",
+                "thermal_label_pdf_url": f"/api/v1/parcels/{parcel.tracking_number}/label?format=thermal",
                 "qr_code_available": bool(parcel.qr_code_data),
                 "invoice_available": bool(invoice is not None),
                 "invoice_number": invoice.invoice_number if invoice else None,
@@ -1640,4 +1641,105 @@ class ConsignmentIntelligenceService:
                 "signature_available": bool(pod and (pod.signature_url or pod.signature_hash)),
                 "photo_available": bool(pod and pod.photo_url),
             },
+            "phase20_extensions": cls._load_phase20_parcel_extensions(db, parcel, current_user),
+        }
+
+    @staticmethod
+    def _load_phase20_parcel_extensions(db: Session, parcel: Parcel, actor: User) -> Dict[str, Any]:
+        from app.models.customer_ops import CustomerFeedback, ReturnRequest, SupportTicket
+        from app.models.dispatch_network import DeliveryAttempt
+        from app.models.operations_extended import (
+            RescheduleRequest,
+            SLAViolation,
+            ShipmentIncident,
+            WeightDiscrepancy,
+        )
+
+        is_staff = actor.role != UserRole.CUSTOMER
+        attempts = db.query(DeliveryAttempt).filter(DeliveryAttempt.parcel_id == parcel.id).order_by(DeliveryAttempt.attempt_number.asc()).all()
+        rescheds = db.query(RescheduleRequest).filter(RescheduleRequest.parcel_id == parcel.id).order_by(RescheduleRequest.created_at.desc()).all()
+        returns = db.query(ReturnRequest).filter(ReturnRequest.parcel_id == parcel.id).order_by(ReturnRequest.created_at.desc()).all()
+        incidents = db.query(ShipmentIncident).filter(ShipmentIncident.parcel_id == parcel.id).order_by(ShipmentIncident.created_at.desc()).all()
+        wdiscs = db.query(WeightDiscrepancy).filter(WeightDiscrepancy.parcel_id == parcel.id).order_by(WeightDiscrepancy.created_at.desc()).all()
+        tickets = db.query(SupportTicket).filter(SupportTicket.parcel_id == parcel.id).order_by(SupportTicket.created_at.desc()).all()
+        sla_breaches = db.query(SLAViolation).filter(SLAViolation.parcel_id == parcel.id).order_by(SLAViolation.created_at.desc()).all()
+        fb = db.query(CustomerFeedback).filter(CustomerFeedback.parcel_id == parcel.id).first()
+        return {
+            "delivery_attempts": [
+                {
+                    "attempt_number": a.attempt_number,
+                    "status": a.status,
+                    "failure_reason": a.failure_reason,
+                    "attempted_at": _iso(a.attempted_at),
+                }
+                for a in attempts
+            ],
+            "reschedule_requests": [
+                {
+                    "id": r.id,
+                    "request_type": r.request_type,
+                    "status": r.status,
+                    "requested_date": r.requested_date.isoformat() if r.requested_date else None,
+                    "time_window": r.time_window,
+                    "reason": r.reason,
+                }
+                for r in rescheds
+            ],
+            "returns": [
+                {
+                    "return_code": ret.return_code,
+                    "return_type": ret.return_type,
+                    "status": ret.status,
+                    "reason_code": ret.reason_code,
+                }
+                for ret in returns
+            ],
+            "incidents": [
+                {
+                    "incident_code": inc.incident_code,
+                    "category": inc.category,
+                    "severity": inc.severity,
+                    "status": inc.status,
+                    "description": inc.description if is_staff else None,
+                }
+                for inc in incidents
+            ],
+            "weight_discrepancies": [
+                {
+                    "id": wd.id,
+                    "declared_weight_kg": wd.declared_weight_kg,
+                    "measured_weight_kg": wd.measured_weight_kg,
+                    "chargeable_weight_kg": wd.chargeable_weight_kg,
+                    "additional_charge_inr": float(wd.additional_charge_inr or 0),
+                    "status": wd.status,
+                }
+                for wd in wdiscs
+            ],
+            "support_tickets": [
+                {
+                    "ticket_code": t.ticket_code,
+                    "category": t.category,
+                    "priority": t.priority,
+                    "status": t.status,
+                    "subject": t.subject,
+                }
+                for t in tickets
+            ],
+            "sla_violations": [
+                {
+                    "id": v.id,
+                    "stage_name": v.stage_name,
+                    "delay_minutes": v.delay_minutes,
+                    "severity": v.severity,
+                    "status": v.status,
+                }
+                for v in sla_breaches
+            ],
+            "feedback": {
+                "delivery_rating": fb.delivery_rating,
+                "service_rating": fb.service_rating,
+                "comments": fb.comments,
+            }
+            if fb
+            else None,
         }

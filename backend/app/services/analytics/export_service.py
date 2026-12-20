@@ -23,6 +23,7 @@ from app.models.user import User
 from app.services.analytics.bi_analytics_service import BIAnalyticsService
 from app.services.analytics.kpi_registry import METRIC_VERSION
 from app.services.audit_service import record_audit_log
+from app.utils.xlsx_helper import write_xlsx_bytes
 
 MAX_EXPORT_ROWS = 5000
 
@@ -247,8 +248,11 @@ class ExportService:
         clean_filters = filters or {}
         scope = BIAnalyticsService.resolve_scope(db, actor, **clean_filters)
         fmt = export_format.strip().upper()
-        if fmt not in {"CSV", "PDF"}:
-            raise HTTPException(status_code=422, detail="Export format must be CSV or PDF.")
+        fmt = (export_format or "CSV").strip().upper()
+        if fmt == "XLSX":
+            fmt = "EXCEL"
+        if fmt not in {"CSV", "PDF", "EXCEL"}:
+            raise HTTPException(status_code=422, detail="Export format must be CSV, EXCEL, or PDF.")
 
         headers, rows, classification = cls._build_rows_for_report(db, actor, report_type, clean_filters)
         org_label = "Platform Global (LogiFlows)"
@@ -279,6 +283,13 @@ class ExportService:
             payload_b64 = None
             content_type = "text/csv; charset=utf-8"
             file_name = f"logiflows_{report_type.lower()}_{now.strftime('%Y%m%d_%H%M')}.csv"
+        elif fmt == "EXCEL":
+            safe_rows = [[sanitize_csv_cell("" if cell is None else cell) for cell in row] for row in rows]
+            xlsx_bytes = write_xlsx_bytes(headers, safe_rows, sheet_name=report_type.upper()[:31])
+            payload_text = None
+            payload_b64 = base64.b64encode(xlsx_bytes).decode("ascii")
+            content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            file_name = f"logiflows_{report_type.lower()}_{now.strftime('%Y%m%d_%H%M')}.xlsx"
         else:
             pdf_buf = io.BytesIO()
             doc = SimpleDocTemplate(pdf_buf, pagesize=A4, title=f"LogiFlows {report_type} Report")

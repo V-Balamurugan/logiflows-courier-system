@@ -1,5 +1,5 @@
-from typing import List, Optional
-from fastapi import APIRouter, Depends, Header, Query, Response, status
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, Depends, File, Header, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
@@ -20,6 +20,7 @@ from app.services.pricing_service import PricingEngine
 from app.services.payment_service import PaymentService
 from app.services.identity_enrichment import build_parcel_enriched_payload
 from app.services.consignment_intelligence_service import ConsignmentIntelligenceService
+from app.services.bulk_booking_service import BulkBookingService
 from app.services.idempotency_service import IdempotencyService
 from app.dependencies.auth_deps import get_current_user, require_verified_customer_or_staff, resolve_scoped_org_id
 
@@ -94,6 +95,85 @@ def list_parcels(
         scoped_org_id=scoped_org_id,
     )
     return [build_parcel_enriched_payload(db, p) for p in rows]
+
+
+@router.get("/bulk/template")
+def download_bulk_template(
+    format: str = Query("csv", pattern="^(csv|xlsx|excel)$"),
+    current_user: User = Depends(require_verified_customer_or_staff),
+):
+    """Downloads a validated CSV or Excel (.xlsx) bulk parcel booking template."""
+    data, media_type, fname = BulkBookingService.build_template(format)
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.post("/bulk/preview", response_model=Dict[str, Any])
+async def preview_bulk_parcels(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_verified_customer_or_staff),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
+):
+    """Validates CSV/Excel bulk parcels row-by-row and computes quotations prior to booking."""
+    raw = await file.read()
+    return BulkBookingService.preview_bulk_upload(
+        db,
+        current_user,
+        file_name=file.filename or "bulk_parcels.csv",
+        raw_bytes=raw,
+        scoped_org_id=scoped_org_id,
+    )
+
+
+@router.post("/bulk/{job_code}/commit", response_model=Dict[str, Any])
+def commit_bulk_parcels(
+    job_code: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_verified_customer_or_staff),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
+):
+    """Commits valid rows in a previewed bulk booking job cleanly without rolling back valid rows on individual row failure."""
+    return BulkBookingService.commit_bulk_job(db, current_user, job_code, scoped_org_id=scoped_org_id)
+
+
+@router.get("/bulk/jobs", response_model=List[Dict[str, Any]])
+def list_bulk_parcel_jobs(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_verified_customer_or_staff),
+    scoped_org_id: Optional[int] = Depends(resolve_scoped_org_id),
+):
+    """Lists bulk parcel import jobs scoped to the user or organization."""
+    return BulkBookingService.list_jobs(db, current_user, scoped_org_id=scoped_org_id)
+
+
+@router.get("/bulk/jobs/{job_code}", response_model=Dict[str, Any])
+def get_bulk_parcel_job(
+    job_code: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_verified_customer_or_staff),
+):
+    """Retrieves row-level results for a bulk parcel import job."""
+    return BulkBookingService.get_job_detail(db, current_user, job_code)
+
+
+@router.get("/bulk/jobs/{job_code}/labels")
+def download_bulk_job_labels(
+    job_code: str,
+    format: str = Query("a4", pattern="^(a4|thermal|letter)$"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_verified_customer_or_staff),
+):
+    """Generates a consolidated multi-page shipping label PDF for all parcels booked in a bulk job."""
+    pdf_bytes = BulkBookingService.generate_job_labels_pdf(db, current_user, job_code, label_format=format)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="bulk_labels_{job_code}_{format}.pdf"'},
+    )
 
 
 @router.get("/{tracking_number}/branch-recommendations")
@@ -186,16 +266,19 @@ def cancel_parcel(
 @router.get("/{tracking_number}/label")
 def download_label_pdf(
     tracking_number: str,
+    format: str = Query("a4", pattern="^(a4|thermal|letter)$"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Generates and downloads a printable PDF shipping label with QR code (tenant-scoped)."""
-    pdf_bytes = ParcelService.get_shipping_label_pdf(db, tracking_number, current_user=current_user)
+    """Generates and downloads a printable PDF shipping label (A4 or 4x6 Thermal) with Code128 barcode & QR."""
+    pdf_bytes = ParcelService.get_shipping_label_pdf(
+        db, tracking_number, current_user=current_user, label_format=format
+    )
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f"attachment; filename=shipping_label_{tracking_number}.pdf"
+            "Content-Disposition": f"attachment; filename=shipping_label_{tracking_number}_{format}.pdf"
         }
     )
 

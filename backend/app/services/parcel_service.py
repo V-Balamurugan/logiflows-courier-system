@@ -545,11 +545,24 @@ class ParcelService:
         return updated_parcel
 
     @staticmethod
-    def get_shipping_label_pdf(db: Session, tracking_number: str, current_user: Optional[User] = None) -> bytes:
+    def get_shipping_label_pdf(
+        db: Session,
+        tracking_number: str,
+        current_user: Optional[User] = None,
+        label_format: str = "a4",
+    ) -> bytes:
         parcel = ParcelService.get_parcel_by_tracking(db, tracking_number, current_user=current_user)
+        origin_br = db.query(Branch).filter(Branch.id == parcel.origin_branch_id).first() if parcel.origin_branch_id else None
+        dest_br = db.query(Branch).filter(Branch.id == parcel.dest_branch_id).first() if parcel.dest_branch_id else None
         parcel_dict = {
             "tracking_number": parcel.tracking_number,
             "service_type": parcel.service_type.value,
+            "origin_branch_code": origin_br.branch_code if origin_br else parcel.sender_city,
+            "dest_branch_code": dest_br.branch_code if dest_br else parcel.receiver_city,
+            "is_fragile": ("FRAGILE" in (parcel.parcel_category or "").upper() or "FRAGILE" in (parcel.special_instructions or "").upper()),
+            "handling_instructions": parcel.special_instructions,
+            "is_cod": bool(parcel.is_cod),
+            "cod_amount": float(parcel.cod_amount or 0),
             "sender_name": parcel.sender_name,
             "sender_address": parcel.sender_address,
             "sender_city": parcel.sender_city,
@@ -568,9 +581,10 @@ class ParcelService:
             "height_cm": parcel.height_cm,
             "volumetric_weight_kg": parcel.volumetric_weight_kg,
             "payment_status": parcel.payment_status.value,
-            "booking_date": str(parcel.booking_date)
+            "booking_date": str(parcel.booking_date),
+            "qr_public_payload": parcel.tracking_number,
         }
-        return generate_shipping_label_pdf(parcel_dict)
+        return generate_shipping_label_pdf(parcel_dict, label_format=label_format)
 
     @staticmethod
     def get_branch_recommendations(db: Session, current_user: User, tracking_number: str) -> dict:

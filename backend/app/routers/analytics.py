@@ -145,7 +145,7 @@ class AnalyticsExportRequest(BaseModel):
         "OVERVIEW",
         pattern="^(OVERVIEW|SHIPMENTS|BRANCHES|COMPANIES|AGENTS|DISPATCH|FLEET_ROUTES|FINANCE)$",
     )
-    export_format: str = Field("CSV", pattern="^(CSV|PDF)$")
+    export_format: str = Field("CSV", pattern="^(CSV|PDF|EXCEL|XLSX)$")
     company_id: Optional[int] = None
     branch_id: Optional[int] = None
     district: Optional[str] = None
