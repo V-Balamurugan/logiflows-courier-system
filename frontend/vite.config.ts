@@ -18,7 +18,7 @@ export default defineConfig({
         target:
           process.env.VITE_API_PROXY_TARGET ||
           process.env.VITE_API_BASE_URL ||
-          'https://logiflows-courier-system-1.onrender.com',
+          'http://127.0.0.1:8000',
         changeOrigin: true,
       },
     },

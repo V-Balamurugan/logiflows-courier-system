@@ -1,6 +1,6 @@
 import { FirebaseApp, getApp, getApps, initializeApp } from 'firebase/app';
-import { Auth, getAuth } from 'firebase/auth';
-import { Database, getDatabase } from 'firebase/database';
+import { Auth, connectAuthEmulator, getAuth } from 'firebase/auth';
+import { Database, connectDatabaseEmulator, getDatabase } from 'firebase/database';
 
 export type AuthProviderMode = 'jwt' | 'firebase' | 'hybrid';
 
@@ -12,24 +12,13 @@ export function getAuthProviderMode(): AuthProviderMode {
   return 'jwt';
 }
 
-const DEFAULT_HOSTED_API_ORIGIN = 'https://logiflows-courier-system-1.onrender.com';
-
 export function getApiBaseOrigin(): string {
   const raw = String(import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '').trim();
   if (raw) {
     return raw.replace(/\/+$/, '').replace(/\/api\/v1$/i, '');
   }
-  if (
-    typeof window !== 'undefined' &&
-    window.location?.hostname &&
-    /\.vercel\.app$/i.test(window.location.hostname)
-  ) {
-    // Use same-origin /api rewrite in frontend/vercel.json so browser requests never fail CORS
-    return '';
-  }
-  if (import.meta.env.PROD && import.meta.env.MODE !== 'test') {
-    return DEFAULT_HOSTED_API_ORIGIN;
-  }
+  // Default to same-origin relative `/api/v1` so localhost Vite proxy, Docker Nginx,
+  // and Vercel rewrites all work without hardcoding external cloud URLs.
   return '';
 }
 
@@ -66,6 +55,8 @@ export function isFirebaseConfigured(): boolean {
 }
 
 let cachedApp: FirebaseApp | null = null;
+let authEmulatorConnected = false;
+let dbEmulatorConnected = false;
 
 export function getFirebaseClientApp(): FirebaseApp | null {
   if (!isFirebaseConfigured()) return null;
@@ -76,13 +67,29 @@ export function getFirebaseClientApp(): FirebaseApp | null {
 
 export function getFirebaseAuth(): Auth | null {
   const app = getFirebaseClientApp();
-  return app ? getAuth(app) : null;
+  if (!app) return null;
+  const auth = getAuth(app);
+  const emuHost = String(import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_HOST || '').trim();
+  if (emuHost && !authEmulatorConnected) {
+    const url = /^https?:\/\//i.test(emuHost) ? emuHost : `http://${emuHost}`;
+    connectAuthEmulator(auth, url, { disableWarnings: true });
+    authEmulatorConnected = true;
+  }
+  return auth;
 }
 
 export function getFirebaseRealtimeDb(): Database | null {
   const app = getFirebaseClientApp();
   if (!app || !firebaseConfig.databaseURL) return null;
-  return getDatabase(app);
+  const db = getDatabase(app);
+  const dbEmuHost = String(import.meta.env.VITE_FIREBASE_DATABASE_EMULATOR_HOST || '').trim();
+  if (dbEmuHost && !dbEmulatorConnected) {
+    const [host, portStr] = dbEmuHost.replace(/^https?:\/\//i, '').split(':');
+    const port = Number(portStr) || 9000;
+    connectDatabaseEmulator(db, host || '127.0.0.1', port);
+    dbEmulatorConnected = true;
+  }
+  return db;
 }
 
 export function getFirebaseVapidKey(): string {

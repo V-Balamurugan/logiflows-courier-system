@@ -9,6 +9,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-logiflows_db}
     expose:
       - "5432"
+    ports:
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata_dev:/var/lib/postgresql/data
     networks:
@@ -74,13 +76,14 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
+        VITE_API_BASE_URL: ""
+        VITE_AUTH_PROVIDER: "hybrid"
         VITE_ENABLE_DEMO_CREDENTIALS: "true"
         VITE_ENABLE_DEMO_FEATURES: "true"
     container_name: logiflows_frontend_dev
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:80"
-      - "127.0.0.1:5173:80"
     depends_on:
       backend:
         condition: service_healthy

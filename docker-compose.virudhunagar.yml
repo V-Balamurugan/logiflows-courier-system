@@ -11,6 +11,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-logiflows_virudhunagar}
     expose:
       - "5432"
+    ports:
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata_virudhunagar:/var/lib/postgresql/data
     networks:
@@ -27,6 +29,8 @@ services:
     restart: unless-stopped
     expose:
       - "6379"
+    ports:
+      - "127.0.0.1:6379:6379"
     networks:
       - vnr-internal-net
     healthcheck:
@@ -81,8 +85,14 @@ services:
       - AUTO_PICKUP_ASSIGNMENT_ENABLED=false
       - AUTO_LAST_MILE_ASSIGNMENT_ENABLED=false
       - PAYMENT_SANDBOX_ENABLED=true
-      - ROUTING_PROVIDER=osrm
-      - OSRM_BASE_URL=https://router.project-osrm.org
+      - ENABLE_DOCS=true
+      - EXPOSE_API_DOCS=true
+      - ROUTING_PROVIDER=${ROUTING_PROVIDER:-local}
+      - OSRM_BASE_URL=${OSRM_BASE_URL:-https://router.project-osrm.org}
+      - FIREBASE_ENABLED=${FIREBASE_ENABLED:-false}
+      - FIREBASE_AUTH_EMULATOR_HOST=${FIREBASE_AUTH_EMULATOR_HOST:-}
+      - FIREBASE_DATABASE_EMULATOR_HOST=${FIREBASE_DATABASE_EMULATOR_HOST:-}
+      - NOTIFICATION_MOCK_IN_NONPROD=true
       - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-logiflows_dev}:${POSTGRES_PASSWORD:-logiflows_dev_local_only}@postgres-virudhunagar:5432/${POSTGRES_DB:-logiflows_virudhunagar}
       - REDIS_URL=redis://redis-virudhunagar:6379/0
       - SECRET_KEY=${SECRET_KEY:-virudhunagar-prototype-dev-secret-key-replace-before-staging-32ch}
@@ -132,18 +142,32 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        VITE_DEPLOYMENT_PROFILE: "virudhunagar_prototype"
-        VITE_ACTIVE_DISTRICTS: "VIRUDHUNAGAR"
+        VITE_API_BASE_URL: ""
+        VITE_AUTH_PROVIDER: "hybrid"
         VITE_ENABLE_DEMO_CREDENTIALS: "true"
         VITE_ENABLE_DEMO_FEATURES: "true"
     container_name: logiflows_frontend_virudhunagar
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:80"
-      - "127.0.0.1:5173:80"
     depends_on:
       backend:
         condition: service_healthy
+    networks:
+      - vnr-public-net
+
+  firebase-emulator:
+    image: andreysenov/firebase-tools:latest
+    profiles: ["firebase"]
+    container_name: logiflows_firebase_emulator
+    working_dir: /workspace
+    volumes:
+      - ./firebase.json:/workspace/firebase.json:ro
+    command: ["firebase", "emulators:start", "--only", "auth,database", "--project", "demo-logiflows"]
+    ports:
+      - "127.0.0.1:9099:9099"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:4000:4000"
     networks:
       - vnr-public-net
 

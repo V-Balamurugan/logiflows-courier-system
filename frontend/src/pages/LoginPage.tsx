@@ -59,7 +59,7 @@ export const LoginPage: React.FC = () => {
         setError(formatFirebaseAuthError(err, 'Invalid email or password.'));
       } else if (!err?.response) {
         setError(
-          'Unable to reach the LogiFlows backend service. If it just woke up on Render Free, wait a few seconds and retry.',
+          'Unable to reach the LogiFlows backend service. Verify the API server is running and retry.',
         );
       } else {
         setError(formatApiError(err, 'Invalid email or password. Please try again.'));
