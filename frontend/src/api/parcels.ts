@@ -240,6 +240,85 @@ export const analyticsApi = {
     link.click();
     link.remove();
   },
+  listKpis: async () => {
+    const res = await api.get('/analytics/kpis');
+    return res.data;
+  },
+  getOverview: async (params?: Record<string, any>) => {
+    const res = await api.get('/analytics/overview', { params });
+    return res.data;
+  },
+  getShipments: async (params?: Record<string, any>) => {
+    const res = await api.get('/analytics/shipments', { params });
+    return res.data;
+  },
+  getBranches: async (params?: Record<string, any>) => {
+    const res = await api.get('/analytics/branches', { params });
+    return res.data;
+  },
+  getCompanies: async (params?: Record<string, any>) => {
+    const res = await api.get('/analytics/companies', { params });
+    return res.data;
+  },
+  getAgents: async (params?: Record<string, any>) => {
+    const res = await api.get('/analytics/agents', { params });
+    return res.data;
+  },
+  getDispatch: async (params?: Record<string, any>) => {
+    const res = await api.get('/analytics/dispatch', { params });
+    return res.data;
+  },
+  getFleetAndRoutes: async (params?: Record<string, any>) => {
+    const res = await api.get('/analytics/fleet', { params });
+    return res.data;
+  },
+  getGeospatial: async (params?: Record<string, any>) => {
+    const res = await api.get('/analytics/geospatial', { params });
+    return res.data;
+  },
+  getFinance: async (params?: Record<string, any>) => {
+    const res = await api.get('/analytics/finance', { params });
+    return res.data;
+  },
+  getMl: async (params?: Record<string, any>) => {
+    const res = await api.get('/analytics/ml', { params });
+    return res.data;
+  },
+  getThresholds: async (params?: Record<string, any>) => {
+    const res = await api.get('/analytics/thresholds', { params });
+    return res.data;
+  },
+  updateThresholds: async (payload: Record<string, any>) => {
+    const res = await api.put('/analytics/thresholds', payload);
+    return res.data;
+  },
+  getRecommendations: async (params?: Record<string, any>) => {
+    const res = await api.get('/analytics/recommendations', { params });
+    return res.data;
+  },
+  actionRecommendation: async (recId: number, payload: { action: 'ACKNOWLEDGE' | 'RESOLVE' | 'DISMISS'; notes?: string }) => {
+    const res = await api.post(`/analytics/recommendations/${recId}/action`, payload);
+    return res.data;
+  },
+  listExports: async () => {
+    const res = await api.get('/analytics/exports');
+    return res.data;
+  },
+  createExport: async (payload: Record<string, any>) => {
+    const res = await api.post('/analytics/exports', payload);
+    return res.data;
+  },
+  downloadExport: async (exportId: string, fallbackName = 'logiflows_report.csv') => {
+    const res = await api.get(`/analytics/exports/${exportId}`, { responseType: 'blob' });
+    const url = window.URL.createObjectURL(new Blob([res.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', fallbackName);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
 };
 
 export const bookingApi = {

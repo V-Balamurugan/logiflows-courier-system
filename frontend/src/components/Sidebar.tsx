@@ -215,7 +215,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onClose })
         },
         {
           label: 'Reports and Analytics',
-          path: '/route-history',
+          path: '/reports',
           icon: BarChart3,
           roles: ['SUPER_ADMIN', 'ORG_ADMIN', 'BRANCH_MANAGER'],
         },

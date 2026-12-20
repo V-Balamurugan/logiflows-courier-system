@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Activity,
+  BarChart3,
   Building2,
   CheckCircle2,
   Clock,
@@ -32,6 +34,7 @@ export const DashboardPage: React.FC = () => {
     role === 'SUPER_ADMIN' || role === 'ORG_ADMIN' || role === 'BRANCH_MANAGER';
 
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [biOverview, setBiOverview] = useState<any>(null);
   const [parcels, setParcels] = useState<Parcel[]>([]);
   const [activeRoutes, setActiveRoutes] = useState<DeliveryRoute[]>([]);
   const [selectedRouteId, setSelectedRouteId] = useState<number | null>(null);
@@ -59,8 +62,11 @@ export const DashboardPage: React.FC = () => {
 
       try {
         const branchParam = selectedBranchId !== 'ALL' ? selectedBranchId : undefined;
-        const [statsRes, parcelsRes, routesRes, boundaryRes, regionRes] = await Promise.all([
+        const [statsRes, biRes, parcelsRes, routesRes, boundaryRes, regionRes] = await Promise.all([
           analyticsApi.getDashboard().catch(() => null),
+          isDispatcherOrAdmin && analyticsApi?.getOverview
+            ? analyticsApi.getOverview({ branch_id: branchParam }).catch(() => null)
+            : Promise.resolve(null),
           parcelApi.list({ search: '', branch_id: branchParam }).catch(() => []),
           isStaff ? routeApi.listActive().catch(() => []) : Promise.resolve([]),
           (geographyApi?.getRegionalBoundary
@@ -70,6 +76,7 @@ export const DashboardPage: React.FC = () => {
         ]);
 
         setStats(statsRes);
+        setBiOverview(biRes);
         setParcels(parcelsRes);
         if (regionRes) setActiveRegionInfo(regionRes);
         const filteredRoutes = branchParam
@@ -89,7 +96,7 @@ export const DashboardPage: React.FC = () => {
         setRefreshing(false);
       }
     },
-    [isStaff, contextVersion, selectedBranchId],
+    [isStaff, isDispatcherOrAdmin, contextVersion, selectedBranchId],
   );
 
   useEffect(() => {
@@ -333,6 +340,64 @@ export const DashboardPage: React.FC = () => {
           <p className="text-2xl font-bold text-slate-900 mt-2">{deliveredTodayCount}</p>
         </div>
       </div>
+
+      {isDispatcherOrAdmin && biOverview?.operational_summary && (
+        <div
+          className="bg-white border border-slate-200 rounded-xl p-4"
+          data-testid="dashboard-bi-summary"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <Activity className="w-4 h-4 text-[#1558C9]" />
+              <h2 className="text-sm font-semibold text-slate-900">
+                Operational Performance Summary
+              </h2>
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                {biOverview.scope?.region || 'VIRUDHUNAGAR'} · 30d
+              </span>
+            </div>
+            <Link
+              to="/reports"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1558C9] hover:underline"
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              Open Full Reports &amp; Insights
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div className="rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2">
+              <p className="text-slate-500">Completed Deliveries</p>
+              <p className="text-base font-bold text-slate-900 mt-0.5">
+                {biOverview.operational_summary.completed_deliveries ?? 0}
+              </p>
+            </div>
+            <div className="rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2">
+              <p className="text-slate-500">On-Time SLA Rate</p>
+              <p className="text-base font-bold text-slate-900 mt-0.5">
+                {biOverview.operational_summary.on_time_delivery_rate_pct !== null &&
+                biOverview.operational_summary.on_time_delivery_rate_pct !== undefined
+                  ? `${biOverview.operational_summary.on_time_delivery_rate_pct}%`
+                  : 'N/A'}
+              </p>
+            </div>
+            <div className="rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2">
+              <p className="text-slate-500">Avg Delivery Duration</p>
+              <p className="text-base font-bold text-slate-900 mt-0.5">
+                {biOverview.operational_summary.avg_delivery_duration_hours !== null &&
+                biOverview.operational_summary.avg_delivery_duration_hours !== undefined
+                  ? `${biOverview.operational_summary.avg_delivery_duration_hours} hrs`
+                  : 'N/A'}
+              </p>
+            </div>
+            <div className="rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2">
+              <p className="text-slate-500">Pending Branch Ops</p>
+              <p className="text-base font-bold text-slate-900 mt-0.5">
+                {biOverview.operational_summary.pending_branch_operations ?? 0}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Section C — Primary Map Widget */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">

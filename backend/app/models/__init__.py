@@ -143,6 +143,11 @@ from app.models.region import (
     BranchServiceArea,
 )
 from app.models.firebase import FCMDeviceToken, FirebaseTrackingSession
+from app.models.analytics_bi import (
+    AnalyticsThresholdPolicy,
+    OperationalRecommendation,
+    AnalyticsExportJob,
+)
 
 __all__ = [
     "Base",
@@ -278,5 +283,8 @@ __all__ = [
     "BranchServiceArea",
     "FCMDeviceToken",
     "FirebaseTrackingSession",
+    "AnalyticsThresholdPolicy",
+    "OperationalRecommendation",
+    "AnalyticsExportJob",
 ]
 

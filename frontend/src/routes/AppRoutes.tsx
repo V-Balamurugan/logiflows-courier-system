@@ -84,6 +84,9 @@ const LogisticsCompaniesPage = lazy(() =>
 const RouteHistoryPage = lazy(() =>
   import('../pages/RouteHistoryPage').then((m) => ({ default: m.RouteHistoryPage })),
 );
+const ReportsInsightsPage = lazy(() =>
+  import('../pages/ReportsInsightsPage').then((m) => ({ default: m.ReportsInsightsPage })),
+);
 const UsersAccessPage = lazy(() =>
   import('../pages/UsersAccessPage').then((m) => ({ default: m.UsersAccessPage })),
 );
@@ -189,6 +192,7 @@ export const AppRoutes: React.FC = () => {
               <Route path="/branch-hubs" element={<BranchHubsPage />} />
               <Route path="/partner-network" element={<PartnerNetworkPage />} />
               <Route path="/ai-intelligence" element={<AIIntelligencePage />} />
+              <Route path="/reports" element={<ReportsInsightsPage />} />
               <Route path="/exceptions" element={<ExceptionsPage />} />
             </Route>
 
