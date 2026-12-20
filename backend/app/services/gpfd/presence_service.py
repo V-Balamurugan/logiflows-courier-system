@@ -599,6 +599,15 @@ class AgentPresenceService:
                 skipped.append({"agent_id": p.user_id, "reason": "Outside authorized working shift"})
                 continue
 
+            from app.services.workforce_support_service import (
+                is_employee_on_approved_leave,
+                is_vehicle_under_maintenance,
+            )
+
+            if is_employee_on_approved_leave(db, user.id, now.date()):
+                skipped.append({"agent_id": p.user_id, "reason": "Employee on approved leave"})
+                continue
+
             if p.location_anomaly_flag:
                 skipped.append({"agent_id": p.user_id, "reason": p.location_anomaly_reason or "GPS anomaly flagged"})
                 continue
@@ -669,7 +678,7 @@ class AgentPresenceService:
                     .first()
                 )
 
-            if not vehicle or vehicle.status != VehicleStatus.AVAILABLE:
+            if not vehicle or vehicle.status != VehicleStatus.AVAILABLE or is_vehicle_under_maintenance(db, vehicle.id):
                 skipped.append({"agent_id": p.user_id, "reason": "No available vehicle assigned or vehicle busy/maintenance"})
                 continue
 

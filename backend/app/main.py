@@ -60,6 +60,8 @@ from app.routers import (
     regions,
     orchestration,
     agent_operations,
+    operations_extended,
+    workforce_support,
 )
 
 
@@ -292,6 +294,8 @@ def create_application(runtime_settings: Optional[Settings] = None) -> FastAPI:
     application.include_router(regions.router, prefix=api_prefix)
     application.include_router(orchestration.router, prefix=api_prefix)
     application.include_router(agent_operations.router, prefix=api_prefix)
+    application.include_router(operations_extended.router, prefix=api_prefix)
+    application.include_router(workforce_support.router, prefix=api_prefix)
 
     if docs_enabled:
 

@@ -307,6 +307,17 @@ class AssignmentService:
         if not employee or employee.role not in [UserRole.DELIVERY_AGENT, UserRole.BRANCH_MANAGER]:
             raise HTTPException(status_code=400, detail="Invalid delivery employee")
 
+        from app.services.workforce_support_service import (
+            is_employee_on_approved_leave,
+            is_vehicle_under_maintenance,
+        )
+
+        if is_employee_on_approved_leave(db, employee.id) and not (notes and "OVERRIDE:" in notes.upper()):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Employee {employee.full_name} is currently on approved leave and ineligible for assignment.",
+            )
+
         parcel_org_id = parcel.booking_organization_id or (
             parcel.origin_branch.organization_id if parcel.origin_branch else None
         )
@@ -366,10 +377,10 @@ class AssignmentService:
             elif not allow_cross_company and parcel_org_id and vehicle.organization_id != parcel_org_id:
                 raise HTTPException(status_code=403, detail="Vehicle does not belong to parcel organization")
 
-            if vehicle.status != VehicleStatus.AVAILABLE:
+            if vehicle.status != VehicleStatus.AVAILABLE or is_vehicle_under_maintenance(db, vehicle.id):
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail=f"Vehicle {vehicle.vehicle_number} is unavailable (Status: {vehicle.status.value})",
+                    detail=f"Vehicle {vehicle.vehicle_number} is unavailable or under maintenance (Status: {vehicle.status.value})",
                 )
 
             active_veh_assign = (
