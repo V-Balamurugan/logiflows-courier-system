@@ -148,6 +148,31 @@ from app.models.analytics_bi import (
     OperationalRecommendation,
     AnalyticsExportJob,
 )
+from app.models.customer_ops import (
+    CustomerAddress,
+    ReturnRequest,
+    SupportTicket,
+    SupportTicketMessage,
+    CustomerFeedback,
+)
+from app.models.operations_extended import (
+    RescheduleRequest,
+    ShipmentIncident,
+    IncidentClaim,
+    WeightDiscrepancy,
+    WarehouseStorageLocation,
+    InventoryReconciliation,
+    SLAPolicy,
+    SLAViolation,
+    EmployeeShift,
+    EmployeeLeaveRequest,
+    EmployeeAttendance,
+    VehicleMaintenanceRecord,
+    VehicleBreakdownReport,
+    BulkBookingJob,
+    BulkBookingRow,
+    OfflineSyncEvent,
+)
 
 __all__ = [
     "Base",
@@ -286,5 +311,26 @@ __all__ = [
     "AnalyticsThresholdPolicy",
     "OperationalRecommendation",
     "AnalyticsExportJob",
+    "CustomerAddress",
+    "ReturnRequest",
+    "SupportTicket",
+    "SupportTicketMessage",
+    "CustomerFeedback",
+    "RescheduleRequest",
+    "ShipmentIncident",
+    "IncidentClaim",
+    "WeightDiscrepancy",
+    "WarehouseStorageLocation",
+    "InventoryReconciliation",
+    "SLAPolicy",
+    "SLAViolation",
+    "EmployeeShift",
+    "EmployeeLeaveRequest",
+    "EmployeeAttendance",
+    "VehicleMaintenanceRecord",
+    "VehicleBreakdownReport",
+    "BulkBookingJob",
+    "BulkBookingRow",
+    "OfflineSyncEvent",
 ]
 

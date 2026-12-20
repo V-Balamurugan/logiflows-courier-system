@@ -53,6 +53,26 @@ from app.models.region import (
     OrganizationServiceRegion,
     ServiceZone,
 )
+from app.models.customer_ops import (
+    CustomerAddress,
+    CustomerFeedback,
+    ReturnRequest,
+    SupportTicket,
+    SupportTicketMessage,
+)
+from app.models.operations_extended import (
+    EmployeeAttendance,
+    EmployeeLeaveRequest,
+    EmployeeShift,
+    IncidentClaim,
+    RescheduleRequest,
+    SLAPolicy,
+    SLAViolation,
+    ShipmentIncident,
+    VehicleMaintenanceRecord,
+    WarehouseStorageLocation,
+    WeightDiscrepancy,
+)
 from app.models.tracking import TrackingHistory
 from app.models.user import CustomerProfile, User
 from app.models.vehicle import Vehicle
@@ -677,17 +697,20 @@ class VirudhunagarPrototypeSeeder:
         parcels_created = 0
         if existing_vnr_parcels < parcel_count:
             raw_buckets: List[ParcelStatus] = (
-                [ParcelStatus.BOOKED] * 20
-                + [ParcelStatus.PICKUP_SCHEDULED] * 30
-                + [ParcelStatus.PICKED_UP] * 15
+                [ParcelStatus.BOOKED] * 18
+                + [ParcelStatus.PICKUP_SCHEDULED] * 24
+                + [ParcelStatus.PICKED_UP] * 14
                 + [ParcelStatus.AT_ORIGIN_BRANCH] * 8
                 + [ParcelStatus.SORTED] * 7
-                + [ParcelStatus.IN_TRANSIT] * 15
-                + [ParcelStatus.AT_DESTINATION_BRANCH] * 15
-                + [ParcelStatus.OUT_FOR_DELIVERY] * 10
+                + [ParcelStatus.IN_TRANSIT] * 14
+                + [ParcelStatus.AT_DESTINATION_BRANCH] * 14
+                + [ParcelStatus.OUT_FOR_DELIVERY] * 9
                 + [ParcelStatus.DELIVERED] * 20
-                + [ParcelStatus.ON_HOLD] * 5
-                + [ParcelStatus.CANCELLED] * 5
+                + [ParcelStatus.DELIVERY_FAILED] * 6
+                + [ParcelStatus.RETURN_TO_ORIGIN] * 4
+                + [ParcelStatus.RETURNED_TO_SENDER] * 4
+                + [ParcelStatus.ON_HOLD] * 4
+                + [ParcelStatus.CANCELLED] * 4
             )
             # Interleave deterministic order so smaller parcel_count runs still cover all stages incl. DELIVERED + COD
             step_stride = max(1, len(raw_buckets) // 10)
@@ -1072,6 +1095,319 @@ class VirudhunagarPrototypeSeeder:
                             )
                         )
                         hub_connections_seeded += 1
+
+        # Seed Phase 20 operational entities idempotently (Warehouse racks, SLA, Shifts/Leaves, Maintenance, Address Book, NDR/RTO/Incidents/Support)
+        seen_wh_keys = set()
+        seen_sla_keys = set()
+        seen_shift_keys = set()
+        seen_att_keys = set()
+        seen_maint_vehs = set()
+        for rec in org_records:
+            o_id = rec["org"].id
+            hub = rec["hub"]
+            facs = [hub] + list(rec["branches"])
+
+            # Warehouse Storage Locations across branches/hubs
+            for fac in facs:
+                for z_code, r_code, b_code in (
+                    ("SORT", "R1", "B01"),
+                    ("DISPATCH", "R2", "B01"),
+                    ("HOLD", "R3", "B01"),
+                    ("DAMAGED", "R3", "B02"),
+                    ("RETURNS", "R4", "B01"),
+                ):
+                    loc_code = f"{z_code}-{r_code}-{b_code}"
+                    wkey = (fac.id, loc_code)
+                    if wkey in seen_wh_keys:
+                        continue
+                    seen_wh_keys.add(wkey)
+                    if not db.query(WarehouseStorageLocation.id).filter(
+                        WarehouseStorageLocation.branch_id == fac.id,
+                        WarehouseStorageLocation.location_code == loc_code,
+                    ).first():
+                        db.add(
+                            WarehouseStorageLocation(
+                                organization_id=o_id,
+                                branch_id=fac.id,
+                                zone_code=z_code,
+                                rack_code=r_code,
+                                bin_code=b_code,
+                                location_code=loc_code,
+                                capacity_parcels=60,
+                                current_occupancy=0,
+                                is_active=True,
+                            )
+                        )
+
+            # Default SLA Policies per ServiceType
+            for stype, p_hrs, d_hrs in (
+                (ServiceType.STANDARD.value, 8, 12),
+                (ServiceType.EXPRESS.value, 4, 6),
+                (ServiceType.SAME_DAY.value, 2, 4),
+                (ServiceType.OVERNIGHT.value, 4, 6),
+            ):
+                skey = (o_id, stype)
+                if skey in seen_sla_keys:
+                    continue
+                seen_sla_keys.add(skey)
+                if not db.query(SLAPolicy.id).filter(
+                    SLAPolicy.organization_id == o_id,
+                    SLAPolicy.service_type == stype,
+                ).first():
+                    db.add(
+                        SLAPolicy(
+                            organization_id=o_id,
+                            service_type=stype,
+                            pickup_hours=p_hrs,
+                            origin_processing_hours=4,
+                            sorting_hours=4,
+                            linehaul_hours=18,
+                            dest_processing_hours=4,
+                            delivery_hours=d_hrs,
+                            return_hours=48,
+                            support_response_hours=4,
+                            is_active=True,
+                        )
+                    )
+
+            # Employee Shifts, Attendance & Leave sample
+            today_d = now.date()
+            for emp in rec["agents"] + rec["drivers"]:
+                sh_key = (emp.id, today_d)
+                if sh_key not in seen_shift_keys:
+                    seen_shift_keys.add(sh_key)
+                    if not db.query(EmployeeShift.id).filter(
+                        EmployeeShift.employee_id == emp.id,
+                        EmployeeShift.shift_date == today_d,
+                    ).first():
+                        db.add(
+                            EmployeeShift(
+                                organization_id=o_id,
+                                branch_id=emp.branch_id,
+                                employee_id=emp.id,
+                                shift_date=today_d,
+                                shift_name="DAY_SHIFT",
+                                start_time="08:00:00",
+                                end_time="20:00:00",
+                                status="ACTIVE",
+                                created_by_id=superadmin.id,
+                            )
+                        )
+                if sh_key not in seen_att_keys:
+                    seen_att_keys.add(sh_key)
+                    if not db.query(EmployeeAttendance.id).filter(
+                        EmployeeAttendance.employee_id == emp.id,
+                        EmployeeAttendance.attendance_date == today_d,
+                    ).first():
+                        db.add(
+                            EmployeeAttendance(
+                                organization_id=o_id,
+                                branch_id=emp.branch_id,
+                                employee_id=emp.id,
+                                attendance_date=today_d,
+                                status="PRESENT",
+                                check_in_at=now - timedelta(hours=2),
+                            )
+                        )
+            if rec["agents"] and not db.query(EmployeeLeaveRequest.id).filter(
+                EmployeeLeaveRequest.organization_id == o_id,
+            ).first():
+                sample_emp = rec["agents"][-1]
+                db.add(
+                    EmployeeLeaveRequest(
+                        organization_id=o_id,
+                        branch_id=sample_emp.branch_id,
+                        employee_id=sample_emp.id,
+                        leave_type="CASUAL",
+                        start_date=today_d + timedelta(days=5),
+                        end_date=today_d + timedelta(days=6),
+                        reason="Scheduled family event (upcoming)",
+                        status="PENDING",
+                    )
+                )
+
+            # Vehicle Maintenance sample records
+            for m_idx, veh in enumerate(rec["vehicles"][:2]):
+                if veh.id in seen_maint_vehs:
+                    continue
+                seen_maint_vehs.add(veh.id)
+                if not db.query(VehicleMaintenanceRecord.id).filter(
+                    VehicleMaintenanceRecord.vehicle_id == veh.id,
+                ).first():
+                    db.add(
+                        VehicleMaintenanceRecord(
+                            organization_id=o_id,
+                            branch_id=veh.branch_id,
+                            vehicle_id=veh.id,
+                            maintenance_type="ROUTINE_SERVICE" if m_idx == 0 else "BRAKE_INSPECTION",
+                            status="COMPLETED" if m_idx == 0 else "SCHEDULED",
+                            scheduled_date=today_d + timedelta(days=(-7 if m_idx == 0 else 7)),
+                            completed_date=(today_d - timedelta(days=7)) if m_idx == 0 else None,
+                            odometer_km=18400.0 + m_idx * 4200.0,
+                            cost_inr=Decimal("2450.00") if m_idx == 0 else Decimal("0.00"),
+                            vendor_name="Virudhunagar Fleet Service Center",
+                            notes="Periodic preventative maintenance check",
+                            created_by_id=superadmin.id,
+                        )
+                    )
+
+        # Customer Address Book entries for first 15 seeded customers
+        for c_idx, cust in enumerate(customers[:15]):
+            if not db.query(CustomerAddress.id).filter(CustomerAddress.user_id == cust.id).first():
+                loc_e = loc_list[c_idx % len(loc_list)]
+                db.add(
+                    CustomerAddress(
+                        user_id=cust.id,
+                        label="Home / Office",
+                        contact_name=cust.full_name,
+                        contact_phone=cust.phone or "+91-9000010001",
+                        address_line=f"{10 + c_idx} Gandhi Nagar, {loc_e['name']}, Virudhunagar",
+                        city=loc_e["name"],
+                        district="Virudhunagar",
+                        state="Tamil Nadu",
+                        pincode=str(loc_e.get("pincode") or (loc_e.get("pincodes") or ["626001"])[0]),
+                        latitude=Decimal(str(loc_e["lat"])),
+                        longitude=Decimal(str(loc_e["lng"])),
+                        is_default_pickup=True,
+                        is_default_delivery=True,
+                        is_active=True,
+                    )
+                )
+
+        # Operational scenarios on seeded Virudhunagar parcels: NDR, RTO, Lost/Damaged Incidents, Weight Discrepancy, Support & Feedback
+        seeded_vnr = db.query(Parcel).filter(Parcel.tracking_number.like("LF-VNR-%")).order_by(Parcel.id.asc()).all()
+        if seeded_vnr and not db.query(SupportTicket.id).filter(SupportTicket.ticket_code.like("LF-TKT-VNR-%")).first():
+            failed_p = next((p for p in seeded_vnr if p.delivery_status == ParcelStatus.DELIVERY_FAILED), seeded_vnr[0])
+            rto_p = next((p for p in seeded_vnr if p.delivery_status in {ParcelStatus.RETURN_TO_ORIGIN, ParcelStatus.RETURNED_TO_SENDER}), seeded_vnr[min(1, len(seeded_vnr) - 1)])
+            hold_p = next((p for p in seeded_vnr if p.delivery_status == ParcelStatus.ON_HOLD), seeded_vnr[min(2, len(seeded_vnr) - 1)])
+            deliv_p = next((p for p in seeded_vnr if p.delivery_status == ParcelStatus.DELIVERED), seeded_vnr[min(3, len(seeded_vnr) - 1)])
+
+            db.add(
+                RescheduleRequest(
+                    organization_id=failed_p.booking_organization_id,
+                    parcel_id=failed_p.id,
+                    branch_id=failed_p.dest_branch_id,
+                    requested_by_id=failed_p.customer_id,
+                    requester_role="CUSTOMER",
+                    request_type="DELIVERY",
+                    status="REQUESTED",
+                    requested_date=now.date() + timedelta(days=1),
+                    time_window="AFTERNOON_12_16",
+                    reason="Receiver unavailable during morning shift; deliver tomorrow afternoon.",
+                )
+            )
+            db.add(
+                ReturnRequest(
+                    return_code=f"RTO-VNR-{rto_p.id:05d}",
+                    organization_id=rto_p.booking_organization_id,
+                    parcel_id=rto_p.id,
+                    requested_by_id=rto_p.customer_id,
+                    return_type="RTO_FAILED_DELIVERY",
+                    status="IN_TRANSIT" if rto_p.delivery_status == ParcelStatus.RETURN_TO_ORIGIN else "COMPLETED",
+                    reason_code="MAX_ATTEMPTS_EXCEEDED",
+                    reason_notes="Receiver unreachable after 3 attempts in Virudhunagar.",
+                    pickup_branch_id=rto_p.dest_branch_id,
+                    origin_branch_id=rto_p.origin_branch_id,
+                    return_charge_inr=Decimal("35.00"),
+                    refund_amount_inr=Decimal("0.00"),
+                    completed_at=now if rto_p.delivery_status == ParcelStatus.RETURNED_TO_SENDER else None,
+                )
+            )
+            inc = ShipmentIncident(
+                incident_code=f"INC-VNR-{hold_p.id:05d}",
+                organization_id=hold_p.booking_organization_id,
+                branch_id=hold_p.origin_branch_id,
+                parcel_id=hold_p.id,
+                reported_by_id=superadmin.id,
+                category="DAMAGED_PARCEL",
+                severity="HIGH",
+                status="UNDER_INVESTIGATION",
+                last_known_custody=f"{hold_p.sender_city} Branch Hold Zone",
+                description="Outer carton crushed during transit inspection; awaiting surveyor review.",
+            )
+            db.add(inc)
+            db.flush()
+            db.add(
+                IncidentClaim(
+                    claim_code=f"CLM-VNR-{hold_p.id:05d}",
+                    incident_id=inc.id,
+                    organization_id=hold_p.booking_organization_id,
+                    parcel_id=hold_p.id,
+                    claimant_id=hold_p.customer_id,
+                    claimed_amount_inr=Decimal("500.00"),
+                    approved_amount_inr=Decimal("0.00"),
+                    status="UNDER_REVIEW",
+                    justification="Damaged packaging reported at branch inspection.",
+                )
+            )
+            db.add(
+                WeightDiscrepancy(
+                    organization_id=hold_p.booking_organization_id,
+                    parcel_id=hold_p.id,
+                    branch_id=hold_p.origin_branch_id,
+                    recorded_by_id=superadmin.id,
+                    declared_weight_kg=float(hold_p.weight_kg or 1.0),
+                    measured_weight_kg=round(float(hold_p.weight_kg or 1.0) + 1.5, 2),
+                    volumetric_weight_kg=float(hold_p.volumetric_weight_kg or 1.5),
+                    chargeable_weight_kg=round(float(hold_p.weight_kg or 1.0) + 1.5, 2),
+                    additional_charge_inr=Decimal("42.00"),
+                    evidence_notes="Branch calibrated scale verification",
+                    status="DETECTED",
+                )
+            )
+            tkt = SupportTicket(
+                ticket_code=f"LF-TKT-VNR-{failed_p.id:05d}",
+                organization_id=failed_p.booking_organization_id,
+                branch_id=failed_p.dest_branch_id,
+                parcel_id=failed_p.id,
+                customer_id=failed_p.customer_id,
+                category="DELAYED_DELIVERY",
+                priority="MEDIUM",
+                status="OPEN",
+                subject=f"Reschedule request for {failed_p.tracking_number}",
+                description="Please arrange re-delivery tomorrow afternoon.",
+                sla_due_at=now + timedelta(hours=4),
+            )
+            db.add(tkt)
+            db.flush()
+            db.add(
+                SupportTicketMessage(
+                    ticket_id=tkt.id,
+                    sender_id=failed_p.customer_id,
+                    message_body="Receiver will be home between 12:00 PM and 4:00 PM.",
+                    is_internal_note=False,
+                )
+            )
+            if not db.query(CustomerFeedback.id).filter(
+                CustomerFeedback.parcel_id == deliv_p.id,
+                CustomerFeedback.customer_id == deliv_p.customer_id,
+            ).first():
+                db.add(
+                    CustomerFeedback(
+                        organization_id=deliv_p.booking_organization_id,
+                        parcel_id=deliv_p.id,
+                        customer_id=deliv_p.customer_id,
+                        branch_id=deliv_p.dest_branch_id,
+                        delivery_rating=5,
+                        service_rating=5,
+                        comments="Fast same-district delivery across Virudhunagar.",
+                    )
+                )
+            if not db.query(SLAViolation.id).filter(SLAViolation.parcel_id == failed_p.id).first():
+                db.add(
+                    SLAViolation(
+                        organization_id=failed_p.booking_organization_id,
+                        branch_id=failed_p.dest_branch_id,
+                        parcel_id=failed_p.id,
+                        stage_name="LAST_MILE_DELIVERY",
+                        deadline_at=now - timedelta(hours=2),
+                        breached_at=now,
+                        delay_minutes=120,
+                        severity="MEDIUM",
+                        status="OPEN",
+                        delay_reason="Receiver unavailable during first delivery attempt",
+                    )
+                )
 
         db.commit()
 
