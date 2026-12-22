@@ -539,3 +539,20 @@ def test_support_sla_workforce_leave_maintenance_offline_excel_and_control_tower
     intel = client.get(f"/api/v1/parcels/{deliv_p.tracking_number}/intelligence", headers=admin_h)
     assert intel.status_code == 200
     assert "phase20_extensions" in intel.json()
+
+    # Restore mutated shared-DB employee leave and vehicle status so subsequent session tests remain isolated
+    from app.models.operations_extended import EmployeeLeaveRequest, VehicleMaintenanceRecord
+
+    db_session.expire_all()
+    db_session.query(EmployeeLeaveRequest).filter(
+        EmployeeLeaveRequest.employee_id == agent.id,
+        EmployeeLeaveRequest.status == "APPROVED",
+    ).update({"status": "CANCELLED"}, synchronize_session=False)
+    agent.availability_status = "AVAILABLE"
+    db_session.query(VehicleMaintenanceRecord).filter(
+        VehicleMaintenanceRecord.vehicle_id == veh1.id,
+        VehicleMaintenanceRecord.status == "IN_PROGRESS",
+    ).update({"status": "COMPLETED"}, synchronize_session=False)
+    veh1.status = VehicleStatus.AVAILABLE
+    veh2.status = VehicleStatus.AVAILABLE
+    db_session.commit()

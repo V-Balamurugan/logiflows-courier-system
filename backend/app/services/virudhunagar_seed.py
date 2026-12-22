@@ -841,7 +841,7 @@ class VirudhunagarPrototypeSeeder:
 
                 # Agent assignment for active pickup / delivery stages
                 ag = orec["agents"][p_i % len(orec["agents"])]
-                veh = orec["vehicles"][p_i % 9]
+                veh = orec["vehicles"][1 + (p_i % 8)] if len(orec["vehicles"]) >= 9 else orec["vehicles"][p_i % len(orec["vehicles"])]
                 if target_status in {ParcelStatus.PICKUP_SCHEDULED, ParcelStatus.PICKED_UP, ParcelStatus.OUT_FOR_DELIVERY, ParcelStatus.DELIVERED}:
                     atype = AssignmentType.LAST_MILE if target_status in {ParcelStatus.OUT_FOR_DELIVERY, ParcelStatus.DELIVERED} else AssignmentType.PICKUP
                     astatus = AssignmentStatus.COMPLETED if target_status in {ParcelStatus.PICKED_UP, ParcelStatus.DELIVERED} else AssignmentStatus.ASSIGNED

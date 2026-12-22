@@ -300,7 +300,7 @@ class RefundRequestCreate(BaseModel):
     parcel_id: int
     requested_amount: Decimal = Field(..., gt=0)
     reason: str = Field(..., min_length=3, max_length=500)
-    trigger_type: str = Field("CANCELLATION", pattern="^(CANCELLATION|FAILED_DELIVERY|OVERCHARGE|DUPLICATE_PAYMENT|MANUAL)$")
+    trigger_type: str = Field("CANCELLATION", pattern="^(CANCELLATION|FAILED_DELIVERY|OVERCHARGE|DUPLICATE_PAYMENT|MANUAL|COMPENSATION)$")
     idempotency_key: Optional[str] = Field(None, min_length=4, max_length=128)
 
 

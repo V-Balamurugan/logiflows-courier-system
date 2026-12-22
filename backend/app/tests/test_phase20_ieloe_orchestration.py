@@ -43,6 +43,19 @@ from app.services.virudhunagar_seed import seed_virudhunagar_8hub_topology
 from app.utils.qr_security import generate_secure_qr_payload
 
 
+@pytest.fixture(autouse=True)
+def _reset_ieloe_region_policy(db_session):
+    yield
+    db_session.rollback()
+    from app.models.region import RegionActivationPolicy
+
+    pol = db_session.query(RegionActivationPolicy).filter(RegionActivationPolicy.policy_key == "default").first()
+    if pol:
+        pol.enforcement_enabled = False
+        pol.allow_inter_district_shipments = True
+        db_session.commit()
+
+
 def _create_org_with_8_hubs(db_session, suffix: str):
     RegionalActivationService.ensure_master_geography(
         db_session, activate_districts=["VIRUDHUNAGAR"], include_inactive_tn=True

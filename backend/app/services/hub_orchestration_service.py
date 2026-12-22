@@ -414,9 +414,22 @@ class HubOrchestrationService:
             # Ensure even disconnected custom test hubs degrade gracefully to single-hop road estimate if branches exist
             oh = db.query(Branch).filter(Branch.id == origin_hub_id).first()
             dh = db.query(Branch).filter(Branch.id == dest_hub_id).first()
-            if oh and dh and oh.latitude is not None and oh.longitude is not None and dh.latitude is not None and dh.longitude is not None:
-                road_km = round(haversine_km(float(oh.latitude), float(oh.longitude), float(dh.latitude), float(dh.longitude)) * 1.28, 2)
-                dur_min = round(max(15.0, (road_km / 40.0) * 60.0), 1)
+            if oh and dh and oh.is_active and dh.is_active:
+                if (
+                    oh.latitude is not None
+                    and oh.longitude is not None
+                    and dh.latitude is not None
+                    and dh.longitude is not None
+                ):
+                    road_km = round(
+                        haversine_km(float(oh.latitude), float(oh.longitude), float(dh.latitude), float(dh.longitude))
+                        * 1.28,
+                        2,
+                    )
+                    dur_min = round(max(15.0, (road_km / 40.0) * 60.0), 1)
+                else:
+                    road_km = 25.0
+                    dur_min = 45.0
                 start_ts = ready_at or datetime.now(timezone.utc)
                 return earliest_arrival_hub_route(
                     edges=[

@@ -22,6 +22,9 @@ def _auth(user: User) -> dict:
 @pytest.fixture()
 def phase18_2_virudhunagar(db_session):
     """Provision idempotent Virudhunagar operational prototype dataset with cleanup."""
+    from app.models.assignment import DeliveryAssignment
+    from app.models.route import DeliveryRoute, RouteStop
+
     summary = VirudhunagarPrototypeSeeder.seed(
         db_session,
         profile="virudhunagar_prototype",
@@ -29,12 +32,26 @@ def phase18_2_virudhunagar(db_session):
         customer_count=10,
         train_ml=False,
     )
+    max_route_id = (db_session.query(DeliveryRoute.id).order_by(DeliveryRoute.id.desc()).first() or (0,))[0]
+    max_assign_id = (db_session.query(DeliveryAssignment.id).order_by(DeliveryAssignment.id.desc()).first() or (0,))[0]
     yield summary
+    db_session.rollback()
+    new_route_ids = [r[0] for r in db_session.query(DeliveryRoute.id).filter(DeliveryRoute.id > max_route_id).all()]
+    if new_route_ids:
+        db_session.query(DeliveryAssignment).filter(DeliveryAssignment.active_route_id.in_(new_route_ids)).update(
+            {"active_route_id": None}, synchronize_session=False
+        )
+        db_session.query(RouteStop).filter(RouteStop.route_id.in_(new_route_ids)).delete(synchronize_session=False)
+        db_session.query(DeliveryRoute).filter(DeliveryRoute.id.in_(new_route_ids)).delete(synchronize_session=False)
+    if max_assign_id is not None:
+        db_session.query(DeliveryAssignment).filter(DeliveryAssignment.id > max_assign_id).delete(
+            synchronize_session=False
+        )
     pol = db_session.query(RegionActivationPolicy).filter(RegionActivationPolicy.policy_key == "default").first()
     if pol:
         pol.enforcement_enabled = False
         pol.allow_inter_district_shipments = True
-        db_session.commit()
+    db_session.commit()
 
 
 def test_http_security_headers_and_centralized_region_metadata(client, db_session, phase18_2_virudhunagar):

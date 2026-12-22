@@ -1,3 +1,11 @@
+import os
+
+# Isolate automated tests from any local developer backend/.env (such as cloud/production profiles).
+os.environ["ENVIRONMENT"] = "test"
+os.environ["DATABASE_URL"] = "sqlite:///:memory:"
+os.environ["AUTH_PROVIDER"] = "jwt"
+os.environ["FIREBASE_ENABLED"] = "false"
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
