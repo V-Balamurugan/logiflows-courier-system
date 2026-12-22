@@ -50,15 +50,21 @@ Key local frontend settings (`frontend/.env.local.example`):
 
 **Windows PowerShell:**
 ```powershell
-.\scripts\local-dev.ps1 -Command dev -SeedVirudhunagar
+.\scripts\local-dev.ps1 -Action migrate
+.\scripts\local-dev.ps1 -Action seed
+.\scripts\local-dev.ps1 -Action native-backend   # Terminal 1 (http://127.0.0.1:8000)
+.\scripts\local-dev.ps1 -Action native-frontend  # Terminal 2 (http://127.0.0.1:5173)
 ```
 
 **Linux / macOS / WSL:**
 ```bash
-./scripts/local-dev.sh dev --seed-virudhunagar
+./scripts/local-dev.sh migrate
+./scripts/local-dev.sh seed
+./scripts/local-dev.sh native-backend   # Terminal 1
+./scripts/local-dev.sh native-frontend  # Terminal 2
 ```
 
-Supported subcommands in both scripts: `dev`, `backend`, `frontend`, `worker`, `migrate`, `seed`, `compose-up`, `compose-down`, `emulators`, `stop`.
+Supported subcommands in both scripts: `up`, `down`, `restart`, `db-only`, `migrate`, `seed`, `worker`, `native-backend`, `native-frontend`, `backup-verify`, `status` (plus `-WithFirebaseEmulator` / `up-firebase`).
 
 ### Option B — Full Virudhunagar Docker Compose Stack
 

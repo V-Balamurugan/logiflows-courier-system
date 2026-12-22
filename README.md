@@ -18,13 +18,19 @@ LogiFlows Global Limited is a centralized, production-oriented Courier and Logis
 #### Quick Local Prototype Startup (`Virudhunagar District`)
 
 ```powershell
-# Windows PowerShell (native dev + Virudhunagar seed)
-.\scripts\local-dev.ps1 -Command dev -SeedVirudhunagar
+# Windows PowerShell (migrate, seed Virudhunagar, then start backend & frontend)
+.\scripts\local-dev.ps1 -Action migrate
+.\scripts\local-dev.ps1 -Action seed
+.\scripts\local-dev.ps1 -Action native-backend   # Terminal 1 (http://127.0.0.1:8000)
+.\scripts\local-dev.ps1 -Action native-frontend  # Terminal 2 (http://127.0.0.1:5173)
 ```
 
 ```bash
 # Linux / macOS / WSL
-./scripts/local-dev.sh dev --seed-virudhunagar
+./scripts/local-dev.sh migrate
+./scripts/local-dev.sh seed
+./scripts/local-dev.sh native-backend   # Terminal 1
+./scripts/local-dev.sh native-frontend  # Terminal 2
 
 # Or full Docker Compose Virudhunagar stack
 docker compose -f docker-compose.virudhunagar.yml up --build -d

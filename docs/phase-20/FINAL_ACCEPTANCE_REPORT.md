@@ -33,5 +33,5 @@ Phase 20 integrated the three parallel feature streams (`enhancement/agent-opera
 ## 3. Release Readiness & Operator Notes
 
 - **Cloud Safety Maintained:** Main branch untouched; zero cloud deployments triggered; zero secrets committed.
-- **To Launch Complete Dockerized Stack Locally:** Unpause Docker Desktop on Windows and run `.\scripts\local-dev.ps1 -Command compose-up` (or run `.\scripts\local-dev.ps1 -Command dev -SeedVirudhunagar` for native FastAPI + Vite).
+- **To Launch Complete Dockerized Stack Locally:** Unpause Docker Desktop on Windows and run `.\scripts\local-dev.ps1 -Action up` (or run `.\scripts\local-dev.ps1 -Action native-backend` + `.\scripts\local-dev.ps1 -Action native-frontend` for native FastAPI + Vite).
 - **Overall Phase 20 Local Completion Disposition:** **ACCEPTED FOR LOCAL PROTOTYPE DEMONSTRATION**, subject to unpausing Docker Desktop to run PostgreSQL 16 / Redis / OR-Tools (Python 3.12) containers when demonstrating multi-container infrastructure.
