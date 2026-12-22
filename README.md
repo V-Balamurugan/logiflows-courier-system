@@ -10,7 +10,30 @@ LogiFlows Global Limited is a centralized, production-oriented Courier and Logis
 
 ---
 
-### 17. Phase 20 — Intelligent End-to-End Logistics Orchestration Engine (IELOE)
+### 18. Phase 20 — Complete Local System Development, Virudhunagar Prototype & Release Consolidation (`8d9e0f1a2b3c`)
+- **Unified Branch Architecture & Localhost Infrastructure (`phase-20/complete-local-system-development`):** Integrates IELOE hub graph routing (`HubInventory`, `DispatchBatch`, Pickup OTP, failed-delivery RTO), role-based Agent Operations & Consignment Intelligence (`ConsignmentIntelligenceTabs`), and BI Analytics (`ReportsInsightsPage`) alongside local Docker Compose Postgres/Redis (`5432`/`6379`), Firebase Emulators (`firebase.json`), local Vite proxy (`127.0.0.1:8000`), and `scripts/local-dev.ps1`/`.sh` runners.
+- **Complete Operational Domain Suite (`18` New Tables):** Adds Customer Address Book (`/customers/me/addresses`), Bulk CSV/Excel Parcel Booking (`/parcels/bulk/*`), Code128 + QR A4 & 4x6 Thermal PDF Labels (`/parcels/{tn}/label?format=a4|thermal`), Warehouse Rack/Bin Master & Non-Destructive Reconciliation (`/warehouse/*`), NDR Queue & Rescheduling (`/ndr/*`, `/reschedule*`), Post-Delivery Customer Returns preserving `ProofOfDelivery` (`/returns*`), Lost/Damaged Incidents & Claims (`/incidents*`), Weight Discrepancy Billing (`/weight-discrepancies*`), Support Tickets & Feedback (`/support/*`, `/feedback*`), SLA Policies & Breaches (`/sla/*`), Workforce Shifts/Leaves w/ Assignment Guards (`/workforce/*`), Vehicle Maintenance & Breakdown Replacement w/ Assignment Guards (`/fleet/*`), Idempotent Offline Agent Sync w/ Logout Cache Purge (`/agent-ops/offline-sync*`), Unified Control Tower (`/control-tower`), and Excel `.xlsx` BI Exports (`/analytics/exports`).
+- **Phase 20 Documentation Suite:** See [`docs/phase-20/LOCAL_DEVELOPMENT_GUIDE.md`](docs/phase-20/LOCAL_DEVELOPMENT_GUIDE.md), [`SYSTEM_ARCHITECTURE.md`](docs/phase-20/SYSTEM_ARCHITECTURE.md), [`DATABASE_ARCHITECTURE.md`](docs/phase-20/DATABASE_ARCHITECTURE.md), [`API_DOCUMENTATION.md`](docs/phase-20/API_DOCUMENTATION.md), [`DEMO_ACCOUNT_GUIDE.md`](docs/phase-20/DEMO_ACCOUNT_GUIDE.md), [`FINAL_ACCEPTANCE_REPORT.md`](docs/phase-20/FINAL_ACCEPTANCE_REPORT.md), and [`KNOWN_LIMITATIONS.md`](docs/phase-20/KNOWN_LIMITATIONS.md).
+
+#### Quick Local Prototype Startup (`Virudhunagar District`)
+
+```powershell
+# Windows PowerShell (native dev + Virudhunagar seed)
+.\scripts\local-dev.ps1 -Command dev -SeedVirudhunagar
+```
+
+```bash
+# Linux / macOS / WSL
+./scripts/local-dev.sh dev --seed-virudhunagar
+
+# Or full Docker Compose Virudhunagar stack
+docker compose -f docker-compose.virudhunagar.yml up --build -d
+```
+
+- **Frontend:** `http://localhost:5173` (Vite dev) or `http://localhost:3000` (Docker Nginx)
+- **Swagger UI:** `http://localhost:8000/docs` | **ReDoc:** `http://localhost:8000/redoc` | **OpenAPI JSON:** `http://localhost:8000/openapi.json`
+
+### 17. Phase 17/20 — Intelligent End-to-End Logistics Orchestration Engine (IELOE)
 - **Unified Hub Network Graph Routing (`phase-20/end-to-end-logistics-orchestration`, `7b8c9d0e1f2a`):** Adds `HubConnection`, `HubInventory`, `DispatchBatch`, `DispatchBatchItem`, `VehicleCapacityReservation`, versioned `ShipmentJourney` / `ShipmentLeg`, and HMAC-SHA256 `Parcel` Pickup OTP verification (`docs/PHASE_20_IELOE_ARCHITECTURE.md`).
 - **Models A / B / C & Configurable 8-Hub Virudhunagar Network:** `graph_solvers.py` (`yens_k_shortest_paths`, schedule-aware `earliest_arrival_hub_route`, `pack_volumetric_ffd`, `select_best_fit_vehicle`) routes Virudhunagar corridor shipments across same-hub direct (skipping middle-mile), direct hub-to-hub, or earliest-arrival multi-hop legs (`Virudhunagar`, `Sivakasi`, `Rajapalayam`, `Sattur`, `Aruppukkottai`, `Srivilliputhur`, `Watrap`, `Tiruchuli`).
 - **Hash Sortation, Volumetric FFD Consolidation, Multi-Stop Unload Guards & RTO:** `HubOrchestrationService`, `BatchConsolidationService`, `PickupOtpService`, and `ReverseLogisticsService` enforce QR load/receive custody scans, weight discrepancy audit exceptions without silently altering billing, premature downstream unload prevention, atomic best-fit vehicle/driver reservations, journey replanning preserving completed legs, Level-1 route insertion detour checks, and automatic Return-to-Origin (`RTO`) journeys.
