@@ -141,7 +141,14 @@ class DemoPaymentProvider(BasePaymentProvider):
             provider_order_id=order_id,
             status="PENDING",
             checkout_url=f"/finance/sandbox-checkout/{order_id}",
-            metadata={"sandbox": True, "amount": str(amount), "currency": currency},
+            metadata={
+                "sandbox": True,
+                "simulated": True,
+                "test_transaction": True,
+                "label": "TEST_TRANSACTION",
+                "amount": str(amount),
+                "currency": currency,
+            },
         )
 
     @classmethod

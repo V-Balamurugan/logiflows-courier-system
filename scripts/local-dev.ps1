@@ -1,37 +1,67 @@
 <#
 .SYNOPSIS
-  LogiFlows Phase 20 Local Development Orchestration Script (Windows PowerShell)
+  LogiFlows Phase 21 Local Development & Infrastructure Script (Windows PowerShell)
 .EXAMPLE
   .\scripts\local-dev.ps1 up
+  .\scripts\local-dev.ps1 up -WithOsrm -WithFirebaseEmulator
+  .\scripts\local-dev.ps1 health
   .\scripts\local-dev.ps1 migrate
   .\scripts\local-dev.ps1 seed
-  .\scripts\local-dev.ps1 native-backend
+  .\scripts\local-dev.ps1 backup
+  .\scripts\local-dev.ps1 test
 #>
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet("up", "down", "restart", "db-only", "migrate", "seed", "worker", "native-backend", "native-frontend", "backup-verify", "status")]
+  [ValidateSet(
+    "up",
+    "down",
+    "restart",
+    "restart-backend",
+    "db-only",
+    "migrate",
+    "seed",
+    "worker",
+    "native-backend",
+    "native-frontend",
+    "health",
+    "backup",
+    "restore",
+    "backup-verify",
+    "test",
+    "status"
+  )]
   [string]$Action,
-  [switch]$WithFirebaseEmulator
+  [switch]$WithFirebaseEmulator,
+  [switch]$WithOsrm,
+  [string]$BackupFile = "backend/artifacts/logiflows_local_backup.sql"
 )
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $ComposeFile = Join-Path $RepoRoot "docker-compose.virudhunagar.yml"
 
+function Get-ComposeProfileArgs {
+  $profiles = @()
+  if ($WithFirebaseEmulator) { $profiles += @("--profile", "firebase") }
+  if ($WithOsrm) { $profiles += @("--profile", "osrm") }
+  return $profiles
+}
+
 switch ($Action) {
   "up" {
-    if ($WithFirebaseEmulator) {
-      docker compose -f $ComposeFile --profile firebase up -d --build
-    } else {
-      docker compose -f $ComposeFile up -d --build
-    }
+    $profileArgs = Get-ComposeProfileArgs
+    docker compose -f $ComposeFile @profileArgs up -d --build
   }
   "down" {
-    docker compose -f $ComposeFile --profile firebase down
+    docker compose -f $ComposeFile --profile firebase --profile osrm down
   }
   "restart" {
-    docker compose -f $ComposeFile --profile firebase down
-    docker compose -f $ComposeFile up -d --build
+    docker compose -f $ComposeFile --profile firebase --profile osrm down
+    $profileArgs = Get-ComposeProfileArgs
+    docker compose -f $ComposeFile @profileArgs up -d --build
+  }
+  "restart-backend" {
+    docker compose -f $ComposeFile restart backend worker
   }
   "db-only" {
     docker compose -f $ComposeFile up -d postgres-virudhunagar redis-virudhunagar
@@ -82,10 +112,47 @@ switch ($Action) {
       Pop-Location
     }
   }
+  "health" {
+    Push-Location (Join-Path $RepoRoot "backend")
+    try {
+      python scripts/verify_local_postgres.py
+    } finally {
+      Pop-Location
+    }
+  }
+  "backup" {
+    $ResolvedBackup = Join-Path $RepoRoot $BackupFile
+    $BackupDir = Split-Path -Parent $ResolvedBackup
+    New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
+    Write-Host "[Backup] Dumping logiflows_local from logiflows-postgres -> $ResolvedBackup" -ForegroundColor Cyan
+    docker compose -f $ComposeFile exec -T postgres-virudhunagar pg_dump -U logiflows_dev -d logiflows_local --no-owner --no-privileges | Set-Content -Path $ResolvedBackup -Encoding UTF8
+  }
+  "restore" {
+    $ResolvedBackup = Join-Path $RepoRoot $BackupFile
+    if (-not (Test-Path $ResolvedBackup)) {
+      throw "Backup file not found: $ResolvedBackup"
+    }
+    Write-Host "[Restore] Restoring $ResolvedBackup into logiflows-postgres/logiflows_local" -ForegroundColor Yellow
+    Get-Content -Raw -Path $ResolvedBackup | docker compose -f $ComposeFile exec -T postgres-virudhunagar psql -U logiflows_dev -d logiflows_local
+  }
   "backup-verify" {
     Push-Location (Join-Path $RepoRoot "backend")
     try {
       python scripts/verify_backup_restore.py
+    } finally {
+      Pop-Location
+    }
+  }
+  "test" {
+    Push-Location (Join-Path $RepoRoot "backend")
+    try {
+      python -m pytest app/tests/test_phase21_local_infrastructure.py
+    } finally {
+      Pop-Location
+    }
+    Push-Location (Join-Path $RepoRoot "frontend")
+    try {
+      npx vitest run
     } finally {
       Pop-Location
     }

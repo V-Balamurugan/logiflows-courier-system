@@ -409,6 +409,8 @@ def compute_alternative_road_routes(
         "provider_used": data_source,
         "fallback_used": fallback_used,
         "fallback_reason": fallback_reason,
+        "traffic_available": False,
+        "traffic_mode": "STATIC_POSTED_SPEEDS",
         "boundary_policy_enforced": district_enforced,
         "allowed_districts": effective_allowed,
         "boundary_violation_detected": boundary_violation_detected,

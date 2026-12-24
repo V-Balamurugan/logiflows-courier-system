@@ -284,6 +284,86 @@ def mark_all_notifications_read(
     return NotificationService.mark_all_read(db, current_user)
 
 
+@router.get("/dev-otp-inbox", response_model=Dict[str, Any])
+def get_dev_otp_inbox(
+    tracking_number: Optional[str] = Query(None),
+    parcel_id: Optional[int] = Query(None),
+    category: Optional[str] = Query(None, pattern="^(DELIVERY_OTP|PICKUP_OTP)$"),
+    limit: int = Query(20, ge=1, le=50),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Restricted non-production OTP emulator inbox for automated tests and local developer inspection."""
+    import re
+    from app.core.config import settings
+    from app.models.notification import NotificationRecord
+    from app.models.parcel import Parcel
+
+    if settings.is_production:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Dev OTP inbox is strictly disabled in production environments.",
+        )
+    if current_user.role == UserRole.DELIVERY_AGENT:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Delivery agents are not permitted to access recipient OTP emulator records.",
+        )
+
+    q = db.query(NotificationRecord).filter(
+        NotificationRecord.category.in_(["DELIVERY_OTP", "PICKUP_OTP"])
+    )
+    if category:
+        q = q.filter(NotificationRecord.category == category)
+    if tracking_number:
+        parcel = (
+            db.query(Parcel)
+            .filter(Parcel.tracking_number == tracking_number.strip().upper())
+            .first()
+        )
+        if not parcel:
+            return {
+                "environment": settings.ENVIRONMENT,
+                "local_otp_emulator": True,
+                "is_simulated": True,
+                "items": [],
+            }
+        q = q.filter(NotificationRecord.parcel_id == parcel.id)
+    elif parcel_id is not None:
+        q = q.filter(NotificationRecord.parcel_id == parcel_id)
+
+    if current_user.role == UserRole.CUSTOMER:
+        q = q.filter(NotificationRecord.target_user_id == current_user.id)
+    elif current_user.role != UserRole.SUPER_ADMIN and current_user.organization_id:
+        q = q.filter(NotificationRecord.organization_id == current_user.organization_id)
+
+    rows = q.order_by(NotificationRecord.id.desc()).limit(limit).all()
+    items = []
+    for row in rows:
+        match = re.search(r"\b(\d{6})\b", row.message_body or "")
+        phone = row.recipient_phone or ""
+        masked_phone = f"{'*' * max(4, len(phone) - 4)}{phone[-4:]}" if len(phone) >= 4 else None
+        items.append(
+            {
+                "id": row.id,
+                "parcel_id": row.parcel_id,
+                "category": row.category,
+                "template_id": row.template_id,
+                "recipient_masked": masked_phone or row.recipient_email,
+                "otp_code": match.group(1) if match else None,
+                "status": row.status.value if hasattr(row.status, "value") else str(row.status),
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+            }
+        )
+
+    return {
+        "environment": settings.ENVIRONMENT,
+        "local_otp_emulator": True,
+        "is_simulated": True,
+        "items": items,
+    }
+
+
 @router.get("/devices", response_model=Dict[str, Any])
 def list_fcm_devices(
     db: Session = Depends(get_db),

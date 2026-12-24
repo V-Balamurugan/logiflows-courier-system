@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import { MapPinOff } from 'lucide-react';
+import { attachConfigurableTileLayer } from '../config/mapTiles';
 
 export interface MapStopMarker {
   sequenceOrder: number;
@@ -165,11 +166,11 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
       const map = L.map(mapContainerRef.current).setView([defaultLat, defaultLng], zoomLevel);
       mapInstanceRef.current = map;
 
-      // CartoDB Positron / OSM Light Tiles
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      // Configurable OpenStreetMap / offline-resilient tile layer
+      attachConfigurableTileLayer(map, {
         attribution: '&copy; OpenStreetMap contributors',
         maxZoom: 18,
-      }).addTo(map);
+      });
 
       const latLngs: L.LatLngExpression[] = [];
 

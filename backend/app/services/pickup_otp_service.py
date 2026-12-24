@@ -56,9 +56,13 @@ class PickupOtpService:
         now = datetime.now(timezone.utc)
         otp_code = f"{secrets.randbelow(900000) + 100000:06d}"
         salt = secrets.token_hex(16)
+        ttl_seconds = max(
+            30,
+            int(getattr(settings, "PICKUP_OTP_EXPIRY_SECONDS", PICKUP_OTP_TTL_HOURS * 3600) or (PICKUP_OTP_TTL_HOURS * 3600)),
+        )
         parcel.pickup_otp_salt = salt
         parcel.pickup_otp_hash = _compute_pickup_otp_digest(parcel.tracking_number, salt, otp_code)
-        parcel.pickup_otp_expires_at = now + timedelta(hours=PICKUP_OTP_TTL_HOURS)
+        parcel.pickup_otp_expires_at = now + timedelta(seconds=ttl_seconds)
         parcel.pickup_otp_attempts = 0
         parcel.pickup_otp_locked_until = None
         if force_refresh:
@@ -129,14 +133,18 @@ class PickupOtpService:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid 6-digit Pickup OTP format")
 
         expected_digest = _compute_pickup_otp_digest(parcel.tracking_number, parcel.pickup_otp_salt, clean_otp)
+        max_attempts = max(
+            1,
+            int(getattr(settings, "OTP_MAX_ATTEMPTS", MAX_PICKUP_OTP_ATTEMPTS) or MAX_PICKUP_OTP_ATTEMPTS),
+        )
         if not hmac.compare_digest(parcel.pickup_otp_hash, expected_digest):
             parcel.pickup_otp_attempts = int(parcel.pickup_otp_attempts or 0) + 1
-            if parcel.pickup_otp_attempts >= MAX_PICKUP_OTP_ATTEMPTS:
+            if parcel.pickup_otp_attempts >= max_attempts:
                 parcel.pickup_otp_locked_until = now + timedelta(minutes=PICKUP_OTP_LOCK_MINUTES)
             db.commit()
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Incorrect Pickup OTP ({parcel.pickup_otp_attempts}/{MAX_PICKUP_OTP_ATTEMPTS} attempts used)",
+                detail=f"Incorrect Pickup OTP ({parcel.pickup_otp_attempts}/{max_attempts} attempts used)",
             )
 
         parcel.pickup_otp_verified_at = now

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet.markercluster';
+import { attachConfigurableTileLayer } from '../config/mapTiles';
 import {
   Compass,
   Crosshair,
@@ -252,10 +253,10 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
       zoomControl: false,
     });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attachConfigurableTileLayer(map, {
       attribution: '&copy; OpenStreetMap contributors | Tamil Nadu GIS Mask',
       maxZoom: 18,
-    }).addTo(map);
+    });
 
     boundaryLayerRef.current = L.layerGroup().addTo(map);
     districtsLayerRef.current = L.layerGroup().addTo(map);

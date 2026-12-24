@@ -35,6 +35,10 @@ function ColdStartStatusBanner() {
 
   if (!status) return null;
 
+  const apiBase = import.meta.env.VITE_API_BASE_URL || '';
+  const isLocalBackend =
+    !apiBase || apiBase.includes('localhost') || apiBase.includes('127.0.0.1');
+
   return (
     <div
       role="status"
@@ -43,11 +47,17 @@ function ColdStartStatusBanner() {
     >
       <div>
         <div className="font-semibold text-[#D4FF24]">
-          {status === 'waking' ? 'Waking cloud backend…' : 'Backend connection interrupted'}
+          {status === 'waking'
+            ? isLocalBackend
+              ? 'Connecting to local backend…'
+              : 'Waking cloud backend…'
+            : 'Backend connection interrupted'}
         </div>
         <p className="text-slate-300 mt-0.5 leading-relaxed">
           {status === 'waking'
-            ? 'Free-tier API sleeps after inactivity (up to ~45s cold start). Safe reads retry automatically.'
+            ? isLocalBackend
+              ? 'Waiting for local FastAPI server on localhost:8000. Safe reads retry automatically.'
+              : 'Free-tier API sleeps after inactivity (up to ~45s cold start). Safe reads retry automatically.'
             : 'Please retry once the server responds. Mutations are not auto-replayed to avoid duplicates.'}
         </p>
       </div>

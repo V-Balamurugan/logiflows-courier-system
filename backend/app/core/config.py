@@ -68,6 +68,11 @@ class Settings(BaseSettings):
     DELIVERY_OTP_EXPIRY_SECONDS: int = 300
     DELIVERY_OTP_MAX_ATTEMPTS: int = 5
     DELIVERY_OTP_RESEND_COOLDOWN_SECONDS: int = 30
+    PICKUP_OTP_EXPIRY_SECONDS: int = 172800  # 48 hours default; set e.g. 300 for fast local OTP tests
+    OTP_MAX_ATTEMPTS: int = 5
+    OTP_RESEND_COOLDOWN_SECONDS: int = 30
+    STORAGE_PROVIDER: str = "local"  # "local" | "firebase" | "s3"
+    LOCAL_STORAGE_DIR: str = "./local_storage"
 
     # Phase 18.1 — District-Level Regional Architecture & Prototype Configuration
     DEPLOYMENT_PROFILE: str = "virudhunagar_prototype"  # "virudhunagar_prototype" | "tamil_nadu_statewide"
@@ -322,7 +327,15 @@ class Settings(BaseSettings):
         return mode in {"in_process", "external", "external_worker", "external_ubuntu"}
 
     model_config = SettingsConfigDict(
-        env_file=None if os.getenv("ENVIRONMENT", "").strip().lower() == "test" else (".env", "backend/.env", "../.env"),
+        env_file=(
+            None
+            if os.getenv("ENVIRONMENT", "").strip().lower() == "test"
+            else (
+                os.getenv("LOGIFLOWS_ENV_FILE").strip()
+                if os.getenv("LOGIFLOWS_ENV_FILE")
+                else (".env", "backend/.env", "../.env")
+            )
+        ),
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore"

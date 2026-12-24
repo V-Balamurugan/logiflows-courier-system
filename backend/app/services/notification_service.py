@@ -79,9 +79,12 @@ class NotificationService:
             with db.begin_nested():
                 db.add(record)
                 db.flush()
+            msg_lower = (message_body or "").lower()
             safe_body = (
                 "[REDACTED_OTP_NOTIFICATION]"
-                if category == "DELIVERY_OTP" or "OTP is " in (message_body or "")
+                if category in {"DELIVERY_OTP", "PICKUP_OTP"}
+                or "otp is " in msg_lower
+                or "pickup code " in msg_lower
                 else message_body
             )
             logger.info(
@@ -186,11 +189,11 @@ class NotificationService:
         elif current_user.role == UserRole.DELIVERY_AGENT:
             q = q.filter(
                 NotificationRecord.target_user_id == current_user.id,
-                NotificationRecord.category != "DELIVERY_OTP",
+                ~NotificationRecord.category.in_(["DELIVERY_OTP", "PICKUP_OTP"]),
             )
         elif current_user.role == UserRole.BRANCH_MANAGER:
             q = q.filter(
-                NotificationRecord.category != "DELIVERY_OTP",
+                ~NotificationRecord.category.in_(["DELIVERY_OTP", "PICKUP_OTP"]),
                 or_(
                     NotificationRecord.target_user_id == current_user.id,
                     (
@@ -205,7 +208,7 @@ class NotificationService:
             )
         elif current_user.role == UserRole.ORG_ADMIN:
             q = q.filter(
-                NotificationRecord.category != "DELIVERY_OTP",
+                ~NotificationRecord.category.in_(["DELIVERY_OTP", "PICKUP_OTP"]),
                 or_(
                     NotificationRecord.target_user_id == current_user.id,
                     (
@@ -216,7 +219,7 @@ class NotificationService:
             )
         else:
             q = q.filter(
-                NotificationRecord.category != "DELIVERY_OTP",
+                ~NotificationRecord.category.in_(["DELIVERY_OTP", "PICKUP_OTP"]),
                 or_(
                     NotificationRecord.target_user_id == current_user.id,
                     NotificationRecord.target_user_id.is_(None),

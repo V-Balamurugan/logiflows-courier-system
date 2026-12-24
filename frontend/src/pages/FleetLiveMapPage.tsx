@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import L from 'leaflet';
+import { attachConfigurableTileLayer } from '../config/mapTiles';
 import {
   Truck,
   Bike,
@@ -199,11 +200,11 @@ export const FleetLiveMapPage: React.FC = () => {
 
       L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-      // Warm paper-style OSM tile layer
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      // Configurable OSM / local tile layer
+      attachConfigurableTileLayer(map, {
         attribution: '&copy; OpenStreetMap contributors',
         maxZoom: 19,
-      }).addTo(map);
+      });
 
       markersLayerRef.current = L.layerGroup().addTo(map);
       mapInstanceRef.current = map;

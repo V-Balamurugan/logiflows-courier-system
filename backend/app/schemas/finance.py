@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 
 class TaxConfigurationCreate(BaseModel):
@@ -264,6 +264,18 @@ class PaymentResponse(BaseModel):
     captured_at: Optional[datetime] = None
     expires_at: Optional[datetime] = None
     created_at: datetime
+
+    @computed_field
+    @property
+    def is_simulated(self) -> bool:
+        return bool(self.is_demo or (self.provider or "").upper() in {"DEMO", "CASH"})
+
+    @computed_field
+    @property
+    def simulation_label(self) -> Optional[str]:
+        if self.is_demo or (self.provider or "").upper() == "DEMO":
+            return "TEST_TRANSACTION"
+        return None
 
 
 class CashCollectionRequest(BaseModel):
