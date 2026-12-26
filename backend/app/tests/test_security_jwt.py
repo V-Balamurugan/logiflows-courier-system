@@ -66,7 +66,7 @@ def test_refresh_token_rotation_and_single_use(client, db_session):
     """AC4: Refresh token rotation ensures single-use. Replay returns 401."""
     login_resp = client.post(
         "/api/v1/auth/login",
-        json={"email": "superadmin@logiflows.com", "password": "SuperAdmin@LogiFlows2026!"}
+        json={"email": "superadmin@logiflows.com", "password": "Logi@123"}
     )
     assert login_resp.status_code == 200
     initial_tokens = login_resp.json()

@@ -1,0 +1,50 @@
+{
+  "name": "LogiFlows - Daily Operations & Reliability Digest",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "0 8 * * *" }]
+        }
+      },
+      "id": "cron-morning",
+      "name": "Daily 08:00 IST Digest",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [220, 240]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{$env.LOGIFLOWS_API_URL}}/api/v1/system/health-metrics",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer {{$env.LOGIFLOWS_OPS_TOKEN}}" }
+          ]
+        }
+      },
+      "id": "fetch-health",
+      "name": "Fetch Live Health Metrics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [460, 240]
+    },
+    {
+      "parameters": {
+        "jsCode": "const m = $input.first().json;\nconst summary = {\n  generated_at_utc: m.timestamp_utc,\n  workflow_mode: m.workflow_mode,\n  workers_alive: m.workers?.alive_last_60s ?? 0,\n  outbox_dlq: m.queues?.outbox_dead_lettered ?? 0,\n  failed_notifications: m.notifications?.failed_or_dead_lettered ?? 0,\n  db_latency_ms: m.database?.database_latency_ms ?? null\n};\nreturn [{ json: summary }];"
+      },
+      "id": "format-digest",
+      "name": "Format Operations Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 240]
+    }
+  ],
+  "connections": {
+    "Daily 08:00 IST Digest": { "main": [[{ "node": "Fetch Live Health Metrics", "type": "main", "index": 0 }]] },
+    "Fetch Live Health Metrics": { "main": [[{ "node": "Format Operations Summary", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "timezone": "Asia/Kolkata", "executionOrder": "v1" },
+  "meta": { "logiflowsVersion": "phase-17" }
+}

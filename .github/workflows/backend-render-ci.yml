@@ -1,0 +1,113 @@
+name: Backend Render Deployment Verification CI
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches:
+      - 'deploy/backend-render'
+      - 'deploy/**'
+  pull_request:
+    branches:
+      - 'deploy/backend-render'
+      - 'deploy/**'
+
+jobs:
+  secret-scan:
+    name: Secret & Render Blueprint Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run Deterministic Secret & Config Scanner
+        run: python backend/scripts/secret_scan.py
+
+  backend-render-verify:
+    name: FastAPI Tests, PostgreSQL 16 Migrations & Security Audit
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: logiflows_user
+          POSTGRES_PASSWORD: ci_pg_ephemeral_password_123
+          POSTGRES_DB: logiflows_test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install Render Python Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify Controlled Migration & Drift Check (PostgreSQL 16)
+        env:
+          ENVIRONMENT: staging
+          SECRET_KEY: ci_render_verify_secret_key_minimum_48_characters_long_xx
+          DATABASE_URL: postgresql+psycopg://logiflows_user:ci_pg_ephemeral_password_123@localhost:5432/logiflows_test_db
+        run: python scripts/migrate.py
+
+      - name: Verify App Startup, /live, /health & /ready
+        env:
+          ENVIRONMENT: staging
+          SECRET_KEY: ci_render_verify_secret_key_minimum_48_characters_long_xx
+          DATABASE_URL: postgresql+psycopg://logiflows_user:ci_pg_ephemeral_password_123@localhost:5432/logiflows_test_db
+          BACKGROUND_WORKER_MODE: external
+          FIREBASE_ENABLED: 'false'
+        run: |
+          python -c "from fastapi.testclient import TestClient; from app.main import app; c = TestClient(app); assert c.get('/live').status_code == 200; assert c.get('/health').status_code == 200; assert c.get('/ready').status_code == 200"
+
+      - name: Run Targeted Cloud, Tenant, Concurrency & Worker Tests (PostgreSQL 16)
+        env:
+          ENVIRONMENT: test
+          SECRET_KEY: ci_render_verify_secret_key_minimum_48_characters_long_xx
+          DATABASE_URL: postgresql+psycopg://logiflows_user:ci_pg_ephemeral_password_123@localhost:5432/logiflows_test_db
+        run: |
+          python -m pytest -v app/tests/test_concurrency.py app/tests/test_tenant_isolation.py app/tests/test_gpfd_concurrency_and_lifecycle.py app/tests/test_phase17_reliability_scalability.py app/tests/test_phase18_1_virudhunagar.py app/tests/test_phase19_hybrid_cloud.py
+
+      - name: Run Full Backend Pytest Suite (>= 80% Coverage)
+        env:
+          ENVIRONMENT: test
+          SECRET_KEY: ci_render_verify_secret_key_minimum_48_characters_long_xx
+          DATABASE_URL: sqlite:///./test_ci_render.db
+        run: python -m pytest -q --cov=app --cov-fail-under=80
+
+      - name: Run Dependency Vulnerability Scan (pip-audit)
+        run: |
+          python -m pip install pip-audit
+          pip-audit -r requirements.txt
+
+  docker-build-verify:
+    name: Backend Container Build Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Validate Render Compose & Dockerfile Build
+        run: docker build -t logiflows-backend:render-ci ./backend

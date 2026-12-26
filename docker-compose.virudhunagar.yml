@@ -1,0 +1,245 @@
+# Isolated Virudhunagar District Prototype Stack (Phase 18.1)
+# Usage: docker compose -f docker-compose.virudhunagar.yml up --build
+services:
+  postgres-virudhunagar:
+    image: postgres:16-alpine
+    container_name: logiflows-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-logiflows_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-logiflows_dev_local_only}
+      POSTGRES_DB: ${POSTGRES_DB:-logiflows_local}
+    expose:
+      - "5432"
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata_virudhunagar:/var/lib/postgresql/data
+    networks:
+      - vnr-internal-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-logiflows_dev} -d ${POSTGRES_DB:-logiflows_local}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis-virudhunagar:
+    image: redis:7-alpine
+    container_name: logiflows-redis
+    restart: unless-stopped
+    expose:
+      - "6379"
+    ports:
+      - "127.0.0.1:6379:6379"
+    networks:
+      - vnr-internal-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  migration-and-seed:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: logiflows_seed_virudhunagar
+    restart: "no"
+    command:
+      - sh
+      - -c
+      - alembic upgrade head && python -m app.cli seed-region --profile virudhunagar_prototype --skip-ml
+    environment:
+      - ENVIRONMENT=development
+      - DEPLOYMENT_PROFILE=virudhunagar_prototype
+      - ACTIVE_STATE=TN
+      - ACTIVE_DISTRICTS=VIRUDHUNAGAR
+      - ALLOW_INTER_DISTRICT_SHIPMENTS=false
+      - STRICT_DISTRICT_BOUNDARY_ENFORCEMENT=true
+      - DEMO_DATA_ENABLED=true
+      - LOGISTICS_WORKFLOW_MODE=manual
+      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-logiflows_dev}:${POSTGRES_PASSWORD:-logiflows_dev_local_only}@postgres-virudhunagar:5432/${POSTGRES_DB:-logiflows_local}
+    depends_on:
+      postgres-virudhunagar:
+        condition: service_healthy
+    networks:
+      - vnr-internal-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: logiflows-backend
+    restart: unless-stopped
+    environment:
+      - ENVIRONMENT=development
+      - PROJECT_NAME=LogiFlows Global Limited — Virudhunagar District Prototype
+      - DEPLOYMENT_PROFILE=virudhunagar_prototype
+      - ACTIVE_STATE=TN
+      - ACTIVE_DISTRICTS=VIRUDHUNAGAR
+      - ALLOW_INTER_DISTRICT_SHIPMENTS=false
+      - STRICT_DISTRICT_BOUNDARY_ENFORCEMENT=true
+      - DEMO_DATA_ENABLED=true
+      - DEMO_FEATURES_ENABLED=true
+      - LOGISTICS_WORKFLOW_MODE=manual
+      - AUTO_PICKUP_ASSIGNMENT_ENABLED=false
+      - AUTO_LAST_MILE_ASSIGNMENT_ENABLED=false
+      - PAYMENT_SANDBOX_ENABLED=true
+      - ENABLE_DOCS=true
+      - EXPOSE_API_DOCS=true
+      - ROUTING_PROVIDER=${ROUTING_PROVIDER:-local}
+      - OSRM_BASE_URL=${OSRM_BASE_URL:-http://osrm:5000}
+      - STORAGE_PROVIDER=${STORAGE_PROVIDER:-local}
+      - LOCAL_STORAGE_DIR=${LOCAL_STORAGE_DIR:-/app/local_storage}
+      - PICKUP_OTP_EXPIRY_SECONDS=${PICKUP_OTP_EXPIRY_SECONDS:-172800}
+      - DELIVERY_OTP_EXPIRY_SECONDS=${DELIVERY_OTP_EXPIRY_SECONDS:-300}
+      - OTP_MAX_ATTEMPTS=${OTP_MAX_ATTEMPTS:-5}
+      - OTP_RESEND_COOLDOWN_SECONDS=${OTP_RESEND_COOLDOWN_SECONDS:-30}
+      - FIREBASE_ENABLED=${FIREBASE_ENABLED:-false}
+      - FIREBASE_AUTH_EMULATOR_HOST=${FIREBASE_AUTH_EMULATOR_HOST:-}
+      - FIREBASE_DATABASE_EMULATOR_HOST=${FIREBASE_DATABASE_EMULATOR_HOST:-}
+      - NOTIFICATION_MOCK_IN_NONPROD=true
+      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-logiflows_dev}:${POSTGRES_PASSWORD:-logiflows_dev_local_only}@postgres-virudhunagar:5432/${POSTGRES_DB:-logiflows_local}
+      - REDIS_URL=redis://redis-virudhunagar:6379/0
+      - STORAGE_PROVIDER=${STORAGE_PROVIDER:-local}
+      - LOCAL_STORAGE_DIR=${LOCAL_STORAGE_DIR:-/app/local_storage}
+      - SECRET_KEY=${SECRET_KEY:-virudhunagar-prototype-dev-secret-key-replace-before-staging-32ch}
+      - FIRST_SUPERADMIN_EMAIL=${FIRST_SUPERADMIN_EMAIL:-superadmin@logiflows.com}
+      - FIRST_SUPERADMIN_PASSWORD=${FIRST_SUPERADMIN_PASSWORD:-Logi@123}
+      - CORS_ORIGINS=["http://localhost:5173","http://localhost:3000","http://127.0.0.1:5173"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - local_storage_data:/app/local_storage
+    depends_on:
+      postgres-virudhunagar:
+        condition: service_healthy
+      redis-virudhunagar:
+        condition: service_healthy
+      migration-and-seed:
+        condition: service_completed_successfully
+    networks:
+      - vnr-internal-net
+      - vnr-public-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: logiflows-worker
+    restart: unless-stopped
+    command: ["python", "-m", "app.cli", "run-platform-worker", "--interval", "2.0"]
+    environment:
+      - ENVIRONMENT=development
+      - DEPLOYMENT_PROFILE=virudhunagar_prototype
+      - ACTIVE_DISTRICTS=VIRUDHUNAGAR
+      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-logiflows_dev}:${POSTGRES_PASSWORD:-logiflows_dev_local_only}@postgres-virudhunagar:5432/${POSTGRES_DB:-logiflows_local}
+      - REDIS_URL=redis://redis-virudhunagar:6379/0
+      - STORAGE_PROVIDER=${STORAGE_PROVIDER:-local}
+      - LOCAL_STORAGE_DIR=${LOCAL_STORAGE_DIR:-/app/local_storage}
+      - SECRET_KEY=${SECRET_KEY:-virudhunagar-prototype-dev-secret-key-replace-before-staging-32ch}
+    volumes:
+      - local_storage_data:/app/local_storage
+    depends_on:
+      migration-and-seed:
+        condition: service_completed_successfully
+    networks:
+      - vnr-internal-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ""
+        VITE_AUTH_PROVIDER: "hybrid"
+        VITE_ENABLE_DEMO_CREDENTIALS: "true"
+        VITE_ENABLE_DEMO_FEATURES: "true"
+    container_name: logiflows-frontend
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5173:80"
+      - "127.0.0.1:3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - vnr-public-net
+
+  firebase-emulator:
+    image: andreysenov/firebase-tools:latest
+    profiles: ["firebase", "full"]
+    container_name: logiflows-firebase-emulator
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    working_dir: /workspace
+    volumes:
+      - ./firebase.json:/workspace/firebase.json:ro
+    command: ["firebase", "emulators:start", "--only", "auth,database", "--project", "demo-logiflows"]
+    ports:
+      - "127.0.0.1:9099:9099"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:4000:4000"
+    networks:
+      - vnr-public-net
+
+  osrm:
+    image: ghcr.io/project-osrm/osrm-backend:v5.27.1
+    profiles: ["osrm", "full"]
+    container_name: logiflows-osrm
+    restart: unless-stopped
+    volumes:
+      - ./deploy/osrm/data:/data:ro
+    command: ["osrm-routed", "--algorithm", "mld", "/data/virudhunagar-latest.osrm"]
+    ports:
+      - "127.0.0.1:5000:5000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5000/route/v1/driving/77.9624,9.5680;77.9630,9.5690 >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    networks:
+      - vnr-internal-net
+      - vnr-public-net
+
+volumes:
+  pgdata_virudhunagar:
+  osrm_data_local:
+  local_storage_data:
+
+networks:
+  vnr-internal-net:
+    driver: bridge
+    internal: true
+  vnr-public-net:
+    driver: bridge
