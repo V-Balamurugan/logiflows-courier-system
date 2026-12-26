@@ -11,7 +11,7 @@ from app.database.session import SessionLocal, get_db
 from app.dependencies.auth_deps import require_branch_manager_or_higher, require_staff, get_current_user, resolve_scoped_org_id
 from app.models.enums import RouteStatus, UserRole, VehicleType
 from app.models.user import User
-from app.services.routing.alternatives import compute_alternative_road_routes
+from app.services.routing.alternatives import compute_alternative_road_routes, compute_google_maps_directions
 from app.schemas.route import (
     DeliveryRouteResponse,
     DriverLocationResponse,
@@ -94,6 +94,44 @@ def get_road_route_alternatives(
             db=db,
         ),
         ttl_seconds=60,
+    )
+
+
+class DirectionWaypointInput(BaseModel):
+    latitude: float = Field(..., ge=-90.0, le=90.0)
+    longitude: float = Field(..., ge=-180.0, le=180.0)
+    label: str = Field(..., min_length=1, max_length=160)
+    address: Optional[str] = Field(None, max_length=300)
+
+
+class GoogleMapsDirectionsRequest(BaseModel):
+    origin: DirectionWaypointInput
+    destination: DirectionWaypointInput
+    waypoints: List[DirectionWaypointInput] = Field(default_factory=list, max_length=20)
+    vehicle_type: VehicleType = VehicleType.VAN
+    objective: str = Field("FASTEST", pattern="^(FASTEST|SHORTEST|SHORTEST_DISTANCE)$")
+    optimize_waypoints: bool = True
+    provider: str = "auto"
+    max_alternatives: int = Field(3, ge=1, le=3)
+
+
+@router.post("/directions", response_model=Dict[str, Any])
+def get_google_maps_directions(
+    req: GoogleMapsDirectionsRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Compute Google Maps-style multi-stop road directions, waypoint optimization, route alternatives, and turn-by-turn steps."""
+    return compute_google_maps_directions(
+        origin=req.origin.model_dump(),
+        destination=req.destination.model_dump(),
+        waypoints=[w.model_dump() for w in req.waypoints],
+        vehicle_type=req.vehicle_type,
+        objective=req.objective,
+        optimize_waypoints=req.optimize_waypoints,
+        provider=req.provider,
+        max_alternatives=req.max_alternatives,
+        db=db,
     )
 
 

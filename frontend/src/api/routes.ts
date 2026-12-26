@@ -21,6 +21,8 @@ import type {
   RouteAutoAssignRequest,
   RouteAutoAssignResponse,
   StreamTokenResponse,
+  GoogleDirectionsWaypointInput,
+  GoogleDirectionsResponse,
   LogisticsCompany,
   CityClusterGroup,
   CompanyVerifyLocationRequest,
@@ -385,6 +387,19 @@ export const routeApi = {
     max_alternatives?: number;
   }): Promise<any> => {
     const res = await api.post('/routes/alternatives', data);
+    return res.data;
+  },
+  getGoogleDirections: async (data: {
+    origin: GoogleDirectionsWaypointInput;
+    destination: GoogleDirectionsWaypointInput;
+    waypoints?: GoogleDirectionsWaypointInput[];
+    vehicle_type?: string;
+    objective?: 'FASTEST' | 'SHORTEST' | 'SHORTEST_DISTANCE';
+    optimize_waypoints?: boolean;
+    provider?: string;
+    max_alternatives?: number;
+  }): Promise<GoogleDirectionsResponse> => {
+    const res = await api.post<GoogleDirectionsResponse>('/routes/directions', data);
     return res.data;
   },
 };

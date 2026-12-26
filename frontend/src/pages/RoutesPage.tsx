@@ -44,6 +44,7 @@ import {
   RouteAutoAssignResponse,
   RouteImportStopsResponse,
   RouteImportStopItem,
+  GoogleDirectionsResponse,
   StopPriority,
   User,
   Vehicle,
@@ -80,6 +81,10 @@ export const RoutesPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+  const [routeDirections, setRouteDirections] = useState<GoogleDirectionsResponse | null>(null);
+  const [selectedAltId, setSelectedAltId] = useState<string | null>(null);
+  const [selectedStepCoord, setSelectedStepCoord] = useState<[number, number] | null>(null);
+  const [loadingDirections, setLoadingDirections] = useState(false);
 
   // Reference data for managers
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -663,11 +668,94 @@ export const RoutesPage: React.FC = () => {
     }));
   }, [plannerOpen, previewResult, selectedRoute]);
 
+  const selectedDirectionAlt = useMemo(() => {
+    const alts = routeDirections?.alternatives || [];
+    if (alts.length === 0) return null;
+    return alts.find((a) => a.alternative_id === selectedAltId) || alts[0];
+  }, [routeDirections, selectedAltId]);
+
+  const activeAltPolylines = useMemo(() => {
+    const alts = routeDirections?.alternatives || [];
+    if (alts.length === 0 || plannerOpen) return undefined;
+    const activeId = selectedDirectionAlt?.alternative_id;
+    return alts.map((a) => ({
+      alternative_id: a.alternative_id,
+      label: a.label,
+      distance_km: a.distance_km,
+      duration_min: a.duration_min,
+      delta_badge: a.delta_badge,
+      geometry: (a.geometry || []) as [number, number][],
+      is_selected: a.alternative_id === activeId,
+    }));
+  }, [routeDirections, selectedDirectionAlt, plannerOpen]);
+
   const activePolyline = useMemo<[number, number][]>(() => {
     if (plannerOpen && previewResult) return previewResult.geometry_points;
+    if (!plannerOpen && selectedDirectionAlt?.geometry && selectedDirectionAlt.geometry.length >= 2) {
+      return selectedDirectionAlt.geometry as [number, number][];
+    }
     if (selectedRoute) return selectedRoute.geometry_points;
     return [];
-  }, [plannerOpen, previewResult, selectedRoute]);
+  }, [plannerOpen, previewResult, selectedRoute, selectedDirectionAlt]);
+
+  useEffect(() => {
+    setRouteDirections(null);
+    setSelectedAltId(null);
+    setSelectedStepCoord(null);
+  }, [selectedRoute?.id]);
+
+  const handleLoadRoadDirections = async () => {
+    if (!selectedRoute) return;
+    const validStops = (selectedRoute.stops || []).filter(
+      (s) => Number.isFinite(s.latitude) && Number.isFinite(s.longitude),
+    );
+    if (
+      validStops.length === 0 ||
+      !Number.isFinite(selectedRoute.start_latitude) ||
+      !Number.isFinite(selectedRoute.start_longitude)
+    ) {
+      setErrorMsg('Route requires depot and stop GPS coordinates to compute turn-by-turn road directions.');
+      return;
+    }
+    setLoadingDirections(true);
+    setErrorMsg(null);
+    try {
+      const destStop = validStops[validStops.length - 1];
+      const midStops = validStops.slice(0, -1);
+      const res = await routeApi.getGoogleDirections?.({
+        origin: {
+          latitude: Number(selectedRoute.start_latitude),
+          longitude: Number(selectedRoute.start_longitude),
+          label: selectedRoute.branch_name || 'Origin Depot',
+        },
+        destination: {
+          latitude: Number(destStop.latitude),
+          longitude: Number(destStop.longitude),
+          label: destStop.location_name,
+          address: destStop.address || undefined,
+        },
+        waypoints: midStops.map((s) => ({
+          latitude: Number(s.latitude),
+          longitude: Number(s.longitude),
+          label: s.location_name,
+          address: s.address || undefined,
+        })),
+        vehicle_type: selectedRoute.vehicle_type || 'VAN',
+        objective: selectedRoute.optimization_objective === 'SHORTEST' ? 'SHORTEST_DISTANCE' : 'FASTEST',
+        optimize_waypoints: false,
+        provider: 'auto',
+        max_alternatives: 3,
+      });
+      if (res) {
+        setRouteDirections(res);
+        setSelectedAltId(res.selected_alternative_id || res.alternatives?.[0]?.alternative_id || null);
+      }
+    } catch (err) {
+      setErrorMsg(extractError(err, 'Unable to load road directions & alternatives.'));
+    } finally {
+      setLoadingDirections(false);
+    }
+  };
 
   return (
     <div className="space-y-6 min-w-0 max-w-full overflow-x-hidden animate-in fade-in duration-300">
@@ -1273,6 +1361,15 @@ export const RoutesPage: React.FC = () => {
                       Start Route
                     </button>
                   )}
+                  <button
+                    type="button"
+                    disabled={loadingDirections}
+                    onClick={() => void handleLoadRoadDirections()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#1558C9]/30 bg-blue-50 text-[#1558C9] text-xs font-bold hover:bg-blue-100 cursor-pointer disabled:opacity-50"
+                  >
+                    <Navigation className="w-3.5 h-3.5" />
+                    {loadingDirections ? 'Loading Directions…' : 'Road Alternatives & Steps'}
+                  </button>
                   {isManager &&
                     selectedRoute.status !== 'COMPLETED' &&
                     selectedRoute.status !== 'CANCELLED' && (
@@ -1371,11 +1468,91 @@ export const RoutesPage: React.FC = () => {
                 depotName={selectedRoute.branch_name || 'Branch Depot'}
                 stops={activeMapStops}
                 routePolyline={activePolyline}
+                alternativePolylines={activeAltPolylines}
+                onSelectAlternative={(altId) => {
+                  setSelectedAltId(altId);
+                  setSelectedStepCoord(null);
+                }}
+                selectedStepCoord={selectedStepCoord}
+                showControls
                 driverLat={selectedRoute.current_latitude}
                 driverLng={selectedRoute.current_longitude}
                 driverName={selectedRoute.driver_name}
                 driverLastSeen={selectedRoute.last_telemetry_at || undefined}
               />
+
+              {routeDirections && selectedDirectionAlt && (
+                <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#030407]">
+                      Google Maps Road Alternatives &amp; Turn-by-Turn
+                    </h3>
+                    <span className="text-[11px] font-mono text-slate-500">
+                      {routeDirections.provider_used} · Static posted speeds
+                    </span>
+                  </div>
+
+                  {routeDirections.alternatives.length > 0 && (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                      {routeDirections.alternatives.map((alt) => {
+                        const isSel = alt.alternative_id === selectedDirectionAlt.alternative_id;
+                        return (
+                          <button
+                            key={alt.alternative_id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedAltId(alt.alternative_id);
+                              setSelectedStepCoord(null);
+                            }}
+                            className={`text-left p-2.5 rounded-xl border text-xs cursor-pointer ${
+                              isSel
+                                ? 'bg-blue-50 border-[#1558C9] text-slate-900 shadow-xs'
+                                : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                            }`}
+                          >
+                            <div className="font-bold truncate">{alt.label}</div>
+                            <div className="font-mono text-[11px] text-slate-700 mt-0.5">
+                              {Math.round(alt.duration_min)} min · {alt.distance_km.toFixed(1)} km
+                            </div>
+                            <div className="text-[10px] text-slate-500 mt-0.5">
+                              Fuel ~{alt.estimated_fuel_liters} L (₹{alt.estimated_fuel_cost_inr})
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {selectedDirectionAlt.steps && selectedDirectionAlt.steps.length > 0 && (
+                    <div className="max-h-48 overflow-y-auto divide-y divide-slate-200/70 rounded-xl border border-slate-200 bg-white">
+                      {selectedDirectionAlt.steps.map((step, sIdx) => {
+                        const pt =
+                          Array.isArray(step.location) && step.location.length >= 2
+                            ? ([step.location[0], step.location[1]] as [number, number])
+                            : null;
+                        return (
+                          <button
+                            key={sIdx}
+                            type="button"
+                            disabled={!pt}
+                            onClick={() => pt && setSelectedStepCoord(pt)}
+                            className="w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 hover:bg-blue-50/40 cursor-pointer disabled:cursor-default"
+                          >
+                            <span className="truncate font-medium text-slate-800">
+                              {sIdx + 1}. {step.instruction}
+                            </span>
+                            <span className="font-mono text-[10px] text-slate-500 shrink-0">
+                              {step.distance_m >= 1000
+                                ? `${(step.distance_m / 1000).toFixed(1)} km`
+                                : `${Math.round(step.distance_m)} m`}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Ordered Stop Itinerary */}
               <div className="space-y-2.5">

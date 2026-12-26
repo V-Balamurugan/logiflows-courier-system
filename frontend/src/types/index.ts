@@ -1166,6 +1166,80 @@ export interface CompanyRouteResponse {
   warnings: string[];
 }
 
+export interface GoogleDirectionsWaypointInput {
+  latitude: number;
+  longitude: number;
+  label: string;
+  address?: string;
+}
+
+export interface GoogleDirectionsAlternative {
+  route_index: number;
+  alternative_id: string;
+  label: string;
+  is_selected: boolean;
+  is_fastest?: boolean;
+  is_shortest?: boolean;
+  delta_duration_min?: number;
+  delta_distance_km?: number;
+  delta_badge?: string;
+  eta_arrival_iso?: string;
+  stroke_color: string;
+  distance_km: number;
+  duration_min: number;
+  estimated_fuel_liters: number;
+  estimated_fuel_cost_inr: number;
+  road_names: string[];
+  steps: RouteStep[];
+  geometry: number[][];
+  live_traffic_aware: boolean;
+  traffic_note?: string;
+}
+
+export interface GoogleDirectionsOrderedStop {
+  sequence: number;
+  original_index: number;
+  role: 'ORIGIN' | 'STOP' | 'DESTINATION';
+  label: string;
+  address?: string | null;
+  latitude: number;
+  longitude: number;
+  distance_from_prev_km: number;
+  duration_from_prev_min: number;
+  cumulative_eta_min: number;
+}
+
+export interface GoogleDirectionsResponse {
+  ordered_stops: GoogleDirectionsOrderedStop[];
+  comparison: {
+    original_stop_order: number[];
+    optimized_stop_order: number[];
+    reordered: boolean;
+    original_distance_km: number;
+    optimized_distance_km: number;
+    distance_saved_km: number;
+    original_duration_min: number;
+    optimized_duration_min: number;
+    time_saved_min: number;
+    fuel_saved_liters: number;
+    cost_saved_inr: number;
+    matrix_source: string;
+    optimization_runtime_ms: number;
+  };
+  alternatives_count: number;
+  selected_alternative_id: string | null;
+  provider_used: string;
+  fallback_used: boolean;
+  fallback_reason?: string | null;
+  traffic_available: boolean;
+  traffic_mode: string;
+  boundary_policy_enforced: boolean;
+  allowed_districts: string[];
+  boundary_violation_detected: boolean;
+  boundary_note?: string | null;
+  alternatives: GoogleDirectionsAlternative[];
+}
+
 export interface RouteRevision {
   id: number;
   route_id: number;

@@ -417,3 +417,331 @@ def compute_alternative_road_routes(
         "boundary_note": boundary_note,
         "alternatives": routes_out,
     }
+
+
+def _solve_fixed_endpoints_order(
+    points: Sequence[Tuple[float, float]],
+    cost_matrix: Sequence[Sequence[float]],
+) -> List[int]:
+    """Return index permutation keeping 0 first and len-1 last while minimizing total intermediate cost."""
+    n = len(points)
+    if n <= 3:
+        return list(range(n))
+
+    mids = list(range(1, n - 1))
+    remaining = set(mids)
+    cur = 0
+    ordered_mids: List[int] = []
+    while remaining:
+        nxt = min(remaining, key=lambda idx: cost_matrix[cur][idx])
+        ordered_mids.append(nxt)
+        remaining.remove(nxt)
+        cur = nxt
+
+    def _cost(seq_mids: Sequence[int]) -> float:
+        full = [0, *seq_mids, n - 1]
+        return sum(cost_matrix[full[i]][full[i + 1]] for i in range(len(full) - 1))
+
+    best = list(ordered_mids)
+    best_cost = _cost(best)
+    improved = True
+    iters = 0
+    while improved and iters < 80:
+        improved = False
+        iters += 1
+        for i in range(len(best) - 1):
+            for j in range(i + 1, len(best)):
+                cand = best[:i] + list(reversed(best[i : j + 1])) + best[j + 1 :]
+                cand_cost = _cost(cand)
+                if cand_cost + 1e-6 < best_cost:
+                    best = cand
+                    best_cost = cand_cost
+                    improved = True
+    return [0, *best, n - 1]
+
+
+def compute_google_maps_directions(
+    *,
+    origin: Dict[str, Any],
+    destination: Dict[str, Any],
+    waypoints: Sequence[Dict[str, Any]] = (),
+    vehicle_type: VehicleType = VehicleType.VAN,
+    objective: str = "FASTEST",
+    optimize_waypoints: bool = True,
+    provider: str = "auto",
+    max_alternatives: int = 3,
+    osrm_adapter: Optional[OSRMAdapter] = None,
+    allowed_district_codes: Optional[Sequence[str]] = None,
+    db: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """
+    Google Maps-style multi-stop directions & route optimizer for arbitrary coordinates/places.
+    Computes:
+      - Optimized intermediate waypoint order (TSP 2-opt with OSRM distance/duration matrix or local road matrix)
+      - Original vs optimized comparison metrics (km, min, fuel L, INR)
+      - Up to 3 clickable alternative corridors with turn-by-turn steps, ETA timestamps, and delta badges
+    """
+    from datetime import datetime, timedelta, timezone
+    import time
+    from app.services.routing.graph_solvers import estimate_fuel_and_cost_savings
+
+    t0 = time.perf_counter()
+    o_lat, o_lng = validate_lat_lng(float(origin["latitude"]), float(origin["longitude"]), "Origin")
+    d_lat, d_lng = validate_lat_lng(float(destination["latitude"]), float(destination["longitude"]), "Destination")
+
+    raw_stops: List[Dict[str, Any]] = [
+        {
+            "role": "ORIGIN",
+            "label": str(origin.get("label") or "Origin"),
+            "address": origin.get("address"),
+            "latitude": o_lat,
+            "longitude": o_lng,
+        }
+    ]
+    for idx, wp in enumerate(waypoints):
+        w_lat, w_lng = validate_lat_lng(float(wp["latitude"]), float(wp["longitude"]), f"Stop {idx + 1}")
+        raw_stops.append(
+            {
+                "role": "STOP",
+                "label": str(wp.get("label") or f"Stop {idx + 1}"),
+                "address": wp.get("address"),
+                "latitude": w_lat,
+                "longitude": w_lng,
+            }
+        )
+    raw_stops.append(
+        {
+            "role": "DESTINATION",
+            "label": str(destination.get("label") or "Destination"),
+            "address": destination.get("address"),
+            "latitude": d_lat,
+            "longitude": d_lng,
+        }
+    )
+
+    pts = [(s["latitude"], s["longitude"]) for s in raw_stops]
+    speed_kmh = VEHICLE_SPEED_KMH.get(vehicle_type, 38.0)
+    speed_mps = (speed_kmh * 1000.0) / 3600.0
+    normalized_obj = (objective or "FASTEST").strip().upper()
+    raw_req = (provider or "auto").strip().lower()
+    effective_provider = (
+        (settings.ROUTING_PROVIDER or ("local" if settings.ENVIRONMENT == "test" else "auto")).strip().lower()
+        if raw_req in {"auto", "default"}
+        else raw_req
+    )
+
+    n = len(pts)
+    adapter = osrm_adapter or OSRMAdapter(timeout_seconds=3.0, max_retries=0)
+    matrix_source = "LOCAL_ROAD_ESTIMATE"
+    dist_matrix: List[List[float]] = [
+        [round(estimate_road_distance_km(pts[i][0], pts[i][1], pts[j][0], pts[j][1]) * 1000.0, 1) for j in range(n)]
+        for i in range(n)
+    ]
+    dur_matrix: List[List[float]] = [
+        [round(dist_matrix[i][j] / max(1.0, speed_mps), 1) for j in range(n)]
+        for i in range(n)
+    ]
+
+    if n >= 2 and (osrm_adapter is not None or effective_provider in {"auto", "osrm"}):
+        table = adapter.compute_distance_duration_matrix(pts)
+        if table is not None:
+            dist_matrix, dur_matrix = table
+            matrix_source = "OSRM_TABLE"
+
+    if n > 3 and optimize_waypoints:
+        opt_cost_mat = dist_matrix if normalized_obj in {"SHORTEST", "SHORTEST_DISTANCE"} else dur_matrix
+        order_indices = _solve_fixed_endpoints_order(pts, opt_cost_mat)
+    else:
+        order_indices = list(range(n))
+
+    orig_dist_km = round(sum(dist_matrix[i][i + 1] for i in range(n - 1)) / 1000.0, 2)
+    orig_dur_min = round(sum(dur_matrix[i][i + 1] for i in range(n - 1)) / 60.0, 1)
+    opt_dist_km = round(
+        sum(dist_matrix[order_indices[i]][order_indices[i + 1]] for i in range(n - 1)) / 1000.0, 2
+    )
+    opt_dur_min = round(
+        sum(dur_matrix[order_indices[i]][order_indices[i + 1]] for i in range(n - 1)) / 60.0, 1
+    )
+    dist_saved_km = round(max(0.0, orig_dist_km - opt_dist_km), 2)
+    fuel_saved_l, cost_saved_inr = estimate_fuel_and_cost_savings(dist_saved_km, vehicle_type)
+
+    ordered_stops: List[Dict[str, Any]] = []
+    cum_min = 0.0
+    for seq_pos, idx in enumerate(order_indices):
+        seg_km = 0.0
+        seg_min = 0.0
+        if seq_pos > 0:
+            prev_idx = order_indices[seq_pos - 1]
+            seg_km = round(dist_matrix[prev_idx][idx] / 1000.0, 2)
+            seg_min = round(dur_matrix[prev_idx][idx] / 60.0, 1)
+            cum_min = round(cum_min + seg_min, 1)
+        st = dict(raw_stops[idx])
+        st["sequence"] = seq_pos + 1
+        st["original_index"] = idx
+        st["distance_from_prev_km"] = seg_km
+        st["duration_from_prev_min"] = seg_min
+        st["cumulative_eta_min"] = cum_min
+        ordered_stops.append(st)
+
+    now_utc = datetime.now(timezone.utc)
+    if len(waypoints) == 0:
+        alt_bundle = compute_alternative_road_routes(
+            source_lat=o_lat,
+            source_lng=o_lng,
+            dest_lat=d_lat,
+            dest_lng=d_lng,
+            vehicle_type=vehicle_type,
+            provider=provider,
+            max_alternatives=max_alternatives,
+            osrm_adapter=osrm_adapter,
+            allowed_district_codes=allowed_district_codes,
+            db=db,
+        )
+        alternatives = list(alt_bundle.get("alternatives") or [])
+        provider_used = alt_bundle["provider_used"]
+        fallback_used = alt_bundle["fallback_used"]
+        fallback_reason = alt_bundle.get("fallback_reason")
+        boundary_enforced = alt_bundle["boundary_policy_enforced"]
+        allowed_districts = alt_bundle["allowed_districts"]
+        boundary_violation = alt_bundle["boundary_violation_detected"]
+        boundary_note = alt_bundle.get("boundary_note")
+    else:
+        # Multi-stop chained road path across optimized waypoint order
+        combined_geom: List[List[float]] = []
+        combined_steps: List[Dict[str, Any]] = []
+        combined_roads: List[str] = []
+        seen_roads: set[str] = set()
+        total_km = 0.0
+        total_min = 0.0
+        provider_used = "LOCAL_CORRIDOR_CHAIN"
+        fallback_used = False
+        fallback_reason = None
+        boundary_enforced = False
+        allowed_districts: List[str] = []
+        boundary_violation = False
+        boundary_note: Optional[str] = None
+
+        for seg_i in range(len(ordered_stops) - 1):
+            a = ordered_stops[seg_i]
+            b = ordered_stops[seg_i + 1]
+            leg_res = compute_alternative_road_routes(
+                source_lat=a["latitude"],
+                source_lng=a["longitude"],
+                dest_lat=b["latitude"],
+                dest_lng=b["longitude"],
+                vehicle_type=vehicle_type,
+                provider=provider,
+                max_alternatives=1,
+                osrm_adapter=osrm_adapter,
+                allowed_district_codes=allowed_district_codes,
+                db=db,
+            )
+            boundary_enforced = boundary_enforced or bool(leg_res.get("boundary_policy_enforced"))
+            allowed_districts = leg_res.get("allowed_districts") or allowed_districts
+            if leg_res.get("boundary_violation_detected"):
+                boundary_violation = True
+                boundary_note = leg_res.get("boundary_note")
+            if leg_res.get("fallback_used"):
+                fallback_used = True
+                fallback_reason = leg_res.get("fallback_reason")
+            provider_used = leg_res.get("provider_used") or provider_used
+            primary_leg = (leg_res.get("alternatives") or [{}])[0]
+            leg_geom = primary_leg.get("geometry") or [[a["latitude"], a["longitude"]], [b["latitude"], b["longitude"]]]
+            if combined_geom and leg_geom and combined_geom[-1] == leg_geom[0]:
+                combined_geom.extend(leg_geom[1:])
+            else:
+                combined_geom.extend(leg_geom)
+            total_km += float(primary_leg.get("distance_km") or b["distance_from_prev_km"])
+            total_min += float(primary_leg.get("duration_min") or b["duration_from_prev_min"])
+            for rname in primary_leg.get("road_names") or []:
+                if rname not in seen_roads:
+                    seen_roads.add(rname)
+                    combined_roads.append(rname)
+            for s_idx, step in enumerate(primary_leg.get("steps") or []):
+                step_copy = dict(step)
+                if s_idx == 0 and seg_i > 0:
+                    step_copy["instruction"] = f"Checkpoint {seg_i}: {a['label']} — {step_copy.get('instruction', 'Continue')}"
+                combined_steps.append(step_copy)
+
+        total_km = round(total_km, 2)
+        total_min = round(total_min, 1)
+        fuel_l, fuel_inr = _compute_fuel_metrics(total_km, vehicle_type)
+        alternatives = [
+            {
+                "route_index": 0,
+                "alternative_id": "alt-1",
+                "label": f"Optimized {len(ordered_stops)}-Stop Route",
+                "is_selected": True,
+                "stroke_color": PRIMARY_ROUTE_COLOR,
+                "distance_km": total_km,
+                "duration_min": total_min,
+                "estimated_fuel_liters": fuel_l,
+                "estimated_fuel_cost_inr": fuel_inr,
+                "road_names": combined_roads[:8] or ["Virudhunagar Regional Network"],
+                "steps": combined_steps[:120],
+                "geometry": combined_geom,
+                "inside_tamil_nadu": not boundary_violation,
+                "inside_active_region": not boundary_violation,
+                "outside_vertex_count": 0,
+                "boundary_violations": [],
+                "distance_basis": "PROVIDER_ROAD" if provider_used == "OSRM_ROAD_NETWORK" else "ROAD_ESTIMATE",
+                "data_source": provider_used,
+                "confidence": 0.94 if provider_used == "OSRM_ROAD_NETWORK" else 0.85,
+                "live_traffic_aware": False,
+                "traffic_note": "Road geometry and posted speeds used (no live traffic provider)",
+            }
+        ]
+
+    # Annotate Google Maps delta comparisons & estimated arrival clock times
+    if alternatives:
+        best_dur = float(alternatives[0]["duration_min"])
+        best_dist = float(alternatives[0]["distance_km"])
+        fastest_idx = min(range(len(alternatives)), key=lambda i: float(alternatives[i]["duration_min"]))
+        shortest_idx = min(range(len(alternatives)), key=lambda i: float(alternatives[i]["distance_km"]))
+        for idx, alt in enumerate(alternatives):
+            d_min = round(float(alt["duration_min"]) - best_dur, 1)
+            d_km = round(float(alt["distance_km"]) - best_dist, 2)
+            alt["is_fastest"] = idx == fastest_idx
+            alt["is_shortest"] = idx == shortest_idx
+            alt["delta_duration_min"] = d_min
+            alt["delta_distance_km"] = d_km
+            alt["eta_arrival_iso"] = (now_utc + timedelta(minutes=float(alt["duration_min"]))).isoformat()
+            if idx == 0:
+                alt["delta_badge"] = "Best route"
+            elif d_min > 0:
+                alt["delta_badge"] = f"+{int(round(d_min))} min"
+            elif d_min < 0:
+                alt["delta_badge"] = f"{int(round(d_min))} min"
+            else:
+                alt["delta_badge"] = "Same ETA"
+
+    return {
+        "ordered_stops": ordered_stops,
+        "comparison": {
+            "original_stop_order": list(range(n)),
+            "optimized_stop_order": order_indices,
+            "reordered": order_indices != list(range(n)),
+            "original_distance_km": orig_dist_km,
+            "optimized_distance_km": opt_dist_km,
+            "distance_saved_km": dist_saved_km,
+            "original_duration_min": orig_dur_min,
+            "optimized_duration_min": opt_dur_min,
+            "time_saved_min": round(max(0.0, orig_dur_min - opt_dur_min), 1),
+            "fuel_saved_liters": fuel_saved_l,
+            "cost_saved_inr": cost_saved_inr,
+            "matrix_source": matrix_source,
+            "optimization_runtime_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+        },
+        "alternatives_count": len(alternatives),
+        "selected_alternative_id": alternatives[0]["alternative_id"] if alternatives else None,
+        "provider_used": provider_used,
+        "fallback_used": fallback_used,
+        "fallback_reason": fallback_reason,
+        "traffic_available": False,
+        "traffic_mode": "STATIC_POSTED_SPEEDS",
+        "boundary_policy_enforced": boundary_enforced,
+        "allowed_districts": allowed_districts,
+        "boundary_violation_detected": boundary_violation,
+        "boundary_note": boundary_note,
+        "alternatives": alternatives,
+    }

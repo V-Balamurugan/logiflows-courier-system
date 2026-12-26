@@ -17,6 +17,9 @@ export interface MapStopMarker {
 export interface AlternativeMapPolyline {
   alternative_id: string;
   label?: string;
+  distance_km?: number;
+  duration_min?: number;
+  delta_badge?: string;
   geometry: [number, number][];
   is_selected?: boolean;
 }
@@ -37,6 +40,8 @@ interface LeafletMapProps {
   stops?: MapStopMarker[];
   routePolyline?: [number, number][];
   alternativePolylines?: AlternativeMapPolyline[];
+  onSelectAlternative?: (alternativeId: string) => void;
+  selectedStepCoord?: [number, number] | null;
   followDriver?: boolean;
   showControls?: boolean;
   heightClassName?: string;
@@ -92,6 +97,8 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
   stops,
   routePolyline,
   alternativePolylines,
+  onSelectAlternative,
+  selectedStepCoord,
   followDriver = false,
   showControls = false,
   heightClassName = 'h-80',
@@ -118,7 +125,12 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
   const routeSignature = JSON.stringify({
     validStops,
     validPolyline,
-    alternativePolylines,
+    alternativePolylines: (alternativePolylines || []).map((a) => ({
+      id: a.alternative_id,
+      sel: a.is_selected,
+      len: a.geometry?.length || 0,
+    })),
+    selectedStepCoord,
     depotLat,
     depotLng,
     depotName,
@@ -253,16 +265,37 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
           .bindPopup(details);
       });
 
-      // Draw Alternative Routes first in neutral slate dashed stroke
+      // Draw Alternative Routes first in neutral slate dashed stroke + clickable floating ETA pill
       (alternativePolylines || []).forEach((alt) => {
         const altPts = (alt.geometry || []).filter((pt) => isValidCoord(pt[0], pt[1]));
         if (altPts.length >= 2 && !alt.is_selected) {
-          L.polyline(altPts, {
+          const line = L.polyline(altPts, {
             color: '#64748B',
-            weight: 3,
+            weight: 4,
             dashArray: '6, 6',
-            opacity: 0.65,
+            opacity: 0.72,
           }).addTo(map);
+          if (onSelectAlternative && typeof line?.on === 'function') {
+            line.on('click', () => onSelectAlternative(alt.alternative_id));
+          }
+          const midPt = altPts[Math.floor(altPts.length / 2)];
+          if (midPt && (alt.duration_min !== undefined || alt.distance_km !== undefined)) {
+            const labelHtml = escapeHtml(
+              `${alt.duration_min !== undefined ? `${Math.round(alt.duration_min)}m` : ''}${
+                alt.distance_km !== undefined ? ` · ${alt.distance_km.toFixed(1)}km` : ''
+              }`
+            );
+            const pillIcon = L.divIcon({
+              className: 'lf-alt-route-pill',
+              html: `<div style="padding:2px 7px;border-radius:999px;background:#ffffff;color:#334155;border:1px solid #94a3b8;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 2px 6px rgba(15,23,42,0.18);cursor:pointer;">${labelHtml}</div>`,
+              iconSize: [86, 22],
+              iconAnchor: [43, 11],
+            });
+            const pill = L.marker(midPt, { icon: pillIcon }).addTo(map);
+            if (onSelectAlternative && typeof pill?.on === 'function') {
+              pill.on('click', () => onSelectAlternative(alt.alternative_id));
+            }
+          }
         }
       });
 
@@ -277,6 +310,33 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
           dashArray: isOptimizedRoute ? undefined : '6, 8',
           opacity: 0.92,
         }).addTo(map);
+
+        const activeAltMeta = (alternativePolylines || []).find((a) => a.is_selected);
+        if (activeAltMeta && validPolyline.length >= 2 && (activeAltMeta.duration_min !== undefined || activeAltMeta.distance_km !== undefined)) {
+          const midActive = validPolyline[Math.floor(validPolyline.length * 0.45)];
+          if (midActive) {
+            const activeHtml = escapeHtml(
+              `${activeAltMeta.duration_min !== undefined ? `${Math.round(activeAltMeta.duration_min)}m` : ''}${
+                activeAltMeta.distance_km !== undefined ? ` · ${activeAltMeta.distance_km.toFixed(1)}km` : ''
+              }`
+            );
+            const activePill = L.divIcon({
+              className: 'lf-active-route-pill',
+              html: `<div style="padding:2px 8px;border-radius:999px;background:#1558C9;color:#ffffff;border:1.5px solid #ffffff;font-size:10px;font-weight:800;white-space:nowrap;box-shadow:0 3px 8px rgba(21,88,201,0.4);">${activeHtml}</div>`,
+              iconSize: [92, 22],
+              iconAnchor: [46, 11],
+            });
+            L.marker(midActive, { icon: activePill }).addTo(map);
+          }
+        }
+
+        if (selectedStepCoord && isValidCoord(selectedStepCoord[0], selectedStepCoord[1])) {
+          L.marker([selectedStepCoord[0], selectedStepCoord[1]], {
+            icon: createMarkerIcon('#030407', '↱'),
+          })
+            .addTo(map)
+            .bindPopup('<b>Selected Turn Step</b>');
+        }
 
         if (typeof polyline?.getBounds === 'function') {
           const b = polyline.getBounds();

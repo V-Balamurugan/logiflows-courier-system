@@ -66,6 +66,8 @@ interface TamilNaduMapProps {
   onMapClickCoords?: (lat: number, lng: number) => void;
   pickupPin?: { latitude: number; longitude: number; label?: string } | null;
   dropPin?: { latitude: number; longitude: number; label?: string } | null;
+  focusPoint?: [number, number] | null;
+  stopPins?: Array<{ sequence: number; label: string; latitude: number; longitude: number }>;
   onDragPickupPin?: (lat: number, lng: number) => void;
   onDragDropPin?: (lat: number, lng: number) => void;
   onSelectCompany?: (company: LogisticsCompany) => void;
@@ -204,6 +206,8 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
   onMapClickCoords,
   pickupPin = null,
   dropPin = null,
+  focusPoint = null,
+  stopPins = [],
   onDragPickupPin,
   onDragDropPin,
   onSelectCompany,
@@ -585,14 +589,41 @@ export const TamilNaduMap: React.FC<TamilNaduMapProps> = ({
       }).addTo(linesLayer);
     }
 
-    if (boundsPoints.length >= 2 && typeof L.latLngBounds === 'function') {
+    stopPins.forEach((sp) => {
+      if (!Number.isFinite(sp.latitude) || !Number.isFinite(sp.longitude)) return;
+      const wpIcon = L.divIcon({
+        className: 'tn-waypoint-pin',
+        html: `<div style="width:22px;height:22px;border-radius:999px;background:#030407;color:#D4FF24;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #ffffff;box-shadow:0 2px 6px rgba(3,4,7,0.4);">${sp.sequence}</div>`,
+        iconSize: [22, 22],
+        iconAnchor: [11, 11],
+      });
+      L.marker([sp.latitude, sp.longitude], { icon: wpIcon })
+        .addTo(linesLayer)
+        .bindTooltip(`${sp.sequence}. ${sp.label}`, { direction: 'top' });
+      boundsPoints.push([sp.latitude, sp.longitude]);
+    });
+
+    if (focusPoint && Number.isFinite(focusPoint[0]) && Number.isFinite(focusPoint[1])) {
+      const focusIcon = L.divIcon({
+        className: 'tn-step-focus-pin',
+        html: `<div style="width:24px;height:24px;border-radius:999px;background:#D4FF24;color:#030407;font-size:12px;font-weight:900;display:flex;align-items:center;justify-content:center;border:2.5px solid #030407;box-shadow:0 0 0 4px rgba(212,255,36,0.35);">↱</div>`,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
+      });
+      L.marker([focusPoint[0], focusPoint[1]], { icon: focusIcon }).addTo(linesLayer);
+      if (typeof map.setView === 'function') {
+        map.setView([focusPoint[0], focusPoint[1]], Math.max(map.getZoom?.() || 12, 13));
+      }
+    }
+
+    if (!focusPoint && boundsPoints.length >= 2 && typeof L.latLngBounds === 'function') {
       try {
         map.fitBounds(L.latLngBounds(boundsPoints), { padding: [36, 36], maxZoom: 13 });
       } catch {
         // Safe in headless/mocked DOM
       }
     }
-  }, [effectivePrimaryGeom, completedGeometry, alternatives, selectedAlternativeIdx, onSelectAlternative, reducedMotion, pickupPin, dropPin, onDragPickupPin, onDragDropPin]);
+  }, [effectivePrimaryGeom, completedGeometry, alternatives, selectedAlternativeIdx, onSelectAlternative, reducedMotion, pickupPin, dropPin, focusPoint, stopPins, onDragPickupPin, onDragDropPin]);
 
   // Smooth interpolated live vehicle marker (only transitions between received observations)
   useEffect(() => {
